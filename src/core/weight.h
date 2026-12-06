@@ -25,6 +25,12 @@ enum class QuantLayout : std::uint16_t {
     RowInterleaved = 6,
     // Rows of whole blocks of this project's own formats (BF16_C12_*).
     RowBlocks = 7,
+    // RowSplit's bytes, permuted for the SM70 NVFP4 tensor-core QPN decode route: the qdata and
+    // scale planes are rearranged at load time so the m8n8k4 kernel's 8-row tiles stream whole
+    // cache lines and read one scale byte per lane per 64-k chunk. Produced by a load-time
+    // permute, never stored in a `.ninfer`; the stored bytes, size and scales are unchanged.
+    // Device-only, SM70 only.
+    VoltaQpnPrepacked = 8,
 };
 
 // Rows per stored panel. Four 32-byte records is exactly one 128-byte line, which is all the
@@ -63,6 +69,9 @@ struct Weight {
     std::int64_t scale_nb[4]   = {0, 0, 0, 0};
     float weight_scale_divisor = 0.0F;
     float input_scale_divisor  = 0.0F;
+
+    // Private SM70 NVFP4 execution profile; stored codes/scales/divisors stay unchanged.
+    bool volta_fp32_scale = false;
 
     // An NVFP4 plane assembled from several source matrices carries one divisor per source, in the
     // payload after the scales. `weight_divisors` addresses them and `weight_divisor_rows` says how
