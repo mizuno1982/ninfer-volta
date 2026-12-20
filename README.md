@@ -29,6 +29,8 @@ upstream fork. This fork's own history starts 2026-12-20.
 > **Status.** This fork is source-complete and compiles for a single `sm_70` target with CUDA
 > 12.8 or 12.9. It has not yet been run on a V100 host: every performance number inherited from
 > upstream was measured on other GPUs and is labeled as such. V100 measurements are pending.
+> **The W16 model is untested**: the ported `gated_residual_w16_tp2` kernel is compile-verified
+> only, no engine path references it yet, and no W16 artifact has been served on any host.
 > The build identity is `Ninfer-volta v0.1.0 build <date>-<change count>`; the
 > [VERSION](VERSION) file records each change's time and count, and
 > [scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) advances it.
@@ -613,7 +615,7 @@ boundary, per the repository's lossless-by-default rule.
 
 | Project | What ninfer-volta integrates from it | Status |
 |---|---|---|
-| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) (2×/4×V100 engine, fork of giocom/ninfer-3060X2) | The primary source. Gated-residual W16 kernels and their TP2 sibling (`gated_residual_w16{,_tp2}`), the Qwen4 DFlash2 drafter (companion, state/conv/selector ops, runtime draft selection), fused allreduce/RMSNorm/argmax packet epilogues over NVLink P2P, and the `volta_fast_decode`, long-attention, row-prefill and short-dense-attention profiles | Conversion toolchain ported ([`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md), v2 producer); W16 TP2 kernel + headers ported and compile-verified with an eager FP64-oracle op test ([report](reports/2026-12-20-w16-tp2-port.md)), execution pending a V100 host; DF2, fused collectives, engine wiring and the opt-in flags follow |
+| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) (2×/4×V100 engine, fork of giocom/ninfer-3060X2) | The primary source. Gated-residual W16 kernels and their TP2 sibling (`gated_residual_w16{,_tp2}`), the Qwen4 DFlash2 drafter (companion, state/conv/selector ops, runtime draft selection), fused allreduce/RMSNorm/argmax packet epilogues over NVLink P2P, and the `volta_fast_decode`, long-attention, row-prefill and short-dense-attention profiles | Conversion toolchain ported ([`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md), v2 producer); W16 TP2 kernel + headers ported and compile-verified with an eager FP64-oracle op test ([report](reports/2026-12-20-w16-tp2-port.md)), the W16 model itself is untested and execution is pending a V100 host; DF2, fused collectives, engine wiring and the opt-in flags follow |
 | [1CatAI/1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM) | The SM70 mechanisms v100xN already absorbed and ninfer-volta ports through it: the one-shot push allreduce collective (`custom_all_reduce.cuh`), NVFP4 QPN2/QPN4 batched activation supply, the GDN verify tile, and grouped long attention | In progress, with the v100xN kernels above |
 | [haohervchb/sglang-V100](https://github.com/haohervchb/sglang-V100) | Upstream of the push collective 1Cat adapted; its QPN8 gate/up with split-KV FP8 route is the comparison baseline for the communication port | Reference for the collective port |
 | [geoffwatts/ninfer-v100](https://github.com/geoffwatts/ninfer-v100) · [plus1998/Ninfer-V100-Duo](https://github.com/plus1998/Ninfer-V100-Duo) | The ninfer V100 branch lineage: v100xN combines this Volta implementation with the RTX 3060 TP2 path, and ninfer-all shares the same engine root | Lineage; route-table and QPN/MTP comparison reference |

@@ -20,7 +20,7 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 [NInfer](https://github.com/Neroued/ninfer)；[CONTRIBUTORS.md](CONTRIBUTORS.md) 列出了每个上游分支的贡献者。本分支自身的历史始于 2026-12-20。
 
 > [!NOTE]
-> **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。**尚未在 V100 主机上运行**：所有继承自上游的性能数字都在其他 GPU 上测得，并已如此标注。V100 实测待完成。
+> **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。**尚未在 V100 主机上运行**：所有继承自上游的性能数字都在其他 GPU 上测得，并已如此标注。V100 实测待完成。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
 > 构建标识为 `Ninfer-volta v0.1.0 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
 
 ## 更新内容
@@ -350,7 +350,7 @@ ninfer-volta 是 ninfer-all 的 Volta 专用分支，其标志性工作是集成
 
 | 项目 | ninfer-volta 从中集成的内容 | 状态 |
 |---|---|---|
-| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN)（2×/4×V100 引擎，giocom/ninfer-3060X2 的分支） | 主要来源。门控残差 W16 内核及其 TP2 兄弟（`gated_residual_w16{,_tp2}`）、Qwen4 DFlash2 drafter（companion、状态/卷积/选择器 op、运行时 draft 选择）、NVLink P2P 上的融合 allreduce/RMSNorm/argmax 包尾声，以及 `volta_fast_decode`、长注意力、行 prefill 与短 dense 注意力 profile | 转换工具链已移植（[`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md)，v2 生产器）；W16 TP2 内核 + 头文件已移植并编译验证，附 eager FP64 oracle 算子测试（[报告](reports/2026-12-20-w16-tp2-port.md)），运行待 V100 主机；DF2、融合集合通信、引擎接线与可选标志随后 |
+| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN)（2×/4×V100 引擎，giocom/ninfer-3060X2 的分支） | 主要来源。门控残差 W16 内核及其 TP2 兄弟（`gated_residual_w16{,_tp2}`）、Qwen4 DFlash2 drafter（companion、状态/卷积/选择器 op、运行时 draft 选择）、NVLink P2P 上的融合 allreduce/RMSNorm/argmax 包尾声，以及 `volta_fast_decode`、长注意力、行 prefill 与短 dense 注意力 profile | 转换工具链已移植（[`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md)，v2 生产器）；W16 TP2 内核 + 头文件已移植并编译验证，附 eager FP64 oracle 算子测试（[报告](reports/2026-12-20-w16-tp2-port.md)），W16 模型本身尚未测试，运行待 V100 主机；DF2、融合集合通信、引擎接线与可选标志随后 |
 | [1CatAI/1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM) | v100xN 已吸收、ninfer-volta 经其移植的 SM70 机制：一次性 push allreduce 集合通信（`custom_all_reduce.cuh`）、NVFP4 QPN2/QPN4 批量激活供给、GDN 验证 tile 与分组长注意力 | 进行中，随上述 v100xN 内核 |
 | [haohervchb/sglang-V100](https://github.com/haohervchb/sglang-V100) | 1Cat 所适配的 push 集合通信的上游；其带 split-KV FP8 路由的 QPN8 gate/up 是通信移植的对比基线 | 集合通信移植的参考 |
 | [geoffwatts/ninfer-v100](https://github.com/geoffwatts/ninfer-v100) · [plus1998/Ninfer-V100-Duo](https://github.com/plus1998/Ninfer-V100-Duo) | ninfer V100 分支谱系：v100xN 把该 Volta 实现与 RTX 3060 TP2 路径结合，ninfer-all 共享同一引擎根 | 谱系；路由表与 QPN/MTP 对比参考 |
