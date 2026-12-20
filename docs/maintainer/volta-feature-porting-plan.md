@@ -55,6 +55,12 @@ The upgrade needs a W16 branch: the Qwen4 text config from
 companion bindings, and the MTP component. The transformation is data-only and verifiable
 without a GPU.
 
+The conversion is a re-binding, not a re-frame (measured 2026-12-21, see below): the production
+v3 artifact stores its weights as packed `weight/NNNNNN` blobs addressed by a `bindings` map
+of parameter to object and byte range, while the W16 v2 container stores 2122 separate blobs
+named by parameter group. The upgrade tool therefore has to decide the packing, not just move
+bytes.
+
 **2. Options and gating.** `--qwen4-hcx-w16`, `--volta-fast-decode`,
 `--qwen4-short-dense-attention` in `include/ninfer/engine_options.h` and
 `apps/cli/options.cpp`, with v100xN's checks (`src/targets/qwen4_35b_a3b/package.cpp:110-130`):
@@ -108,3 +114,44 @@ epoch counters and the graph bridge. `src/core/nvlink.cpp` and
 - After the rebase, the ordinary model serves at parity with the production image
   (AGG8 269-286 tok/s against the baseline's 272-288 tok/s; 128K cold prefill 4.01k-4.06k
   tok/s against 4.01k-4.05k), which is the condition the W16 work has to preserve.
+
+## Measured context (2026-12-21)
+
+The host artifact `/data/build/ninfer-convert/output/w16.ninfer` (46,101,200,896 bytes) was
+read with the v2 framing of `tools/upgrade_ninfer_v2_to_v3.py` to establish what package 1 has
+to transform.
+
+- **Identity.** `{"model_id": "qwen4-35b-a3b", "weights_id":
+  "nvfp4-w8g128-n8k16-w13k32-mtp-w2k4-hcx-w16-draft"}`. The reference tree produces exactly
+  this identity in `tools/convert/qwen4_35b_a3b/hcx_w16.py:27`.
+- **Contents.** 2122 objects: 2117 tensors and 5 resources (`model/config.json`,
+  `model/quantization.json`, `frontend/tiktoken.model`, `frontend/tokenizer_config.json`,
+  `frontend/generation_config.json`). The tensor names group as `native/model` (1355),
+  `experimental/hcx-w16` (410), `text/layers` (320), `native/mtp` (31) and `native/lm_head`
+  (1).
+- **Formats and layouts.** BF16 (1106), FP16 (369), FP8_E4M3FN (208), W8G128_F16S (148), FP32
+  (161), U8 (122), I64 (3); layouts `contiguous-le-v1` (1969), `volta-w8-n8-k16-v1` (140),
+  `volta-w8-row-k8-v1` (7) and `volta-w8-n32k16-v1` (1). The three Volta layouts and the
+  `W8G128_F16S` format are the reference tree's own: `tools/artifact/layout_metadata.py:117-119`,
+  `src/artifact/storage_layouts.cpp:186-190`, `src/artifact/reader.cpp:128-130`.
+- **Object schema.** Tensors carry `name`, `kind`, `format`, `layout`, `shape`, `offset` and
+  `bytes`; resources carry `name`, `kind`, `encoding`, `offset` and `bytes`. That is the schema
+  the reference tree's reader parses (`src/artifact/reader.cpp`, `parse_object`, `parse_tensor`,
+  `parse_resource`), and the schema this fork's reader has no path for.
+- **Config.** `model/config.json` is the `Qwen4MoeForConditionalGeneration` config (hidden
+  2048, head_dim 256, `full_attention_interval` 4, `hc_count` 4, `hc_lowrank` 256), which
+  matches the production v3 artifact's `Qwen4ExpForCausalLM` text config in the shared
+  geometry (40 layers, 16 query heads over 2 KV heads, 32 GDN value heads, 256 experts of
+  width 512, 8 a token, `ngram_size` 3, `heads_per_ngram` 8, `ple_layers` [1]). The port can
+  therefore reuse the production text config instead of inventing one.
+- **Binding model.** The production v3 artifact keeps 1182 packed `weight/NNNNNN` blobs and a
+  `bindings` map from parameter to object plus byte range; the W16 v2 container keeps one blob
+  per parameter group. Package 1 decides the packing and the ranges.
+- **How the reference runtime binds W16.** By object name, in its own target
+  (`src/targets/qwen4_35b_a3b/impl/model.cpp:110`, `:291-294`): `experimental/hcx-w16/layers/N/`,
+  `experimental/hcx-w16/final/` and `experimental/hcx-w16/draft/final/`. This fork's
+  `qwen4_exp` loader has no equivalent vocabulary, so the W16 companion needs new bindings as
+  well as new bytes.
+- **Not yet run.** The artifact has never been served by this fork: the loader rejects it at
+  startup with "NInfer v2 artifact is not supported" (verified on the host on 2026-12-21), and
+  no W16 kernel has run on a GPU on any host.

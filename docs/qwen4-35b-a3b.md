@@ -287,8 +287,11 @@ python3 tools/upgrade_ninfer_v2_to_v3.py INPUT.ninfer OUTPUT.ninfer
 
 This engine reads v3 and v4 entries only, and the upgrade tool whitelists the seven known
 official v2 inputs (the Qwen3.6/3.8 family), not the Qwen4 W16 identities — the artifact needs
-its own v2→v3 path. The `w16` launch profile therefore carries the artifact and the flags; it
-does not serve the model yet.
+its own v2→v3 path. The W16 container holds 2122 objects in the reference tree's own v2 object
+schema, with its weights in three `volta-w8-*` layouts the tool does not know, so the path is a
+re-binding rather than a re-frame
+([porting plan](maintainer/volta-feature-porting-plan.md), work package 1). The `w16` launch
+profile therefore carries the artifact and the flags; it does not serve the model yet.
 
 **What the path does once the artifact is readable.** The ordinary `qwen4_exp` path: an `int8` KV
 cache, two lanes, tensor parallelism over both cards, no speculation. The ported
