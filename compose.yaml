@@ -1,13 +1,18 @@
 # NInfer on Tesla V100 -- the Volta-only fork (sm_70, CUDA 12.x). The host needs the NVIDIA
-# Container Toolkit and a CUDA 12.x driver. The fork publishes no image, so compose builds it from
-# this directory: `docker compose build` (or `up --build`) compiles the single sm_70 backend first.
+# Container Toolkit and a CUDA 12.x driver. The fork publishes an sm_70-only image (the
+# mizuno1982/ninfer-volta release v0.1.0, tag ninfer-volta:sm70); compose uses the local tag
+# ${NINFER_IMAGE:-ninfer-volta:sm70} and builds it from this directory when it is missing
+# (`docker compose build`, or `up --build`, compiles the single sm_70 backend first).
 #
 #   docker compose run --rm ninfer download qwen38-27b    fetch the model into ./models
 #   docker compose up -d --wait                           serve it on http://localhost:8080/v1
 #
-# The `ninfer-w16` service serves the Qwen4-35B-A3B W16 artifact from the host's conversion
-# output (default /data/build/ninfer-convert/output, override with NINFER_W16_DIR) on port 8081.
-# It needs both Tesla V100s, so stop the qwen38-27b service first when it is running:
+# The `ninfer-w16` service loads the Qwen4-35B-A3B W16 artifact from the host's conversion output
+# (default /data/build/ninfer-convert/output, override with NINFER_W16_DIR) on port 8081. It does
+# not serve the model yet: that artifact is an NInfer v2 container and this engine reads v3 and v4
+# only, so the server stops at startup with "NInfer v2 artifact is not supported" (verified on the
+# reference host, 2026-12-20; docs/qwen4-35b-a3b.md#serving-the-w16-artifact). It needs both
+# Tesla V100s, so stop the qwen38-27b service first when it is running:
 #
 #   docker compose stop ninfer
 #   docker compose --profile w16 up -d --wait ninfer-w16
@@ -58,11 +63,14 @@ services:
               capabilities: [gpu]
 
   # The W16 service: the Qwen4-35B-A3B W16 artifact (w16.ninfer) from the host's conversion
-  # output, served read-only. It takes both cards, so it lives behind the `w16` profile and the
+  # output, mounted read-only. It takes both cards, so it lives behind the `w16` profile and the
   # qwen38-27b service must be stopped first (see the header). The run.sh w16/v100 profile keeps
   # the ordinary qwen4_exp path: INT8 KV, two lanes, tensor parallelism, no speculation -- the W16
   # hyper-connection kernels are compile-verified but not engine-wired yet, and the artifact's MTP
-  # component is not bound yet either (docs/maintainer/volta-feature-porting-plan.md).
+  # component is not bound yet either (docs/maintainer/volta-feature-porting-plan.md). The artifact
+  # is an NInfer v2 container, so the server stops at startup with "NInfer v2 artifact is not
+  # supported" -- the service is the documented path, not a working one
+  # (docs/qwen4-35b-a3b.md#serving-the-w16-artifact).
   ninfer-w16:
     build:
       context: .

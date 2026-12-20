@@ -256,6 +256,47 @@ plus a v2→v3 path for the W16 identities. Until then the package is the refere
 W16 packing layouts the ported kernels must match byte for byte; W16 is a numerical experiment
 that can change outputs, not a lossless-conversion claim.
 
+### Serving the W16 artifact
+
+The converted artifact lives in the host's conversion output:
+`/data/build/ninfer-convert/output/w16.ninfer` (46.1 GB). Mount that directory at `/models` and
+start the server on it:
+
+```bash
+docker run --rm -d --name ninfer-w16 --gpus all --network host \
+  -v /data/build/ninfer-convert/output:/models:ro -v ninfer-cache:/cache \
+  ninfer-volta:sm70 run w16 v100 -- --monitor
+```
+
+The repository's compose file carries the same path in its `w16` profile (`NINFER_W16_DIR`
+overrides it) and publishes port 8081:
+
+```bash
+docker compose stop ninfer
+docker compose --profile w16 up -d --wait ninfer-w16
+```
+
+Both cards are needed, so the `qwen38-27b` service must be stopped first.
+
+**What happens today.** The server stops at startup:
+
+```
+ERROR /models/w16.ninfer: NInfer v2 artifact is not supported. Upgrade to v3 with:
+python3 tools/upgrade_ninfer_v2_to_v3.py INPUT.ninfer OUTPUT.ninfer
+```
+
+This engine reads v3 and v4 entries only, and the upgrade tool whitelists the seven known
+official v2 inputs (the Qwen3.6/3.8 family), not the Qwen4 W16 identities — the artifact needs
+its own v2→v3 path. The `w16` launch profile therefore carries the artifact and the flags; it
+does not serve the model yet.
+
+**What the path does once the artifact is readable.** The ordinary `qwen4_exp` path: an `int8` KV
+cache, two lanes, tensor parallelism over both cards, no speculation. The ported
+`gated_residual_w16{,_tp2}` kernels are compile-verified but no engine option selects them, and the
+artifact's MTP component is not bound yet
+([porting plan](maintainer/volta-feature-porting-plan.md), work packages 1–5). No W16 artifact has
+been served on any host.
+
 ## Running
 
 With host or disk GGUF experts, `--expert-cache-mib N` limits the

@@ -27,8 +27,9 @@ upstream fork. This fork's own history starts 2026-12-20.
 
 > [!NOTE]
 > **Status.** This fork is source-complete and compiles for a single `sm_70` target with CUDA
-> 12.8 or 12.9. It has not yet been run on a V100 host: every performance number inherited from
-> upstream was measured on other GPUs and is labeled as such. V100 measurements are pending.
+> 12.8 or 12.9. It has been run on a V100 host: on two Tesla V100-SXM2-16GB it matches the
+> production `ninfer-all` image of the same engine ([Performance](#performance)). Every
+> performance number inherited from upstream was measured on other GPUs and is labeled as such.
 > **The W16 model is untested**: the ported `gated_residual_w16_tp2` kernel is compile-verified
 > only, no engine path references it yet, and no W16 artifact has been served on any host.
 > The build identity is `Ninfer-volta v0.1.0 build <date>-<change count>`; the
@@ -51,9 +52,9 @@ is inherited unchanged; its changelog and model families are documented in
 ## Quick start
 
 Build the engine for `sm_70` ([Building](#building)), download an artifact
-([all models](#supported-models)) and serve it. This fork publishes no Docker image yet; run the
-built binaries directly. The server speaks the OpenAI and Anthropic APIs on
-http://127.0.0.1:8080/v1 and answers typed decisions there.
+([all models](#supported-models)) and serve it. This fork publishes an `sm_70`-only Docker image
+([Docker](#docker)); run the built binaries directly if you prefer. The server speaks the OpenAI
+and Anthropic APIs on http://127.0.0.1:8080/v1 and answers typed decisions there.
 
 ```bash
 scripts/fetch-media-sources.sh
@@ -84,8 +85,8 @@ probability of every option, read from the model's first-token log probabilities
 On the two-card reference host, add `--tensor-parallel 2` to divide the model over both V100s over
 NVLink. Flags for every model and memory size, and the launch recipes: [docs/recipes.md](docs/recipes.md),
 each also a [configuration file](docs/cli.md#launch-configuration-files) in `configs/` that `--config`
-reads. The fork has not yet been run on a V100 host; these commands describe the intended use, and
-the [status note](#) above scopes what is verified.
+reads. These commands ran on that host; the [status note](#) above and
+[Performance](#performance) scope what is verified.
 
 ## Supported GPUs
 
@@ -115,8 +116,9 @@ line carries no `sm_70` target.
 | Inkling 2 Mini with its experts in host memory | — |
 
 These are upstream measurements on the same card and architecture; this fork re-verifies them on its
-`sm_70` build. The larger MoE families (Qwen3.8-Flash-Next, Edge0, DeepSeek-V4.1-Flash) stream their
-experts from pinned host memory or disk.
+`sm_70` build ([Performance](#performance) reports the one comparison run so far). The larger MoE
+families (Qwen3.8-Flash-Next, Edge0, DeepSeek-V4.1-Flash) stream their experts from pinned host
+memory or disk.
 
 </details>
 
@@ -136,8 +138,9 @@ experts from pinned host memory or disk.
   tensor-core routes, the NVFP4 KV-cache prompt kernel and programmatic dependent launches are not
   compiled. Artifacts that require them — Qwen3.6-35B-A3B NVFP4, the Edge0 NVFP4 latent experts, the
   Inkling 2 NVFP4 expert banks — do not run here; use their Q4/Q8 or host-expert forms.
-- **Speed per card.** [Performance](docs/performance.md) lists the measured rates; this fork's V100
-  numbers are pending (the build host has no GPU).
+- **Speed per card.** [Performance](docs/performance.md) lists the measured rates; this fork's own
+  V100 measurement is the A/B against the production image below
+  ([report](reports/2026-12-21-v100-ab-vs-production.md)).
 
 </details>
 
@@ -227,6 +230,10 @@ its drafters, and without `--loop-adapter` it runs as before
 | [UD-IQ4_XS](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-v3) | 20.15 | GGUF blocks, IQ4_XS and Q4_K experts | ✓ | MTP | Unsloth's UD-IQ4_XS GGUF byte for byte, its Q6_K and Q5_K hyper-connection matrices in Q8_0; requires an n-gram table ([IQ4_NL or Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)) |
 | [UD-Q4_K_M](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-Q4_K_M-NInfer-v3) | 23.11 | GGUF blocks, IQ4_XS to Q6_K experts | ✓ | MTP | Unsloth's UD-Q4_K_M GGUF byte for byte, its MTP block's Q5_K hyper-connection matrices in Q8_0; requires an n-gram table ([IQ4_NL or Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)) |
 | [Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-Q8_0-NInfer-v3) | 36.67 | GGUF Q8_0 blocks | ✓ | MTP | Unsloth's Q8_0 GGUF byte for byte; requires an n-gram table ([Q8_0 or IQ4_NL](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)) |
+
+The **W16** profile of this model — the 16-wide hyper-connection chain — is a separate
+conversion, not a published artifact: the host's conversion output holds it as an NInfer v2
+container, which this engine does not load. [How to run it, and what it does today](docs/qwen4-35b-a3b.md#serving-the-w16-artifact).
 
 ### Edge0
 
@@ -322,17 +329,33 @@ conversion shows how the [Bonsai](docs/weight-conversion.md#ternary-bonsai-2-and
 
 ## Performance
 
-**This fork has not yet been measured on a V100 host** — the build host has no GPU. Every number
-below is inherited from upstream NInfer-all, measured on other GPUs (RTX 3090/4090/5090, RTX PRO
-6000, TITAN RTX). They show what the engine does, not what a V100 will do. V100 measurements are
-pending, and — per the base engine's own lesson that inherited route tables were wrong by 12–41% on
-re-measured hardware — every route this fork has not re-measured on `sm_70` is treated as a
-hypothesis, not a result.
+**This fork has been measured on a V100 host**: two Tesla V100-SXM2-16GB, against the production
+`ninfer-all` image of the same engine, with the same artifact, flags and workload, each arm with
+its own device-profile calibration and both resolving to the same route catalog. The two arms run
+the same gates, and the fork matches the production image within the production arm's own
+repetition spread — parity, not a speedup. The numbers inherited from upstream and measured on
+other GPUs follow, labeled as such; per the base engine's own lesson that inherited route tables
+were wrong by 12–41% on re-measured hardware, every route this fork has not re-measured on `sm_70`
+is treated as a hypothesis, not a result.
 
-The only numbers that apply to this fork's architecture are the upstream ones on the
-Tesla V100-SXM2-16GB, repeated in [Supported GPUs](#supported-gpus): Gemma 4 26B-A4B Q4_0 at 61,440
-tokens of context, and Qwen3.8-27B GSQ-RCO IQ3_S at 241,664 tokens. This fork re-verifies them on
-its `sm_70` build.
+| Measurement | Production `ninfer-all` | This fork | Published image |
+|---|---|---|---|
+| Decode, 8 concurrent requests (tok/s) | 270.7 / 283.9 / 283.7 | 269.2 / 285.3 / 284.1 | 270.3 / 286.2 / 285.9 |
+| Decode, 4 concurrent requests (tok/s) | 242.4 / 244.1 | 239.3 / 242.1 | 244.1 / 238.3 |
+| Decode, one request (tok/s) | 117.5 / 121.2 | 119.3 / 116.4 | 120.8 / 120.3 |
+| Cold prefill, 128K prompt (tok/s) | 4.01k / 4.04k | 4.01k / 4.04k | 4.03k / 4.06k |
+| Time to first token, 128K cold prefill (ms) | 31.8 / 31.5 | 31.8 / 31.5 | 31.6 / 31.3 |
+| Server gates (math, capital, follow) | 3 / 3 | 3 / 3 | 3 / 3 |
+| Restarts in the round | 0 | 0 | 0 |
+
+Each cell lists the repetitions of one round. The workload is `Qwen4-35B-A3B-UD-IQ4_XS` over the
+two cards with tensor-parallel stages, an `int8` KV cache, MTP drafting, and a 127K-token prompt
+with an empty prefix cache; the conditions and the caveats are in the
+[report](reports/2026-12-21-v100-ab-vs-production.md).
+
+The numbers upstream measured on the Tesla V100-SXM2-16GB — repeated in
+[Supported GPUs](#supported-gpus) — are Gemma 4 26B-A4B Q4_0 at 61,440 tokens of context, and
+Qwen3.8-27B GSQ-RCO IQ3_S at 241,664 tokens. This fork re-verifies them on its `sm_70` build.
 
 *Click a section to expand it.*
 
@@ -619,7 +642,7 @@ boundary, per the repository's lossless-by-default rule.
 
 | Project | What ninfer-volta integrates from it | Status |
 |---|---|---|
-| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) (2×/4×V100 engine, fork of giocom/ninfer-3060X2) | The primary source. Gated-residual W16 kernels and their TP2 sibling (`gated_residual_w16{,_tp2}`), the Qwen4 DFlash2 drafter (companion, state/conv/selector ops, runtime draft selection), fused allreduce/RMSNorm/argmax packet epilogues over NVLink P2P, and the `volta_fast_decode`, long-attention, row-prefill and short-dense-attention profiles | Conversion toolchain ported ([`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md), v2 producer); W16 TP2 kernel + headers ported and compile-verified with an eager FP64-oracle op test ([report](reports/2026-12-20-w16-tp2-port.md)), the W16 model itself is untested and execution is pending a V100 host; DF2, fused collectives, engine wiring and the opt-in flags follow |
+| [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) (2×/4×V100 engine, fork of giocom/ninfer-3060X2) | The primary source. Gated-residual W16 kernels and their TP2 sibling (`gated_residual_w16{,_tp2}`), the Qwen4 DFlash2 drafter (companion, state/conv/selector ops, runtime draft selection), fused allreduce/RMSNorm/argmax packet epilogues over NVLink P2P, and the `volta_fast_decode`, long-attention, row-prefill and short-dense-attention profiles | Conversion toolchain ported ([`tools/convert/qwen4_35b_a3b/`](tools/convert/qwen4_35b_a3b/README.md), v2 producer); W16 TP2 kernel + headers ported and compile-verified with an eager FP64-oracle op test ([report](reports/2026-12-20-w16-tp2-port.md)), the W16 model itself is untested: its artifact is an NInfer v2 container, which this engine's v3/v4-only reader rejects, so no W16 model has been served on any host ([guide](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)); DF2, fused collectives, engine wiring and the opt-in flags follow |
 | [1CatAI/1Cat-vLLM](https://github.com/1CatAI/1Cat-vLLM) | The SM70 mechanisms v100xN already absorbed and ninfer-volta ports through it: the one-shot push allreduce collective (`custom_all_reduce.cuh`), NVFP4 QPN2/QPN4 batched activation supply, the GDN verify tile, and grouped long attention | In progress, with the v100xN kernels above |
 | [haohervchb/sglang-V100](https://github.com/haohervchb/sglang-V100) | Upstream of the push collective 1Cat adapted; its QPN8 gate/up with split-KV FP8 route is the comparison baseline for the communication port | Reference for the collective port |
 | [geoffwatts/ninfer-v100](https://github.com/geoffwatts/ninfer-v100) · [plus1998/Ninfer-V100-Duo](https://github.com/plus1998/Ninfer-V100-Duo) | The ninfer V100 branch lineage: v100xN combines this Volta implementation with the RTX 3060 TP2 path, and ninfer-all shares the same engine root | Lineage; route-table and QPN/MTP comparison reference |
@@ -645,21 +668,31 @@ Notes on scope:
 
 ## Docker
 
-**This fork publishes no Docker image.** The upstream `ghcr.io/iamwavecut/ninfer-all` images are
-multi-architecture releases of NInfer-all, not of this fork; they carry `sm_70` only in the
-`cuda12.9` tag and are not built or verified here. Run the binaries built by
-[Building](#building) directly, or build a local `sm_70`-only image from the inherited `Dockerfile`:
+**This fork publishes an `sm_70`-only Docker image** as a release asset: `ninfer-volta:sm70`,
+1.94 GB, built from this repository's `Dockerfile` with CUDA 12.9 and `sm_70` alone. The upstream
+`ghcr.io/iamwavecut/ninfer-all` images are multi-architecture releases of NInfer-all, not of this
+fork. Load the release image, or build it locally from this tree:
 
 ```bash
+# the release asset
+curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.0/ninfer-volta-sm70-v0.1.0.tar.gz
+gunzip -c ninfer-volta-sm70-v0.1.0.tar.gz | docker load
+docker images ninfer-volta:sm70
+
+# or build it locally
 docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
+
+The release carries the source of that version next to the image:
+`ninfer-volta-source-v0.1.0.tar.gz` is the tree of the `v0.1.0` tag.
 
 The host needs a compatible NVIDIA driver and the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
 The container's `serve`, `run`, `perplexity` and `calibrate` commands, its `/models`, `/cache` and
 `/grafts` volumes and its `/opt/ninfer/configs` files are as in the upstream image guide; only the
-embedded architecture set differs (`sm_70` alone). The inherited `compose.yaml` and launcher
-profiles target the upstream multi-architecture images and are not wired for this fork.
+embedded architecture set differs (`sm_70` alone). This repository's `compose.yaml` starts the
+release image (`NINFER_IMAGE` overrides its name), and its `w16` profile serves the W16 artifact
+([guide](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)).
 
 ## Building
 

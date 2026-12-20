@@ -8,6 +8,7 @@
 #   qwen38-27b        tuned (default), int8, c8   <- recommended
 #   qwen36-35b-a3b    tuned (default)
 #   w16               v100 (default): the Qwen4-35B-A3B W16 artifact (w16.ninfer) on 2x Tesla V100
+#                     (a v2 container: the engine does not load it yet, see below)
 #   any other model or adapter key of model-catalog.txt (download-model.sh --list): its launch
 #   configuration from configs/, or the server's defaults where it has none; the profile names
 #   another file of configs/, without .ini (run.sh bonsai2-27b bonsai2-27b-8gb)
@@ -94,7 +95,7 @@ usage() {
   printf 'usage: %s <model> [profile] [-- server options]\n' "${0##*/}"
   printf '  qwen38-27b       tuned (default), int8, c8 (recommended); v100 for 2x Tesla V100\n'
   printf '  qwen36-35b-a3b   tuned (default)\n'
-  printf '  w16               v100 (default) -- Qwen4-35B-A3B W16 artifact on 2x Tesla V100\n'
+  printf '  w16               v100 (default) -- Qwen4-35B-A3B W16 artifact on 2x Tesla V100 (a v2 container: not loaded yet)\n'
   [[ -f "$catalog" ]] || return 0
   printf 'and with its launch configuration:\n'
   grep -v '^#' -- "$catalog" | awk -F'|' '($2 == "model" || $2 == "adapter") && $1 != "qwen38-27b" &&
@@ -110,10 +111,13 @@ case "$model_key" in
   qwen36-35b-a3b) artifact='qwen3_6_35b_a3b.ninfer'; title='Qwen3.6-35B-A3B' ;;
   w16)
     # The W16 artifact: Qwen4-35B-A3B with the 16-wide hyper-connection profile, converted on the
-    # host and placed in the model directory by hand (it is not in model-catalog.txt). This fork
-    # serves it through the ordinary qwen4_exp path; the ported gated_residual_w16_tp2 kernels are
-    # compile-verified only and no engine option selects them yet
-    # (docs/maintainer/volta-feature-porting-plan.md, work packages 2-5).
+    # host and placed in the model directory by hand (it is not in model-catalog.txt). It is an
+    # NInfer v2 container and this engine reads v3 and v4 only, so the server stops at startup with
+    # "NInfer v2 artifact is not supported" (verified on the reference host, 2026-12-20): the
+    # profile carries the artifact and the flags of the intended ordinary qwen4_exp path, and the
+    # ported gated_residual_w16_tp2 kernels are compile-verified only, with no engine option
+    # selecting them yet (docs/maintainer/volta-feature-porting-plan.md, work packages 1-5;
+    # docs/qwen4-35b-a3b.md#serving-the-w16-artifact).
     artifact='w16.ninfer'
     title='Qwen4-35B-A3B W16'
     if [[ -z "$profile" ]]; then profile='v100'; fi ;;
