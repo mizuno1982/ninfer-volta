@@ -1,71 +1,32 @@
 cmake_minimum_required(VERSION 3.28)
 
-# The current implementation supports Ampere sm_86 and early Ada sm_89, plus sm_80 (GA100, e.g.
-# CMP 170HX) as an unmeasured compatibility target: it shares the sm_86 instruction set the
-# kernels use, but none of its route tables have been swept. sm_70 (Tesla V100) builds the same
-# compatibility path with the Ampere warp primitives it lacks (cp.async, ldmatrix, the m16n8
-# mma.sync shapes) emulated in src/ops/common, and its own prefill and attention routes. Turing
-# sm_75 (TITAN RTX, RTX 20 series) runs the same mma.sync path through the Turing tier below. Set
-# and validate the architectures before CUDA compiler detection so CMake never injects a generic
-# host-toolchain default or accepts an unsupported target.
+# ninfer-volta: a Volta-only fork of ninfer-all. The single supported target is sm_70 (Tesla
+# V100); every other architecture of the parent engine (60, 61, 75, 80, 86, 89, 120a) has been
+# removed. sm_70 builds the compatibility path with the Ampere warp primitives it lacks
+# (cp.async, ldmatrix, the m16n8 mma.sync shapes) emulated in src/ops/common, and its own small-T,
+# attention, prompt and QPN tensor-core routes. Set and validate the architecture before CUDA
+# compiler detection so CMake never injects a generic host-toolchain default or accepts an
+# unsupported target.
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-  set(CMAKE_CUDA_ARCHITECTURES 86 CACHE STRING "CUDA architectures to build")
+  set(CMAKE_CUDA_ARCHITECTURES 70 CACHE STRING "CUDA architectures to build")
 endif()
-# 120a is admitted locally as an unqualified target. Consumer Blackwell is Ada-like at the warp
-# level - mma.sync, ldmatrix and cp.async recompile natively, and there is no tcgen05 or tensor
-# memory at all - so the compatibility path below is what actually runs there.
-#
-# A build may also list several of them: one binary for cards of different architectures in one
-# process, such as a layer pipeline across a V100, a TITAN RTX and RTX 30 series cards. CUDA loads
-# on each card the image of the newest listed architecture it runs, every image selects its own
-# instructions by __CUDA_ARCH__, and the host sizes and routes each launch by the tier of the image
-# the card runs (src/ops/common/device_tier.h), so a card runs the kernels of its own build.
 set(_ninfer_architectures ${CMAKE_CUDA_ARCHITECTURES})
 list(REMOVE_DUPLICATES _ninfer_architectures)
 list(LENGTH _ninfer_architectures _ninfer_architecture_count)
 list(LENGTH CMAKE_CUDA_ARCHITECTURES _ninfer_listed_count)
-if(_ninfer_architecture_count EQUAL 0 OR NOT _ninfer_architecture_count EQUAL _ninfer_listed_count)
-  message(FATAL_ERROR "CMAKE_CUDA_ARCHITECTURES must list each architecture once; got "
-    "'${CMAKE_CUDA_ARCHITECTURES}'")
+if(NOT _ninfer_architecture_count EQUAL 1 OR NOT _ninfer_architecture_count EQUAL _ninfer_listed_count)
+  message(FATAL_ERROR "ninfer-volta builds one architecture, 70; got '${CMAKE_CUDA_ARCHITECTURES}'")
 endif()
-foreach(_ninfer_architecture IN LISTS _ninfer_architectures)
-  if(NOT _ninfer_architecture MATCHES "^(60|61|70|75|80|86|89|120a)$")
-    message(FATAL_ERROR
-      "NInfer supports CMAKE_CUDA_ARCHITECTURES of 60, 61, 70, 75, 80, 86, 89 and 120a, alone or as a list; "
-      "got '${CMAKE_CUDA_ARCHITECTURES}'")
-  endif()
-endforeach()
+if(NOT _ninfer_architectures MATCHES "^70$")
+  message(FATAL_ERROR
+    "ninfer-volta supports CMAKE_CUDA_ARCHITECTURES of 70 only; got '${CMAKE_CUDA_ARCHITECTURES}'")
+endif()
 set(NINFER_ARCH_PASCAL OFF)
-set(NINFER_ARCH_VOLTA OFF)
+set(NINFER_ARCH_VOLTA ON)
 set(NINFER_ARCH_TURING OFF)
 set(NINFER_ARCH_AMPERE OFF)
 set(NINFER_ARCH_ADA OFF)
 set(NINFER_ARCH_BLACKWELL OFF)
-if("60" IN_LIST _ninfer_architectures OR "61" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_PASCAL ON)
-endif()
-if("70" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_VOLTA ON)
-endif()
-if("75" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_TURING ON)
-endif()
-if("80" IN_LIST _ninfer_architectures OR "86" IN_LIST _ninfer_architectures OR
-   "89" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_AMPERE ON)
-endif()
-# 89 (early Ada) is the tier's only architecture with FP8 tensor cores: it runs the plain E4M3
-# m16n8k32 MMA the FP8 A8 unit emits in an sm_89 image.
-if("89" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_ADA ON)
-endif()
-if("120a" IN_LIST _ninfer_architectures)
-  set(NINFER_ARCH_BLACKWELL ON)
-endif()
-if((NINFER_ARCH_PASCAL OR NINFER_ARCH_VOLTA) AND NINFER_ARCH_BLACKWELL)
-  message(FATAL_ERROR
-    "60/61/70 and 120a need different CUDA releases (12.x and 13.1 or newer) and cannot share a build")
-endif()
 
 project(ninfer LANGUAGES C CXX CUDA)
 
@@ -183,7 +144,9 @@ endif()
 # generated one below 120a, whose PTX every newer card accepts. compute_120a PTX runs only on a card
 # that already has the sm_120a code. The release packages admit only the cards they list
 # (apps/launcher), so they are built without PTX, a quarter of their device code.
-option(NINFER_CUDA_PTX "Embed PTX, which the driver compiles for a card outside the listed architectures" ON)
+# ninfer-volta builds sm_70 only: the fork runs on Tesla V100 cards and rejects every other GPU,
+# so the driver's PTX fallback for a card outside the listed architectures has no target here.
+option(NINFER_CUDA_PTX "Embed PTX, which the driver compiles for a card outside the listed architectures" OFF)
 # NINFER_ARCHITECTURES keeps the listed names for the build's own records; CMAKE_CUDA_ARCHITECTURES
 # from here on is the generated set: machine code for every listed architecture, with one exception.
 # Ada runs ordinary sm_86 code. When the build lists both architectures, keep a separate

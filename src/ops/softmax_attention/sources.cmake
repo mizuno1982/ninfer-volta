@@ -94,11 +94,8 @@ function(_ninfer_causal_cache_unit list name header function arguments parameter
     "${header}" "${function}" "${arguments}" "${parameters}")
   set(${list} ${${list}} PARENT_SCOPE)
 endfunction()
-if(NINFER_ARCH_TURING OR NINFER_ARCH_AMPERE OR NINFER_ARCH_BLACKWELL)
-  set(_ninfer_small_t_post_volta ON)
-else()
-  set(_ninfer_small_t_post_volta OFF)
-endif()
+# ninfer-volta builds sm_70 only: the post-Volta small-T unit generation below stays inert.
+set(_ninfer_small_t_post_volta OFF)
 foreach(_ninfer_small_t_geometry IN ITEMS h24 h16)
   if(_ninfer_small_t_geometry STREQUAL h24)
     set(_ninfer_small_t_type CausalD256H24Kv4)
@@ -337,9 +334,5 @@ list(LENGTH _ninfer_small_t_i8_sm70_sources _ninfer_small_t_i8_volta)
 math(EXPR NINFER_SMALL_T_I8_INSTANTIATIONS
   "${_ninfer_small_t_i8_tiered} + ${_ninfer_small_t_i8_pascal} + ${_ninfer_small_t_i8_volta}")
 
-# The fast NVFP4 prompt kernel runs QK on block-scaled FP4 Tensor Cores (kind::mxf4nvf4), which
-# only Blackwell has: a build with 120a carries it, and only a card running the 120a code takes it.
-if(NINFER_ARCH_BLACKWELL)
-  target_sources(ninfer_ops PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/dense/causal_cache/nvfp4/prompt_fast.cu")
-endif()
+# The fast NVFP4 prompt kernel (kind::mxf4nvf4 block-scaled FP4 Tensor Cores) is Blackwell-only
+# and is not compiled in this Volta-only fork.

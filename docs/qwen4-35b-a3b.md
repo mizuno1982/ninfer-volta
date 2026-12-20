@@ -234,6 +234,28 @@ transformers implements the model as Qwen4 MoE since its pull request 51678 (`Qw
 ten a token, hyper-connection rank 320 and 4 indexer heads of 256 at hidden 2048) are not the
 release's, and the engine does not implement them.
 
+### The W16 hyper-connection chain (ported; v2 containers)
+
+[`tools/convert/qwen4_35b_a3b/`](../tools/convert/qwen4_35b_a3b/README.md) converts the
+RadixArk NVFP4 checkpoint ([RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4))
+through the experimental **W16 hyper-connection** profile, ported from
+[tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) v0.4.1: `convert → w8g128 →
+hcx_w16`, with an optional DFlash2 companion attach
+([RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)). The
+chain needs Python 3.11 and numpy (torch only for the DF2 step), and its W16 step uses filesystem
+reflinks, so all intermediates must stay on one reflink-capable filesystem. The package README
+carries the full guide and the verification record.
+
+Status: the chain is ported and compile-verified, but its output is an NInfer **v2** container
+(the v100xN 0.4.1 runtime format). This engine loads v3 entries only, and
+[`tools/upgrade_ninfer_v2_to_v3.py`](../tools/upgrade_ninfer_v2_to_v3.py) whitelists the seven
+known official v2 inputs (Qwen3.6/3.8 family), not the Qwen4 W16 identities. Serving the W16
+profile here therefore still requires the pending runtime integration — the
+`gated_residual_w16{,_tp2}` kernel ports, the engine wiring and the `--qwen4-hcx-w16` opt-in flag,
+plus a v2→v3 path for the W16 identities. Until then the package is the reference producer of the
+W16 packing layouts the ported kernels must match byte for byte; W16 is a numerical experiment
+that can change outputs, not a lossless-conversion claim.
+
 ## Running
 
 With host or disk GGUF experts, `--expert-cache-mib N` limits the

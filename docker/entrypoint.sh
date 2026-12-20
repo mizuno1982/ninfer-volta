@@ -1,43 +1,26 @@
 #!/usr/bin/env bash
-# Container entrypoint. Prefer the GPU's own build, including sm89 for Ada FP8.
-# A source image with only sm86 can still run on Ada with A16 activations.
+# Container entrypoint for the Volta-only fork of NInfer-all. The image carries a single sm_70 build
+# (Tesla V100); the entrypoint verifies the GPUs are compute capability 7.0 and runs that build, then
+# runs one of:
 #
-#   run <model> [profile]     scripts/run.sh: the measured serving profiles (default: run qwen38-27b),
-#                             or a key of model-catalog.txt with its launch configuration
-#   download <key>|--list     scripts/download-model.sh into /models
+#   run <model> [profile]     scripts/run.sh: the measured serving profiles (default: run qwen38-27b)
+#   download <model>          scripts/download-model.sh into /models
 #   ninfer | serve | perplexity | calibrate | ngram-profile [args]   the binary itself; serve
 #                             listens on NINFER_HOST:NINFER_PORT unless the arguments or their
 #                             --config files give host and port
 #   anything else             executed as given
 #
-# GPUs that need different builds (a layer pipeline with --devices across, say, an RTX 2080 Ti and
-# an RTX 3090) take `multi`, a build containing all selected architectures,
-# where every card runs its own kernels. Without it they take the build of the oldest
-# card, which the newer cards run from its PTX: slower there, and compiled at the first start.
-# An image that carries only `multi` runs it on every GPU.
-#
-# NINFER_IMAGE_ARCH=sm60|sm61|sm70|sm75|sm80|sm86|sm89|sm120a|multi skips detection.
+# This fork targets Tesla V100 only. Any GPU that is not compute capability 7.0 is rejected with a
+# clear message -- use the parent NInfer-all image for other architectures. NINFER_IMAGE_ARCH=sm70
+# skips detection; CUDA_VISIBLE_DEVICES hides a GPU from the container.
 set -euo pipefail
 home=/opt/ninfer
 : "${NINFER_HOST:=0.0.0.0}" "${NINFER_PORT:=8080}"
 
-# The build of one compute capability, or nothing for an unsupported one.
+# The build of one compute capability, or nothing for a non-Volta one.
 build_of() {
   case "${1// /}" in
-    6.0) printf 'sm60' ;;
-    6.1) printf 'sm61' ;;
     7.0) printf 'sm70' ;;
-    7.5) printf 'sm75' ;;
-    8.0) printf 'sm80' ;;
-    8.6|8.7) printf 'sm86' ;;
-    8.9)
-      if [[ ! -x "$home/sm89/ninfer-serve" && ! -x "$home/multi/ninfer-serve" &&
-            -x "$home/sm86/ninfer-serve" ]]; then
-        printf 'sm86'
-      else
-        printf 'sm89'
-      fi ;;
-    12.0) printf 'sm120a' ;;
   esac
 }
 
@@ -53,35 +36,17 @@ select_arch() {
     printf 'reservation (compose), with the NVIDIA Container Toolkit installed on the host.\n' >&2
     exit 1
   fi
-  local builds=() capability build
+  # Volta-only: every visible GPU must be a Tesla V100 (compute capability 7.0).
+  local capability
   while read -r capability; do
     [[ -n "$capability" ]] || continue
-    build="$(build_of "$capability")"
-    if [[ -z "$build" ]]; then
-      printf 'Compute capability %s is not supported: NInfer runs on 6.0/6.1 (Pascal), 7.0 (Volta),\n' "$capability" >&2
-      printf '7.5 (Turing), 8.0/8.6 (Ampere), 8.9 (Ada) and 12.0 (Blackwell).\n' >&2
-      printf 'NINFER_IMAGE_ARCH=sm60|sm61|sm70|sm75|sm80|sm86|sm89|sm120a|multi overrides the detection;\n' >&2
-      printf 'CUDA_VISIBLE_DEVICES hides a GPU from the container.\n' >&2
+    if [[ -z "$(build_of "$capability")" ]]; then
+      printf 'Compute capability %s is not supported: this is the Volta-only fork and runs on\n' "$capability" >&2
+      printf 'Tesla V100 (compute capability 7.0) only. Use the parent NInfer-all image for other GPUs.\n' >&2
       exit 1
     fi
-    builds+=("$build")
   done <<<"$capabilities"
-  local unique
-  unique="$(printf '%s\n' "${builds[@]}" | sort -u)"
-  if [[ -x "$home/multi/ninfer-serve" && ( "$(wc -l <<<"$unique")" -gt 1 || ! -d "$home/${builds[0]}" ) ]]; then
-    printf 'multi'
-  elif [[ "$(wc -l <<<"$unique")" -gt 1 ]]; then
-    # The oldest card's build also runs on the newer ones.
-    for build in sm60 sm61 sm70 sm75 sm80 sm86 sm89 sm120a; do
-      grep -qxF "$build" <<<"$unique" && break
-    done
-    printf 'GPUs of several architectures (%s): running the %s build on all of them; a multiarch\n' \
-      "$(tr '\n' ' ' <<<"$unique" | sed 's/ $//')" "$build" >&2
-    printf 'image runs each card on its own code.\n' >&2
-    printf '%s' "$build"
-  else
-    printf '%s' "${builds[0]}"
-  fi
+  printf 'sm70'
 }
 
 command="${1:-run}"

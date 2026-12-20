@@ -307,7 +307,8 @@ int main(int argc, char** argv) {
         const auto root = executable().parent_path();
         const bool help = options.help;
         if (options.version) {
-            std::cout << NINFER_COMMAND << ' ' << NINFER_VERSION << '+' << NINFER_BUILD_ID << '\n';
+            std::cout << NINFER_PRODUCT_NAME << ' ' << NINFER_VERSION << " build " << NINFER_BUILD_ID
+                      << '\n';
             return 0;
         }
         if (help) {

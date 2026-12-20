@@ -1,0 +1,5 @@
+# ninfer-volta release record -- bump via scripts/volta-bump-version.sh after every change.
+# The build stamp shown by the product is "<last_change date>-<changes>".
+version=v0.1.0
+changes=6
+last_change=2026-12-20T17:02:57+08:00

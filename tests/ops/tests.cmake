@@ -44,7 +44,8 @@ set(ninfer_op_tests
   readout_logprobs
   paged_kv_window
   logprob_topk
-  position)
+  position
+  gated_residual_w16_tp2)
 foreach(op IN LISTS ninfer_op_tests)
   ninfer_add_op_test(ninfer_${op}_test
     SOURCES "${CMAKE_CURRENT_LIST_DIR}/test_${op}.cpp"

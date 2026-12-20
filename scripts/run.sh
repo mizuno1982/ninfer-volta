@@ -91,7 +91,7 @@ entry() { [[ -f "$catalog" ]] && grep -v '^#' -- "$catalog" | awk -F'|' -v k="$1
 
 usage() {
   printf 'usage: %s <model> [profile] [-- server options]\n' "${0##*/}"
-  printf '  qwen38-27b       tuned (default), int8, c8   (recommended)\n'
+  printf '  qwen38-27b       tuned (default), int8, c8 (recommended); v100 for 2x Tesla V100\n'
   printf '  qwen36-35b-a3b   tuned (default)\n'
   [[ -f "$catalog" ]] || return 0
   printf 'and with its launch configuration:\n'
@@ -248,6 +248,45 @@ case "$model_key/$profile" in
       --gdn-state-fp16 --prefill-chunk "$PREFILL_CHUNK"
     )
     label="C$CONCURRENCY  |  context $CONTEXT  |  KV pool $KV_CAPACITY  |  $KV_DTYPE  |  $spec_label" ;;
+
+  qwen38-27b/v100)
+    # Two Tesla V100-SXM2-16GB (sm_70). The card's 16 GiB and its ECC-enabled bandwidth are the
+    # binding constraints, so this profile keeps the KV pool in INT8 (rk4v4 has no sm_70 route),
+    # leaves the context at what two such cards hold, and runs two lanes. The prefill chunk is
+    # small because the chunk's workspace scales with it and the card has little to spare.
+    SPEC="${NINFER_SPEC:-mtp}"
+    case "$SPEC" in
+      mtp)
+        spec_args=(--spec mtp --draft-tokens "${NINFER_DRAFT_TOKENS:-4}" --lm-head-draft)
+        spec_label="MTP${NINFER_DRAFT_TOKENS:-4} + draft head" ;;
+      none)
+        spec_args=()
+        spec_label='no speculation' ;;
+      *) printf 'NINFER_SPEC must be mtp or none, got %s\n' "$SPEC" >&2; exit 2 ;;
+    esac
+    CONTEXT="${NINFER_CONTEXT:-163840}"
+    CONCURRENCY="${NINFER_CONCURRENCY:-2}"
+    KV_CAPACITY="${NINFER_KV_CAPACITY:-$CONTEXT}"
+    KV_DTYPE="${NINFER_KV_DTYPE:-int8}"
+    PREFILL_CHUNK="${NINFER_PREFILL_CHUNK:-2560}"
+    profile_args=(
+      --max-concurrency "$CONCURRENCY" --max-context "$CONTEXT" --kv-capacity "$KV_CAPACITY"
+      --kv-dtype "$KV_DTYPE"
+      ${spec_args[@]+"${spec_args[@]}"}
+      --prefill-chunk "$PREFILL_CHUNK"
+    )
+    # This profile is sized for two Tesla V100-SXM2-16GB, so the cards must share the model.
+    # --devices alone pipelines whole layers; --tensor-parallel is the route this profile needs:
+    # it divides the GDN key heads, the sparse-attention KV heads and the routed experts while
+    # every device keeps the hyper-connection stack -- the same split the W16 TP2 path uses.
+    # Over a single device there is nothing to split, so both flags stay off.
+    v100_devices="${NINFER_DEVICES:-0,1}"
+    v100_ndev=$(( $(tr -dc ',' <<<"$v100_devices" | wc -c) + 1 ))
+    if (( v100_ndev > 1 )); then
+      profile_args+=(--devices "$v100_devices" --tensor-parallel)
+    fi
+    label="C$CONCURRENCY  |  context $CONTEXT  |  KV pool $KV_CAPACITY  |  $KV_DTYPE  |  $spec_label"
+    prefill_note="Prefill: chunk $PREFILL_CHUNK" ;;
 
   qwen38-27b/int8)
     profile_args=(

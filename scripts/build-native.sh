@@ -11,7 +11,7 @@
 #   scripts/build-native.sh test        ctest; a test that needs a GPU skips without one
 #
 #   NINFER_CUDA_PATH   CUDA toolkit root            (default /usr/local/cuda)
-#   NINFER_CUDA_ARCH   60, 61, 70, 75, 80, 86, 89 or 120a, or a list such as "75;86;120a"   (default 86)
+#   NINFER_CUDA_ARCH   70 (Tesla V100) only -- this is the Volta-only fork   (default 70)
 #   NINFER_BUILD_DIR   build tree                   (default build-native)
 #   NINFER_TESTS       ON or OFF: build the tests   (default ON)
 #   NINFER_MULTICALL   ON or OFF: the programs as one multi-call executable, ninfer-multicall,
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 cuda_path="${NINFER_CUDA_PATH:-/usr/local/cuda}"
-arch="${NINFER_CUDA_ARCH:-86}"
+arch="${NINFER_CUDA_ARCH:-70}"
 build_dir="${NINFER_BUILD_DIR:-build-native}"
 tests="${NINFER_TESTS:-ON}"
 multicall="${NINFER_MULTICALL:-OFF}"
@@ -31,7 +31,7 @@ jobs="${NINFER_JOBS:-$(nproc)}"
 
 IFS=';' read -r -a arch_list <<<"$arch"
 for one in "${arch_list[@]}"; do
-  case "$one" in 60|61|70|75|80|86|89|120a) ;; *) printf 'NINFER_CUDA_ARCH must list 60, 61, 70, 75, 80, 86, 89 or 120a, got %s\n' "$arch" >&2; exit 2 ;; esac
+  case "$one" in 70) ;; *) printf 'ninfer-volta builds sm_70 (Tesla V100) only; got %s\n' "$arch" >&2; exit 2 ;; esac
 done
 case "$tests" in ON|OFF) ;; *) printf 'NINFER_TESTS must be ON or OFF, got %s\n' "$tests" >&2; exit 2 ;; esac
 case "$multicall" in ON|OFF) ;; *) printf 'NINFER_MULTICALL must be ON or OFF, got %s\n' "$multicall" >&2; exit 2 ;; esac
