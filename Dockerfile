@@ -74,21 +74,38 @@ FROM scratch AS dist
 COPY --from=build /dist/ /
 
 # --- runtime ---------------------------------------------------------------------------------------
-# CUDA runtime base, not plain Ubuntu. This Volta-only fork targets the Tesla V100, and the CUDA base
-# ships cuBLAS and the CUDA runtime at the exact 12.8.1 versions the binaries link against, so their
-# library closure (cuda-cudart-12-8, libcublas-12-8, libc6, libgcc-s1, libstdc++6, zlib1g) is already
-# satisfied. The parent line stays on plain Ubuntu + NVIDIA's apt repository to keep the image slim and
-# to avoid the forward-compatibility libraries that break GeForce cards; neither motive applies here --
-# a V100 uses the host driver's libcuda directly and the compat libraries stay inert -- and that
-# repository proved unusably slow from the build host, stalling a 463 MB libcublas download. The cost
-# is a larger image (~2.5 GB); the driver library still comes from the host via the Container Toolkit.
-FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu${UBUNTU_VERSION} AS runtime
+# CUDA 12.8.1 on Ubuntu 24.04, the toolkit line the parent supports for sm_70 ("CUDA 12.x only",
+# CUDA 12.8 or newer) and the exact runtime the V100 reference image (tuxKOH/ninfer-v100xN) runs
+# on. CUDA 13 dropped sm_70, so 12.8.1 is the supported ceiling for this target.
+#
+# The runtime stage carries the three CUDA libraries the binaries link against and nothing else
+# from the toolkit: libcudart, libcublas and libcublasLt. The full CUDA runtime image is 5.58 GB
+# of which those three are 869 MB (libcublasLt alone is 752 MB); the rest -- the compiler, the
+# math libraries, cuFFT, cuSPARSE, cuSOLVER, NCCL, the samples -- is never loaded by this engine.
+# The libraries keep the toolkit's own path (/usr/local/cuda/targets/x86_64-linux/lib) because the
+# binaries carry no RPATH and resolve them through ld.so.conf.d, so the slim image carries the
+# same ld.so.conf.d entry.
+FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu${UBUNTU_VERSION} AS cudalibs
+
+FROM ubuntu:${UBUNTU_VERSION} AS runtime
 ARG DEBIAN_FRONTEND=noninteractive
-# Only the download and TLS helpers the scripts use: download-model.sh prefers aria2c (16 parallel
-# ranges) over curl, and both need ca-certificates for TLS. The CUDA libraries are already in the image.
+# zlib1g and libzstd1 are linked by the engine (libz.so.1, libzstd.so.1); the rest are the
+# download and TLS helpers the scripts use: download-model.sh prefers aria2c (16 parallel ranges)
+# over curl, and both need ca-certificates for TLS.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ca-certificates curl aria2 \
+    && apt-get install --yes --no-install-recommends \
+        ca-certificates curl aria2 libzstd1 zlib1g \
     && rm -rf /var/lib/apt/lists/*
+# The driver's libcuda.so.1 comes from the host through the Container Toolkit, as it does in the
+# full toolkit image; a V100 uses it directly and needs no forward-compatibility libraries.
+COPY --from=cudalibs /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12.8.90 /usr/local/cuda/targets/x86_64-linux/lib/
+COPY --from=cudalibs /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12.8.4.1 /usr/local/cuda/targets/x86_64-linux/lib/
+COPY --from=cudalibs /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12.8.4.1 /usr/local/cuda/targets/x86_64-linux/lib/
+RUN ln -sf libcudart.so.12.8.90 /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12 \
+    && ln -sf libcublas.so.12.8.4.1 /usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.12 \
+    && ln -sf libcublasLt.so.12.8.4.1 /usr/local/cuda/targets/x86_64-linux/lib/libcublasLt.so.12 \
+    && printf '/usr/local/cuda/targets/x86_64-linux/lib\n' > /etc/ld.so.conf.d/zz-cuda.conf \
+    && ldconfig
 
 # --chmod: a dist that went through a CI artifact has lost its executable bits, and a chmod in a
 # later layer would store every binary a second time.
