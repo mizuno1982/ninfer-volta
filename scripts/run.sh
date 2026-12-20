@@ -7,6 +7,7 @@
 #   model             profiles
 #   qwen38-27b        tuned (default), int8, c8   <- recommended
 #   qwen36-35b-a3b    tuned (default)
+#   w16               v100 (default): the Qwen4-35B-A3B W16 artifact (w16.ninfer) on 2x Tesla V100
 #   any other model or adapter key of model-catalog.txt (download-model.sh --list): its launch
 #   configuration from configs/, or the server's defaults where it has none; the profile names
 #   another file of configs/, without .ini (run.sh bonsai2-27b bonsai2-27b-8gb)
@@ -93,6 +94,7 @@ usage() {
   printf 'usage: %s <model> [profile] [-- server options]\n' "${0##*/}"
   printf '  qwen38-27b       tuned (default), int8, c8 (recommended); v100 for 2x Tesla V100\n'
   printf '  qwen36-35b-a3b   tuned (default)\n'
+  printf '  w16               v100 (default) -- Qwen4-35B-A3B W16 artifact on 2x Tesla V100\n'
   [[ -f "$catalog" ]] || return 0
   printf 'and with its launch configuration:\n'
   grep -v '^#' -- "$catalog" | awk -F'|' '($2 == "model" || $2 == "adapter") && $1 != "qwen38-27b" &&
@@ -106,6 +108,15 @@ case "$model_key" in
   -h|--help) usage; exit 0 ;;
   qwen38-27b)     artifact='qwen3_8_27b.ninfer';     title='Qwen3.8-27B' ;;
   qwen36-35b-a3b) artifact='qwen3_6_35b_a3b.ninfer'; title='Qwen3.6-35B-A3B' ;;
+  w16)
+    # The W16 artifact: Qwen4-35B-A3B with the 16-wide hyper-connection profile, converted on the
+    # host and placed in the model directory by hand (it is not in model-catalog.txt). This fork
+    # serves it through the ordinary qwen4_exp path; the ported gated_residual_w16_tp2 kernels are
+    # compile-verified only and no engine option selects them yet
+    # (docs/maintainer/volta-feature-porting-plan.md, work packages 2-5).
+    artifact='w16.ninfer'
+    title='Qwen4-35B-A3B W16'
+    if [[ -z "$profile" ]]; then profile='v100'; fi ;;
   '') usage >&2; exit 2 ;;
   *)
     # A catalog key: the model's file, its tables and, for an adapter, the adapter over its base
@@ -286,6 +297,32 @@ case "$model_key/$profile" in
       profile_args+=(--devices "$v100_devices" --tensor-parallel)
     fi
     label="C$CONCURRENCY  |  context $CONTEXT  |  KV pool $KV_CAPACITY  |  $KV_DTYPE  |  $spec_label"
+    prefill_note="Prefill: chunk $PREFILL_CHUNK" ;;
+
+  w16/v100)
+    # Two Tesla V100-SXM2-16GB (sm_70), the same shape as qwen38-27b/v100: INT8 KV (rk4v4 has no
+    # sm_70 route), two lanes, and the cards share the model by tensor parallelism. No speculation:
+    # the W16 artifact's MTP component is not bound by this fork yet, so the draft head stays off.
+    # The W16 hyper-connection kernels are not engine-wired either; this serves the ordinary
+    # qwen4_exp path over the artifact.
+    CONTEXT="${NINFER_CONTEXT:-163840}"
+    CONCURRENCY="${NINFER_CONCURRENCY:-2}"
+    KV_CAPACITY="${NINFER_KV_CAPACITY:-$CONTEXT}"
+    KV_DTYPE="${NINFER_KV_DTYPE:-int8}"
+    PREFILL_CHUNK="${NINFER_PREFILL_CHUNK:-2560}"
+    profile_args=(
+      --max-concurrency "$CONCURRENCY" --max-context "$CONTEXT" --kv-capacity "$KV_CAPACITY"
+      --kv-dtype "$KV_DTYPE"
+      --prefill-chunk "$PREFILL_CHUNK"
+    )
+    # Same device logic as the qwen38-27b v100 profile: over one device nothing splits, so both
+    # flags stay off; over two or more the TP route is the one this profile needs.
+    w16_devices="${NINFER_DEVICES:-0,1}"
+    w16_ndev=$(( $(tr -dc ',' <<<"$w16_devices" | wc -c) + 1 ))
+    if (( w16_ndev > 1 )); then
+      profile_args+=(--devices "$w16_devices" --tensor-parallel)
+    fi
+    label="C$CONCURRENCY  |  context $CONTEXT  |  KV pool $KV_CAPACITY  |  $KV_DTYPE  |  no speculation"
     prefill_note="Prefill: chunk $PREFILL_CHUNK" ;;
 
   qwen38-27b/int8)

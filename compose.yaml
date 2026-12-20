@@ -5,6 +5,13 @@
 #   docker compose run --rm ninfer download qwen38-27b    fetch the model into ./models
 #   docker compose up -d --wait                           serve it on http://localhost:8080/v1
 #
+# The `ninfer-w16` service serves the Qwen4-35B-A3B W16 artifact from the host's conversion
+# output (default /data/build/ninfer-convert/output, override with NINFER_W16_DIR) on port 8081.
+# It needs both Tesla V100s, so stop the qwen38-27b service first when it is running:
+#
+#   docker compose stop ninfer
+#   docker compose --profile w16 up -d --wait ninfer-w16
+#
 # The default command runs the qwen38-27b v100 profile: an INT8 KV cache (the tuned profile's rk4v4
 # has no sm_70 route), sized for the reference host's two V100-SXM2-16GB. Those two cards share the
 # model by tensor parallelism -- the profile passes `--devices 0,1 --tensor-parallel`, which divides
@@ -31,6 +38,44 @@ services:
     #   NINFER_CONTEXT: "163840"
     #   NINFER_DEFAULT_GRAFT: v1
     # The v100 profile pins host memory for the context cache.
+    ulimits:
+      memlock: -1
+    healthcheck:
+      test: ["CMD-SHELL", 'curl -fsS --max-time 4 "http://127.0.0.1:$${NINFER_PORT:-8080}/health"']
+      start_period: 5m
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 2                    # reference host: 2x Tesla V100-SXM2-16GB
+              capabilities: [gpu]
+
+  # The W16 service: the Qwen4-35B-A3B W16 artifact (w16.ninfer) from the host's conversion
+  # output, served read-only. It takes both cards, so it lives behind the `w16` profile and the
+  # qwen38-27b service must be stopped first (see the header). The run.sh w16/v100 profile keeps
+  # the ordinary qwen4_exp path: INT8 KV, two lanes, tensor parallelism, no speculation -- the W16
+  # hyper-connection kernels are compile-verified but not engine-wired yet, and the artifact's MTP
+  # component is not bound yet either (docs/maintainer/volta-feature-porting-plan.md).
+  ninfer-w16:
+    build:
+      context: .
+    image: ${NINFER_IMAGE:-ninfer-volta:sm70}
+    profiles: ["w16"]
+    command: ["run", "w16", "v100"]
+    ports:
+      - "${NINFER_W16_PORT:-8081}:8080"
+    volumes:
+      - ${NINFER_W16_DIR:-/data/build/ninfer-convert/output}:/models:ro   # w16.ninfer lives here
+      - ninfer-cache:/cache       # device profiles from calibration
+    # environment:
+    #   NINFER_DEVICES: "0,1"          # tensor-parallel device list (v100 profile default)
+    #   NINFER_CONTEXT: "163840"       # the profile's default; the engine steps down on OOM only
+    #                                  # under `tuned`, so set this to what the cards hold
     ulimits:
       memlock: -1
     healthcheck:
