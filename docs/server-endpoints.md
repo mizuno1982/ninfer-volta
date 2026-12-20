@@ -11,6 +11,7 @@ Check readiness, inspect slots, monitor usage or suspend a model.
 | `GET /health` | process health and build version (see [Server version](#server-version)) |
 | `GET /v1/load` | serving capacity, current load, and monotonic token counters (see [Load](#load)) |
 | `GET /metrics` | Prometheus text with llama.cpp's `--metrics` series plus NInfer's (see [Metrics](#metrics)) |
+| `GET /monitor` | the built-in web monitor page, registered only with `--monitor` (see [Web monitor](#web-monitor)) |
 | `GET /stats` | the `/v1/load` snapshot plus the ingress peak and every Engine counter since startup (see [Stats](#stats)) |
 | `GET /slots` | per-cell occupancy of the private context cache (see [Slots](#slots)) |
 | `POST /slots/{id}?action=save\|restore\|erase` | save a retained session to a file, restore one, or evict one (see [Slots](#slots)) |
@@ -441,10 +442,16 @@ they advance during a long request rather than at its completion, and their rati
 | `ninfer:gpu_temperature_celsius{device}` | gauge | GPU die temperature |
 | `ninfer:gpu_power_watts{device}`, `ninfer:gpu_power_limit_watts{device}` | gauge | board power draw and the enforced power limit |
 | `ninfer:gpu_sm_clock_mhz{device}`, `ninfer:gpu_memory_clock_mhz{device}` | gauge | SM and memory clocks |
+| `ninfer:host_memory_total_bytes`, `ninfer:host_memory_used_bytes` | gauge | host memory this process may use (physical memory, or the tightest cgroup limit above it) and what is in use |
+| `ninfer:cpu_utilization_percent` | gauge | whole-machine CPU busy share since the previous `/metrics` reading, 0-100 |
 
 The `ninfer:gpu_` series are read from NVML at each request to `/metrics`, for every CUDA device the
 process sees (`device` is its CUDA ordinal, matched to NVML by PCI bus id). A value NVML does not
-report gives no sample; a host without NVML gives none of these series.
+report gives no sample; a host without NVML gives none of these series. The `ninfer:host_` series
+and `ninfer:cpu_utilization_percent` describe the machine the server runs on: memory comes from the
+same cgroup-aware budgets the Engine plans with, and CPU from `/proc/stat`. The first `/metrics`
+reading after startup gives no CPU sample; Linux only, and no sample where the platform cannot read
+them.
 
 ### WebUI
 
@@ -484,6 +491,25 @@ host it is given, and verifies an HTTPS server's certificate against the
 WebUI sends its configured key unprefixed beside the MCP server's prefixed headers. It holds at most
 1 MiB of a reply the browser has not read yet and stops reading the MCP server until the browser
 catches up. It reaches any host, so enable it only on a trusted bind address.
+
+### Web monitor
+
+`--monitor` serves the built-in web monitor at `GET /monitor`: one static page, inline CSS and JS,
+no external assets. `GET /monitor/` answers the same. Startup prints its URL after the listening
+line, through loopback for a wildcard bind like every other announced URL.
+
+The page adds no server-side route of its own: it polls `GET /metrics` every two seconds and parses
+the Prometheus text client-side, so every figure it shows is a series
+[Metrics](#metrics) already publishes -- live decode and prefill rates from the counter deltas, the
+KV-cache gauge, per-device GPU load, VRAM, temperature and power, host RAM and CPU, the request
+counters, cache-hit and draft-acceptance percentages, and the engine facts. The state card derives
+Idle, Generating, Queued or Error from `llamacpp:requests_processing` and
+`llamacpp:requests_deferred`; the progress bar is the KV-cache usage.
+
+The page itself needs no API key and answers while the model is still loading (showing the loading
+state); the `/metrics` it reads keeps the readiness and API-key rules. With a key configured the
+page asks for it on a 401, keeps it in the browser's local storage and sends it as a bearer token.
+Card order and the dark/light theme survive a restart in the same local storage.
 
 ### Models
 

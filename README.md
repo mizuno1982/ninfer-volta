@@ -570,6 +570,10 @@ architecture are marked.
   ([LoRA adapters and control vectors](docs/serving.md#lora-adapters-and-control-vectors)).
 - `GET /stats` and a [monitoring dashboard](tools/monitor/README.md), request logs with rotation,
   and llama.cpp's WebUI, built into the Linux packages and the Docker images.
+- **Built-in web monitor.** `--monitor` serves `/monitor`: one static page whose every figure is
+  parsed client-side from `GET /metrics` -- live throughput, KV gauge, per-device GPU stats,
+  request counters -- with no sidecar and no endpoint of its own
+  ([Web monitor](docs/server-endpoints.md#web-monitor)).
 
 </details>
 

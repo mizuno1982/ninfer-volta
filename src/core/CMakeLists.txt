@@ -44,6 +44,7 @@ add_library(ninfer_core STATIC
   gpu_clock_floor.cpp
   gpu_telemetry.cpp
   host_memory.cpp
+  host_telemetry.cpp
   io_priority.cpp
   host_pages.cpp
   zero_pages.cpp

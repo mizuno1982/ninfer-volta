@@ -3,10 +3,12 @@
 #include "serve/slot_files.h"
 
 #include "core/gpu_telemetry.h"
+#include "core/host_telemetry.h"
 #include "product/logging/logging.h"
 #include "serve/anthropic_messages.h"
 #include "serve/http_transport.h"
 #include "serve/mcp_proxy.h"
+#include "serve/monitor_page.h"
 #include "serve/openai_common.h"
 #include "serve/request_log.h"
 #include "serve/webui.h"
@@ -268,7 +270,11 @@ void HttpServer::handle_answer_now(const httplib::Request& req, httplib::Respons
 
 bool requires_api_key(const std::string& api_key, bool webui_enabled,
                       const httplib::Request& request) {
+    // The monitor page is a static document with no data of its own: every figure it shows is
+    // fetched client-side from GET /metrics, which stays gated. Serving the page needs no key --
+    // otherwise a key-protected server would 401 the dashboard before it could ask for one.
     return !api_key.empty() && request.path != "/health" && request.method != "OPTIONS" &&
+           request.path != "/monitor" && request.path != "/monitor/" &&
            !(webui_enabled && request.method == "GET" && !is_api_path(request.path));
 }
 
@@ -538,7 +544,13 @@ httplib::Server::HandlerResponse HttpServer::pre_route(const httplib::Request& r
     if (!options_.build_version.empty()) {
         res.set_header("X-NInfer-Version", options_.build_version);
     }
-    if (!ready_.load(std::memory_order_acquire)) {
+    // The monitor page is a static document with no data of its own, so it answers during model
+    // loading even though the WebUI shell does not: the startup log announces its URL the moment
+    // the server listens, and the page should be reachable then to show the loading state. Its
+    // /metrics source stays behind the ready gate and the key check below.
+    const bool monitor_page = req.method == "GET" &&
+                              (req.path == "/monitor" || req.path == "/monitor/");
+    if (!ready_.load(std::memory_order_acquire) && !monitor_page) {
         // Runs for every route, including /health and OPTIONS, so a caller cannot tell "not
         // ready" apart from "unauthenticated" -- and skips the API-key check below, since a
         // loading-status response carries nothing worth protecting.
@@ -843,6 +855,17 @@ void HttpServer::register_routes() {
         server_.Get(kMcpProxyPath, relay);
         register_post(kMcpProxyPath, relay);
         register_delete(kMcpProxyPath, relay);
+    }
+    // The built-in monitor (--monitor): one static page whose every figure is parsed
+    // client-side from GET /metrics, so the route serves a constant document. Registered before
+    // the WebUI catch-all below, which would otherwise claim the path when the WebUI is on.
+    if (options_.monitor) {
+        const auto serve_monitor_page = [](const httplib::Request&, httplib::Response& res) {
+            res.set_header("Cache-Control", "no-cache");
+            res.set_content(std::string(kMonitorPageHtml), "text/html; charset=utf-8");
+        };
+        server_.Get("/monitor", serve_monitor_page);
+        server_.Get("/monitor/", serve_monitor_page);
     }
     // Registered last: httplib tries routes in order, so every API route above wins its path.
     if (webui_enabled()) {
@@ -1187,8 +1210,9 @@ void HttpServer::handle_metrics(const httplib::Request& req, httplib::Response& 
         const ModelRegistry::Lease lease = lease_query_model(req);
         res.set_header("Cache-Control", "no-store");
         const std::vector<ninfer::GpuReading> gpus = ninfer::read_gpu_telemetry();
+        const ninfer::HostReading host = ninfer::read_host_telemetry();
         res.set_content(
-            metrics_.render(model_facts(lease).capacity, load_sample(lease.service()), gpus),
+            metrics_.render(model_facts(lease).capacity, load_sample(lease.service()), gpus, host),
             "text/plain; version=0.0.4; charset=utf-8");
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
 }

@@ -25,7 +25,9 @@ services:
     build:
       context: .
     image: ${NINFER_IMAGE:-ninfer-volta:sm70}
-    command: ["run", "qwen38-27b", "v100"]
+    # The trailing `-- --monitor` passes the flag through run.sh: the web monitor then answers
+    # at /monitor on the same port, its URL printed at startup.
+    command: ["run", "qwen38-27b", "v100", "--", "--monitor"]
     ports:
       - "${NINFER_PORT:-8080}:8080"
     volumes:
@@ -66,7 +68,7 @@ services:
       context: .
     image: ${NINFER_IMAGE:-ninfer-volta:sm70}
     profiles: ["w16"]
-    command: ["run", "w16", "v100"]
+    command: ["run", "w16", "v100", "--", "--monitor"]
     ports:
       - "${NINFER_W16_PORT:-8081}:8080"
     volumes:

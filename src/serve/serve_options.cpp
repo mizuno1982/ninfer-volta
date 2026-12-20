@@ -792,6 +792,9 @@ std::string serve_usage_text(const char* argv0) {
            "  --port N                      listen port (default 8080)\n"
            "  --stats-port N                also serve /health, /stats, /v1/load and /metrics\n"
            "                                on port N with a worker of their own (default off)\n"
+           "  --monitor                     serve the built-in web monitor at /monitor: one\n"
+           "                                static page, every figure it shows parsed\n"
+           "                                client-side from GET /metrics (default off)\n"
            "  --api-key KEY                 require this bearer or x-api-key value (default:\n"
            "                                none)\n"
            "  --admin-token KEY             the admin credential; enables the admin routes, of\n"
@@ -964,6 +967,10 @@ ServeOptions parse_serve_arguments(bool artifact_given, const std::vector<std::s
         }
         if (arg == "--stats-port") {
             options.stats_port = parse_nonnegative_int(require_value("--stats-port"), "stats-port");
+            continue;
+        }
+        if (arg == "--monitor") {
+            options.monitor = true;
             continue;
         }
         if (arg == "--api-key") {
