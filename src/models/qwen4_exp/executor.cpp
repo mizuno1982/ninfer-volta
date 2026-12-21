@@ -1064,6 +1064,7 @@ struct StagedCells : StagedInputs {
 // What one device holds for the layers it runs: activation planes sized for a full chunk and a
 // scoped workspace.
 struct RankState {
+    DirectionState directions;
     std::size_t rank    = 0;
     cudaStream_t stream = nullptr;
     DeviceBuffer activations;
@@ -2464,7 +2465,7 @@ struct Executor::Impl {
     // LoopCD's lanes of a pass's columns [column, column + count): each column's staged slot.
     [[nodiscard]] ops::LoopLaneOmega pass_lanes(const RankState& rank, std::int32_t column,
                                                 std::int32_t count) const {
-        if (rank.lanes == nullptr) { return {}; }
+        if (!contrasts()) { return {}; }
         return {Tensor(rank.loop_omega.p, DType::FP32, {static_cast<std::int32_t>(options.sequences)}),
                 Tensor(rank.lanes + column, DType::I32, {count}), 1};
     }
@@ -3512,6 +3513,7 @@ struct Executor::Impl {
         for (std::size_t r = 0; r < device.size(); ++r) {
             RankBinding bind(device, r);
             RankState rank;
+            rank.directions.init(options.directions.get(), options.sequences);
             rank.rank                                            = r;
             rank.stream                                          = device.rank(r).stream;
             std::vector<std::pair<void**, std::uint64_t>> planes = {
@@ -3540,7 +3542,8 @@ struct Executor::Impl {
                 {reinterpret_cast<void**>(&rank.counts), t * 4},
                 {reinterpret_cast<void**>(&rank.route_ids),
                  std::uint64_t(config.num_experts_per_tok) * t * 4},
-                {reinterpret_cast<void**>(&rank.lanes), contrasts() ? t * 4 : 0},
+                {reinterpret_cast<void**>(&rank.lanes),
+                 (contrasts() || options.directions) ? t * 4 : 0},
                 {&rank.rows, std::uint64_t(config.ngram_heads()) * t * row_b},
                 {&rank.ple_embedding, rows_columns * config.ple_embed_dim * 2},
                 {&rank.ple_key, rows_columns * width * 2},
@@ -3562,11 +3565,11 @@ struct Executor::Impl {
                 offset += round_up(bytes);
             }
             // Without prompt pieces (tensor_pieces) there is no exchanged mixer output plane, and
-            // without LoopCD no lanes.
+            // only LoopCD and direction adapters use lanes.
             if (!pieces) {
                 rank.mixer_out = nullptr;
             }
-            if (!contrasts()) { rank.lanes = nullptr; }
+            if (!contrasts() && !options.directions) { rank.lanes = nullptr; }
             // The streamed tower finishes before the text calls. Its window may overwrite
             // the staging copy, never the canonical host KV or the device residency pool.
             // Keep the text arena bounded so even a graph replay cannot cross into the stage.
@@ -6574,8 +6577,8 @@ struct Executor::Impl {
         // PLE layer's tokens, each part from its own sequence's position and n-gram context, and
         // where a media prompt's tokens take their embeddings and rotate.
         std::vector<std::int32_t> positions(tokens.size()), rope(tokens.size()), scatter;
-        // LoopCD's lane of each column: its sequence's slot.
-        std::vector<std::int32_t> lanes(contrasts() ? tokens.size() : 0);
+        // LoopCD and LoRA lane of each column: its sequence's slot.
+        std::vector<std::int32_t> lanes((contrasts() || options.directions) ? tokens.size() : 0);
         std::vector<std::int32_t> mrope_positions;
         std::size_t row_b       = 0;
         const std::size_t heads = config.ngram_heads();
@@ -8872,6 +8875,10 @@ struct Executor::Impl {
             if (kv_only) { break; }
             {
                 auto scope = rank.workspace->scope();
+                if (options.directions) {
+                    rank.directions.project(plan.layer, DirectionSite::Attention, rank.y, true, t,
+                                            rank.lanes, 0, rank.stream);
+                }
                 const Tensor mixer_y(rank.y, DType::BF16, {h, t});
                 hc_read(stack, &mixer_y, plan.mlp_hc.weights(prompt_weights()), *rank.workspace,
                         mixed, &inject, rank.stream);
@@ -8882,6 +8889,10 @@ struct Executor::Impl {
             // RTX 4090 (317.2 against 322.6).
             rank.side.read_ahead = ahead && t == 1;
             run_moe(plan, rank, t, i);
+            if (options.directions) {
+                rank.directions.project(plan.layer, DirectionSite::FeedForward, rank.y, false, t,
+                                        rank.lanes, 0, rank.stream);
+            }
             rank.side.read_ahead = false;
             pending              = true;
             if (loop_exits(plan)) {
@@ -9329,6 +9340,10 @@ struct Executor::Impl {
                     Tensor mixed  = mixed_of(rank);
                     Tensor inject = inject_of(rank);
                     auto scope    = rank.workspace->scope();
+                    if (options.directions) {
+                        rank.directions.project(layers[i].layer, DirectionSite::Attention, rank.y,
+                                                true, t, rank.lanes, 0, rank.stream);
+                    }
                     ops::hyper_connection_write_read(
                         stack, Tensor(rank.y, DType::BF16, {h, t}), inject,
                         plan_of(r, i).mlp_hc.weights(prompt_weights()), config.rms_norm_eps,
@@ -9340,6 +9355,14 @@ struct Executor::Impl {
                               run_moe_share(plan_of(r, i), rank, i, partial,
                                             ColumnRun{.column = 0, .count = t});
                           });
+            if (options.directions) {
+                for (std::size_t r = 0; r < n; ++r) {
+                    on(r, [&](RankState& rank) {
+                        rank.directions.project(layers[i].layer, DirectionSite::FeedForward, rank.y,
+                                                false, t, rank.lanes, 0, rank.stream);
+                    });
+                }
+            }
             pending = true;
             if (loop_exits(layers[i])) {
                 // Every replica completes its stack and takes the adapter's step.
@@ -9638,6 +9661,12 @@ struct Executor::Impl {
                            Tensor inject        = inject_of(rank, run);
                            {
                                auto scope = rank.workspace->scope();
+                               if (options.directions) {
+                                   rank.directions.project(
+                                       layers[i].layer, DirectionSite::Attention,
+                                       mixer_out_of(rank, run).data, true, run.count,
+                                       rank.lanes + run.column, 0, rank.stream);
+                               }
                                ops::hyper_connection_write_read(
                                    stack, mixer_out_of(rank, run), inject,
                                    plan_of(r, i).mlp_hc.weights(prompt_weights()),
@@ -9646,6 +9675,19 @@ struct Executor::Impl {
                            }
                            run_moe_share(plan_of(r, i), rank, i, partial, run);
                        });
+            if (options.directions) {
+                for (std::size_t p = 0; p < pieces.size(); ++p) {
+                    for (std::size_t r = 0; r < n; ++r) {
+                        on(r, [&](RankState& rank) {
+                            take_back(r, rank, p);
+                            const auto& run = pieces[p];
+                            rank.directions.project(layers[i].layer, DirectionSite::FeedForward,
+                                                    moe_out_of(rank, run).data, false, run.count,
+                                                    rank.lanes + run.column, 0, rank.stream);
+                        });
+                    }
+                }
+            }
             pending = true;
             if (loop_exits(layers[i])) {
                 // Every replica completes each piece's stack and takes the adapter's step.
@@ -10952,6 +10994,10 @@ struct Executor::Impl {
                     }
                     if (!kv_only) {
                         auto scope = rank.workspace->scope();
+                        if (options.directions) {
+                            rank.directions.project(plan.layer, DirectionSite::Attention, rank.y,
+                                                    true, t, nullptr, chunk.sequence->slot, st);
+                        }
                         ops::hyper_connection_write_read(stack, Tensor(rank.y, DType::BF16, {h, t}),
                                                          inject, plan.mlp_hc.weights(true),
                                                          config.rms_norm_eps, *rank.workspace,
@@ -10979,10 +11025,24 @@ struct Executor::Impl {
                     Tensor inject(rank.inject, DType::FP32, {hc, t});
                     if (last == k + 1) {
                         run_moe(plan, rank, t, i);
+                        if (options.directions) {
+                            rank.directions.project(plan.layer, DirectionSite::FeedForward, rank.y,
+                                                    false, t, nullptr, chunks[k].sequence->slot,
+                                                    st);
+                        }
                         ops::hyper_connection_write(stack, Tensor(rank.y, DType::FP32, {h, t}),
                                                     inject, st);
                     } else {
                         run_group(plan, rank, i, chunks, k, last);
+                        if (options.directions) {
+                            for (auto j = k; j < last; ++j) {
+                                rank.directions.project(plan.layer, DirectionSite::FeedForward,
+                                                        static_cast<float*>(span_y.p) +
+                                                            (chunks[j].at - chunks[k].at) * h,
+                                                        false, chunks[j].count, nullptr,
+                                                        chunks[j].sequence->slot, st);
+                            }
+                        }
                         if (!completes && c == last_group) {
                             owed = calls[c];
                         } else {
@@ -14333,6 +14393,17 @@ Executor::Executor(const Model& model, DeviceContext& device, ExecutorOptions op
 
 Executor::~Executor() = default;
 
+void Executor::set_lora(unsigned slot, std::span<const float> scales,
+                        std::array<std::uint64_t, 2> key) {
+    lora_keys_.at(slot) = key;
+    if (!impl_->options.directions) { return; }
+    for (auto& rank : impl_->ranks) {
+        RankBinding bind(impl_->device, rank.rank);
+        rank.directions.set(slot, scales, rank.stream);
+    }
+}
+
+
 const ExecutorOptions& Executor::options() const noexcept { return impl_->options; }
 
 ExecutorMemory Executor::memory() const noexcept { return impl_->memory; }
@@ -14520,7 +14591,9 @@ SequenceImage Executor::save_image(std::uint32_t sequence, const SequenceSnapsho
                                    std::span<std::byte* const> pages, std::size_t page_bytes,
                                    std::size_t first_page) {
     impl_->settle_mtp();
-    return impl_->save_image(sequence, at, pages, page_bytes, first_page);
+    auto image = impl_->save_image(sequence, at, pages, page_bytes, first_page);
+    image.lora = lora_key(sequence);
+    return image;
 }
 
 std::uint64_t Executor::shared_kv_tokens() const {
@@ -14529,6 +14602,7 @@ std::uint64_t Executor::shared_kv_tokens() const {
 
 std::uint64_t Executor::load_image(std::uint32_t sequence, const SequenceImage& image,
                           std::span<std::byte* const> pages, std::size_t page_bytes) {
+    lora_keys_.at(sequence) = image.lora;
     impl_->settle_mtp();
     return impl_->load_image(sequence, image, pages, page_bytes);
 }
