@@ -32,7 +32,7 @@ upstream fork. This fork's own history starts 2026-12-20.
 > performance number inherited from upstream was measured on other GPUs and is labeled as such.
 > **The W16 model is untested**: the ported `gated_residual_w16_tp2` kernel is compile-verified
 > only, no engine path references it yet, and no W16 artifact has been served on any host.
-> The build identity is `Ninfer-volta v0.1.0 build <date>-<change count>`; the
+> The build identity is `Ninfer-volta v0.1.1 build <date>-<change count>`; the
 > [VERSION](VERSION) file records each change's time and count, and
 > [scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) advances it.
 
@@ -44,6 +44,8 @@ upstream fork. This fork's own history starts 2026-12-20.
   the [build identity](#) `Ninfer-volta v0.1.0 build <date>-<count>`; the
   [V100 integration research](docs/maintainer/volta-integration-research.md) for the
   [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) techniques.
+- **2026-12-21:** the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`; the
+  [`sm_70` image](#docker) in the GitHub Container Registry and in the release assets.
 
 The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-05)
 is inherited unchanged; its changelog and model families are documented in
@@ -668,15 +670,19 @@ Notes on scope:
 
 ## Docker
 
-**This fork publishes an `sm_70`-only Docker image** as a release asset: `ninfer-volta:sm70`,
-1.94 GB, built from this repository's `Dockerfile` with CUDA 12.9 and `sm_70` alone. The upstream
+**This fork publishes an `sm_70`-only Docker image** in two places: the GitHub Container Registry
+(`ghcr.io/mizuno1982/ninfer-volta:sm70`) and the release assets. The image is built from this
+repository's `Dockerfile` with CUDA 12.8.1 and `sm_70` alone. The upstream
 `ghcr.io/iamwavecut/ninfer-all` images are multi-architecture releases of NInfer-all, not of this
-fork. Load the release image, or build it locally from this tree:
+fork. Pull the registry image, load the release asset, or build it locally from this tree:
 
 ```bash
+# the registry image
+docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
+
 # the release asset
-curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.0/ninfer-volta-sm70-v0.1.0.tar.gz
-gunzip -c ninfer-volta-sm70-v0.1.0.tar.gz | docker load
+curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.1/ninfer-volta-sm70-v0.1.1.tar.gz
+gunzip -c ninfer-volta-sm70-v0.1.1.tar.gz | docker load
 docker images ninfer-volta:sm70
 
 # or build it locally
@@ -684,7 +690,43 @@ docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
 
 The release carries the source of that version next to the image:
-`ninfer-volta-source-v0.1.0.tar.gz` is the tree of the `v0.1.0` tag.
+`ninfer-volta-source-v0.1.1.tar.gz` is the tree of the `v0.1.1` tag. The registry image is
+published by [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml),
+which loads that release asset and pushes it, so the registry always holds the released bytes.
+
+**The image carries no CUDA library.** The `sm_70` GEMM route calls cuBLAS
+(`src/ops/linear/sm70/sm70_gemm.cu`), so an image that serves the model has to ship cuBLAS — and
+the shared libraries hold the device code of every card CUDA 12 supports, `libcublasLt` alone
+being 752 MB. The build therefore links the CUDA runtime and cuBLAS into the binary
+(`NINFER_STATIC_CUDA_LIBS`, see [build options](docs/build-linux.md#build-options)) and keeps the
+device code of `sm_70` alone, so the image holds no CUDA library at all and nothing of the 5.58 GB
+CUDA runtime image is copied into it. The driver's `libcuda.so.1` comes from the host, as in every
+CUDA image.
+
+| | size |
+|---|---|
+| download (`docker save`, the release asset) | 331 MB |
+| the files in the image | 594 MB |
+| the engine binary | 436 MB, of which 271 MB is the `sm_70` cuBLAS device code |
+
+`docker images` reports 931 MB for it: it counts the compressed layer blob and the unpacked
+snapshot separately, so the number there is not what a host transfers. The same image with the
+shared cuBLAS (`libcublas` and `libcublasLt` copied in, 868 MB) was 1.17 GB unpacked and 767 MB to
+download, and measured at the same speed on the same workload.
+
+**Building it** is one `docker build`; the engine's compile and link are the long pole.
+
+| | time |
+|---|---|
+| cold (no ccache) | about 42 min |
+| warm (ccache populated) | about 7 min |
+
+The build keeps its object files in a BuildKit cache mount and deletes the build trees of earlier
+configurations, so a rebuild does not pile them up.
+
+The image serves the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`: one static
+page whose every figure is parsed client-side from the engine's own `/metrics`. It asks for the
+API key on its first screen, because `/metrics` is behind the same bearer key the API uses.
 
 The host needs a compatible NVIDIA driver and the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
@@ -714,7 +756,7 @@ binaries needs a Tesla V100.
 
 The version lives in [`VERSION`](VERSION) (`version`, `changes`, `last_change`) and is baked into
 the binaries at configure time: `ninfer-serve --version` and the startup log print
-`Ninfer-volta v0.1.0 build <date>-<N>`, where `<date>-<N>` is the build stamp derived from
+`Ninfer-volta v0.1.1 build <date>-<N>`, where `<date>-<N>` is the build stamp derived from
 `last_change` and `changes`. After **every** change batch, run:
 
 ```bash
@@ -722,7 +764,7 @@ the binaries at configure time: `ninfer-serve --version` and the startup log pri
 ```
 
 It increments `changes` and refreshes `last_change`; reconfigure to pick up the new stamp. The
-version stays `v0.1.0` unless a release decision bumps it. This replaces upstream's
+version stays `v0.1.1` unless a release decision bumps it. This replaces upstream's
 `git describe`-based stamp, which this long-lived working tree does not carry.
 
 <details>

@@ -1,5 +1,12 @@
 # Run with Docker
 
+> **This repository is the Volta fork.** The images below are the upstream `ninfer-all` releases of
+> NInfer-all, one for many architectures; the fork publishes its own `sm_70`-only image, built from
+> this tree's `Dockerfile`, in the GitHub Container Registry
+> (`ghcr.io/mizuno1982/ninfer-volta:sm70`) and as a GitHub release asset. It links the CUDA
+> runtime and cuBLAS into the binary, so it carries no CUDA library of its own. Its
+> [Docker section](../README.md#docker) has the download, the sizes and the build command.
+
 ## Choose an image
 
 Choose `cuda12.9` for Pascal and Volta, or `cuda13.4` for consumer Blackwell.
