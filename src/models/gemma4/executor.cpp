@@ -2496,16 +2496,13 @@ struct Executor::Impl {
                 const int n     = std::min(batch, units - u);
                 auto batch_scope = workspace->scope();
                 const std::size_t values = std::size_t(n) * per_unit * vc.patch_features();
-                auto* patches            = static_cast<__nv_bfloat16*>(
-                    workspace->alloc_bytes(values * 2).data);
+                const std::size_t each   = std::size_t(tokens) * hidden;
+                auto* soft               = static_cast<__nv_bfloat16*>(
+                    workspace->alloc_bytes(std::max(values, std::size_t(n) * each) * 2).data);
                 CUDA_CHECK(cudaMemcpyAsync(
-                    patches,
-                    item.patches.data() + std::size_t(u) * per_unit * vc.patch_features(),
+                    soft, item.patches.data() + std::size_t(u) * per_unit * vc.patch_features(),
                     values * 2, cudaMemcpyHostToDevice, stream));
-                auto* soft = static_cast<__nv_bfloat16*>(
-                    workspace->alloc_bytes(std::size_t(n) * tokens * hidden * 2).data);
-                vision->encode(patches, n, item.grid_w, item.grid_h, soft, *workspace, stream);
-                const std::size_t each = std::size_t(tokens) * hidden;
+                vision->encode(soft, n, item.grid_w, item.grid_h, soft, *workspace, stream);
                 for (int k = 0; cache != nullptr && k < n; ++k) {
                     if (std::size_t(u + k) >= item.keys.size() ||
                         item.keys[u + k].elements() != each) {
@@ -2944,6 +2941,8 @@ struct Executor::Impl {
             fa.slots      = p.full ? pc.full_slots : prefill_ring;
             fa.mask       = p.full ? mask_full + pc.mask_at
                                    : mask_ring + std::size_t(pc.row) * prefill_ring;
+            fa.first_position = first;
+            fa.window         = p.full ? 0 : window;
             fa.mask_row_halves = fa.slots;
             fa.windows = (p.full ? windows.full : windows.ring) + 2 * std::size_t(pc.row);
             fa.out             = attn + std::int64_t(pc.row) * q_floats;
@@ -3831,12 +3830,12 @@ struct Executor::Impl {
                  ++units) {
                 auto scope         = workspace->scope();
                 const std::size_t values = std::size_t(units) * per_unit * vc.patch_features();
-                auto* patches = static_cast<__nv_bfloat16*>(workspace->alloc_bytes(values * 2).data);
-                CUDA_CHECK(cudaMemsetAsync(patches, 0, values * 2, stream));
                 const std::size_t tokens = std::size_t(units) * per_unit / vc.patches_per_token();
-                auto* soft = static_cast<__nv_bfloat16*>(
-                    workspace->alloc_bytes(tokens * std::size_t(hidden) * 2).data);
-                vision->encode(patches, units, grid_w, grid_h, soft, *workspace, stream);
+                auto* io                 = static_cast<__nv_bfloat16*>(
+                    workspace->alloc_bytes(std::max(values, tokens * std::size_t(hidden)) * 2)
+                        .data);
+                CUDA_CHECK(cudaMemsetAsync(io, 0, values * 2, stream));
+                vision->encode(io, units, grid_w, grid_h, io, *workspace, stream);
             }
         }
         if (drafting()) {

@@ -1,4 +1,6 @@
+#include "models/dspine/proposal_tree.h"
 #include "models/muse_glimmer/executor.h"
+#include "models/muse_glimmer/lora.h"
 
 #include "core/decode_graph.h"
 #include "core/device_buffer.h"
@@ -20,6 +22,7 @@
 #include "ninfer/ops/batch_rows.h"
 #include "ninfer/ops/linear.h"
 #include "ninfer/ops/linear_policy.h"
+#include "ninfer/ops/nvfp4_decode.h"
 #include "ninfer/ops/weight_input.h"
 #include "ops/kv_cache/row128_rotate.h"
 #include "ops/linear/gguf/ggml_fattn.h"
@@ -112,6 +115,7 @@ struct LayerPlan {
     ops::SingleProjectionWeight qkvg, output, gate_up, down;
     const float *input_norm = nullptr, *post_attention_norm = nullptr, *ffn_norm = nullptr,
                 *post_ffn_norm = nullptr;
+    kernels::TailDirections attention_lora{}, mlp_lora{};
     // The ablation's directions (null: none in this sublayer) and strengths.
     const float *attention_direction = nullptr, *mlp_direction = nullptr;
     float attention_strength = 0.0f, mlp_strength = 0.0f;
@@ -137,6 +141,7 @@ constexpr std::uint32_t kVerifyKey       = 1000;
 constexpr std::uint32_t kSealedVerifyKey = 2000;
 // A verification width may occur on both sides of the INT8 pairing threshold.
 constexpr std::uint32_t kPairVerifyKey   = 3000;
+constexpr std::uint32_t kTreeVerifyKey   = 4000;
 
 // The positions a sequence can take back beyond a round's drafts: its rings hold this many past
 // the window (rewind_slack()).
@@ -215,7 +220,7 @@ struct Executor::Impl {
     // areas, which give their granules back to it before it goes.
     std::unique_ptr<KvPagePool> pages;
     std::vector<LayerPlan> layers;
-    kernels::Nvfp4Rows embedding;
+    kernels::TokenRows embedding;
     ops::SingleProjectionWeight head;
     const float* final_norm = nullptr;
     DeviceBuffer inv_freq;
@@ -228,6 +233,8 @@ struct Executor::Impl {
     // branch pass's rows: d_slots, the position whose cache slot each takes; d_starts, its
     // branch's first row.
     DeviceBuffer d_tokens, d_positions, d_sequences, d_slots, d_starts;
+    DeviceBuffer lora_vectors, lora_owners, lora_scales;
+    std::vector<std::array<std::uint64_t, 2>> lora_keys;
     std::unique_ptr<PinnedHostBuffer> h_staging;
     // Recorded after the staging copies: the next stage() rewrites the pinned buffer only once
     // the previous copies have read it (a prompt chunk that keeps no logits is not synchronized).
@@ -247,10 +254,10 @@ struct Executor::Impl {
     std::unique_ptr<dspine::Runtime> spine;
     std::vector<int> spine_tap_after;
     int spine_final_tap = -1;
-    // Media (ExecutorOptions::image_cells, frame_cells): the vision tower with its workspace, one
-    // group's patches and its rows, which one sequence's group (`rows_owner`) holds; each
-    // sequence's items, their payloads, the first not wholly behind its prompt passes, and the
-    // events that time its encodes.
+
+    // Media (ExecutorOptions::image_cells, frame_cells): the tower shares the text arena.
+    // One buffer holds a group's patches, then its rows. rows_owner identifies
+    // the group that can still reuse these rows across prompt chunks.
     struct Media {
         std::vector<qwen3_5::VisionItem> items;
         std::vector<std::shared_ptr<const qwen3_5::PreparedMediaPayload>> payloads;
@@ -264,9 +271,8 @@ struct Executor::Impl {
         std::size_t item = 0, unit = 0;
     };
     std::unique_ptr<VisionTower> tower;
-    std::unique_ptr<WorkspaceArena> vision_workspace;
-    DeviceBuffer media_patches, media_rows;
-    std::size_t media_patch_bytes = 0, media_row_bytes = 0, vision_workspace_bytes = 0;
+    DeviceBuffer media_io;
+    std::size_t media_io_bytes = 0, vision_workspace_bytes = 0;
     std::uint32_t media_rows_capacity = 0;
     int video_pool = 1;
     std::size_t patch_features = 0;
@@ -289,9 +295,11 @@ struct Executor::Impl {
                                         std::to_string(config.max_position_embeddings) +
                                         " positions");
         }
-        if (options.draft_tokens > kMaxDrafts || options.lookup_tokens > kMaxDrafts) {
+        static_assert(kMaxLookupDrafts + 1 <= kMaxLogitRows);
+        if (options.draft_tokens > kMaxDrafts || options.lookup_tokens > kMaxLookupDrafts) {
             throw std::invalid_argument("muse_glimmer executor: at most " +
-                                        std::to_string(kMaxDrafts) + " drafts a round");
+                                        std::to_string(kMaxDrafts) + " DFlash2 drafts or " +
+                                        std::to_string(kMaxLookupDrafts) + " lookup drafts a round");
         }
         if (options.dflash2 &&
             (!model.dflash2() || options.draft_tokens == 0 ||
@@ -303,13 +311,18 @@ struct Executor::Impl {
         if (!options.dflash2 && options.draft_tokens != 0) {
             throw std::invalid_argument("muse_glimmer executor: drafts need the DFlash2 drafter");
         }
-        verify_drafts = std::max(options.draft_tokens, options.lookup_tokens);
+        if (options.draft_tree > 31) { throw std::invalid_argument("tree exceeds 31 nodes"); }
+        verify_drafts = std::max({options.draft_tokens, options.lookup_tokens, options.draft_tree});
         stream    = team != nullptr ? device.rank(rank).stream : device.stream;
         device_id = device.rank(rank).device;
         // This rank's KV heads with their query heads, and its run of the MLP rows: every one of
         // them on one device.
         const TensorShare& share = model.share(rank);
         kv            = kv_format(options.kv_cache);
+        // Longer sealed calls publish completed pages before speculative commit.
+        if (kv.sealed() && options.lookup_tokens > 63) {
+            throw std::invalid_argument("Muse Glimmer with sealed KV accepts at most 63 lookup drafts");
+        }
         hidden        = int(config.hidden_size);
         kv_heads      = int(share.kv_head_end - share.kv_head_begin);
         query_heads   = kv_heads * int(config.num_attention_heads / config.num_key_value_heads);
@@ -341,6 +354,15 @@ struct Executor::Impl {
         prefill_ring = int(round_up(config.sliding_window + options.prefill_chunk, 256));
         global_slots = int(round_up(options.max_context + 1, 256));
         positions.assign(options.sequences, 0);
+        lora_keys.resize(options.sequences);
+        if (const auto& edit = options.lora) {
+            lora_vectors = DeviceBuffer(edit->vectors.size() * sizeof(float));
+            lora_owners  = DeviceBuffer(edit->owners.size() * sizeof(std::uint32_t));
+            lora_scales  = DeviceBuffer(options.sequences * edit->factors.size() * sizeof(float));
+            lora_vectors.copy_from_host(edit->vectors.data(), lora_vectors.bytes);
+            lora_owners.copy_from_host(edit->owners.data(), lora_owners.bytes);
+            lora_scales.fill();
+        }
         ring_floor.assign(options.sequences, 0);
         image_floors.assign(options.sequences);
         const auto& w         = model.weights();
@@ -348,9 +370,11 @@ struct Executor::Impl {
         {
             // Rows gathered, never multiplied: the stored matrix itself, without an input use.
             const Weight table = native_weight(model.weight(rw.token_embedding).view);
-            if (table.n != padded_vocab || table.k != hidden || table.qtype != QType::NVFP4 ||
-                table.scales == nullptr || !(table.weight_scale_divisor > 0)) {
-                throw std::invalid_argument("muse_glimmer: the token table must be NVFP4 [" +
+            const bool fractional = table.qtype == QType::FRACTIONAL_Q4_G256;
+            const bool nvfp4 = table.qtype == QType::NVFP4 && table.scales != nullptr &&
+                               table.weight_scale_divisor > 0;
+            if (table.n != padded_vocab || table.k != hidden || !(fractional || nvfp4)) {
+                throw std::invalid_argument("muse_glimmer: expected NVFP4 or fractional Q4 table [" +
                                             std::to_string(padded_vocab) + ", " +
                                             std::to_string(hidden) + "]");
             }
@@ -358,7 +382,8 @@ struct Executor::Impl {
             embedding.scales          = static_cast<const std::uint8_t*>(table.scales);
             embedding.rows            = table.n;
             embedding.k               = table.k;
-            embedding.inverse_divisor = 1.0f / table.weight_scale_divisor;
+            embedding.fractional = fractional;
+            if (nvfp4) { embedding.inverse_divisor = 1.0f / table.weight_scale_divisor; }
         }
         final_norm = fp32(model, rw.final_norm, hidden);
         if (root()) {
@@ -418,10 +443,10 @@ struct Executor::Impl {
                                                          DType::FP32, spine_options());
             }
             plan_vision();
-            needed += vision_workspace_bytes + media_patch_bytes + media_row_bytes;
+            needed += media_io_bytes;
             std::size_t free_bytes = 0, total_bytes = 0;
             CUDA_CHECK(cudaMemGetInfo(&free_bytes, &total_bytes));
-            const std::size_t reserve = start_reserve();
+            const std::size_t reserve = std::max(start_reserve(), vision_peak() + launch_reserve());
             if (needed + reserve > free_bytes) {
                 throw InsufficientMemory(
                     "Muse Glimmer: the KV cache, checkpoints, prompt buffers and drafter state of " +
@@ -450,6 +475,16 @@ struct Executor::Impl {
             }
             p.gate_up = projection(model, {lw.mlp_gate, lw.mlp_up}, !options.nvfp4_a4);
             p.down    = projection(model, {lw.mlp_down}, !options.nvfp4_a4);
+            if (options.draft_gemv_order &&
+                (!options.dflash2 || options.sequences != 1 || model.ranks() != 1 ||
+                 options.nvfp4_int8 || kv.quantized() || kv.sealed() ||
+                 head.weight.qtype != QType::NVFP4 || p.qkvg.weight.qtype != QType::NVFP4 ||
+                 p.output.weight.qtype != QType::NVFP4 || p.gate_up.weight.qtype != QType::NVFP4 ||
+                 p.down.weight.qtype != QType::NVFP4)) {
+                throw std::invalid_argument(
+                    "--draft-gemv-order requires Muse DFlash2 with NVFP4 target weights, "
+                    "one GPU, one slot, unsealed F16 KV and W4A16 decode");
+            }
             if (options.nvfp4_int8) {
                 if (kv_heads > 0) {
                     route_nvfp4_int8(p.qkvg);
@@ -467,6 +502,20 @@ struct Executor::Impl {
             p.post_attention_norm = fp32(model, lw.post_attention_norm, hidden);
             p.ffn_norm            = fp32(model, lw.ffn_norm, hidden);
             p.post_ffn_norm       = fp32(model, lw.post_ffn_norm, hidden);
+            if (const auto& edit = options.lora) {
+                const auto directions = [&](Lora::Site site) {
+                    kernels::TailDirections args;
+                    args.vectors  = static_cast<const float*>(lora_vectors.p) +
+                                    std::size_t(site.first) * hidden;
+                    args.owners   = static_cast<const std::uint32_t*>(lora_owners.p) + site.first;
+                    args.scales   = static_cast<const float*>(lora_scales.p);
+                    args.count    = int(site.count);
+                    args.adapters = int(edit->factors.size());
+                    return args;
+                };
+                p.attention_lora = directions(edit->layers[i][0]);
+                p.mlp_lora       = directions(edit->layers[i][1]);
+            }
             if (ablation != nullptr) {
                 p.attention_strength = ablation_config->attention_strength[i];
                 p.mlp_strength       = ablation_config->mlp_strength[i];
@@ -569,13 +618,13 @@ struct Executor::Impl {
             }
         }
         {
-            std::vector<std::int32_t> identity(ops::kMaximumDecodeRows);
+            std::vector<std::int32_t> identity(decode_rows());
             std::iota(identity.begin(), identity.end(), 0);
             d_identity = DeviceBuffer(identity.size() * 4);
             d_identity.copy_from_host(identity.data(), identity.size() * 4);
             if (kv.sealed()) {
                 std::vector<std::int32_t> slots(
-                    std::max<std::size_t>(options.prefill_chunk, ops::kMaximumDecodeRows));
+                    staging_rows());
                 for (std::size_t i = 0; i < slots.size(); ++i) {
                     slots[i] = std::int32_t(i) * kv_heads;
                 }
@@ -594,20 +643,21 @@ struct Executor::Impl {
         // changed the timing gate's choice of plain steps and the generated text.
         if (team == nullptr && kv.key == KvCoding::Int8G64 && kv.value == KvCoding::Int8G64) {
             const int cc = device.compute_capability();
-            if (cc == 86 && sms == 82) { paired_row_limit = 8; }
+            if (cc == 86 && sms == 82) { paired_row_limit = options.draft_probes ? 8 : 16; }
             if (cc == 120 && sms == 170) { paired_row_limit = 16; }
         }
         const std::size_t rows = staging_rows();
         d_tokens    = DeviceBuffer(rows * 4);
         d_positions = DeviceBuffer(rows * 4);
         d_sequences = DeviceBuffer(rows * 4);
+        if (options.lora) { d_sequences.fill(); }
         d_slots     = DeviceBuffer(rows * 4);
         d_starts    = DeviceBuffer(rows * 4);
         h_staging   = std::make_unique<PinnedHostBuffer>(kStagingRegions * rows * 4);
         staged      = team != nullptr ? std::make_unique<CudaCompletionEvent>(device.rank(rank))
                                       : std::make_unique<CudaCompletionEvent>(device);
         if (root()) { logits_bf16 = DeviceBuffer(std::size_t(vocab) * kMaxLogitRows * 2); }
-        workspace_bytes = plan_workspace();
+        workspace_bytes = std::max(plan_workspace(), vision_peak());
         {
             std::size_t free_bytes = 0, total_bytes = 0;
             CUDA_CHECK(cudaMemGetInfo(&free_bytes, &total_bytes));
@@ -623,11 +673,7 @@ struct Executor::Impl {
         }
         workspace = std::make_unique<WorkspaceArena>(workspace_bytes);
         if (options.dflash2 && root()) { make_spine(); }
-        if (tower) {
-            vision_workspace = std::make_unique<WorkspaceArena>(vision_workspace_bytes);
-            media_patches    = DeviceBuffer(media_patch_bytes);
-        }
-        if (receives_media) { media_rows = DeviceBuffer(media_row_bytes); }
+        if (receives_media) { media_io = DeviceBuffer(media_io_bytes); }
         if (tower) {
             for (Media& m : media) { m.timer.emplace(device, stream); }
         }
@@ -656,7 +702,8 @@ struct Executor::Impl {
                      options.frame_cells * cell * std::uint32_t(video_pool * video_pool));
         media_rows_capacity = std::max(options.image_cells, options.frame_cells);
         patch_features = std::size_t(3) * vc.patch_temporal * vc.patch_size * vc.patch_size;
-        media_row_bytes = round_up(std::size_t(media_rows_capacity) * std::size_t(hidden) * 2, kAlign);
+        media_io_bytes =
+            round_up(std::size_t(media_rows_capacity) * std::size_t(hidden) * 2, kAlign);
         receives_media    = true;
         media_max_patches = patches;
         // Rank 0 encodes; the other ranks take its rows (unit_rows()).
@@ -665,7 +712,16 @@ struct Executor::Impl {
                                               options.nvfp4_int8);
         media_max_patches      = tower->max_patches();
         vision_workspace_bytes = round_up(tower->workspace_bytes(), kAlign);
-        media_patch_bytes      = round_up(std::size_t(patches) * patch_features * 2, kAlign);
+        media_io_bytes =
+            std::max(media_io_bytes, round_up(std::size_t(patches) * patch_features * 2, kAlign));
+    }
+
+    // pass() has allocated only its FP32 residual when it places media. encode()
+    // releases its scratch before the prompt masks and transformer blocks use the arena.
+    [[nodiscard]] std::size_t vision_peak() const {
+        if (!tower) { return 0; }
+        return round_up(std::size_t(options.prefill_chunk) * hidden * 4, kAlign) +
+               vision_workspace_bytes;
     }
 
     void set_media(std::uint32_t s, const qwen3_5::PreparedPromptData& prompt) {
@@ -699,11 +755,11 @@ struct Executor::Impl {
         return (m.prior_ms + m.timer->elapsed_ms()) / 1000.0;
     }
 
-    // Unit `u` of the sequence's item `index` (an image, or a video's pair of frames u) encoded into
-    // media_rows: from the cache of encoded media when it holds them, else by the tower, and then
-    // kept there. Rank 0 encodes; every other rank takes the rows from it.
+    // Unit `u` of the sequence's item `index` (an image, or a video's pair of frames u) encoded
+    // into media_io: from the cache of encoded media when it holds them, else by the tower, and
+    // then kept there. Rank 0 encodes; every other rank takes the rows from it.
     const __nv_bfloat16* unit_rows(std::uint32_t s, std::size_t index, std::size_t u) {
-        auto* out = static_cast<__nv_bfloat16*>(media_rows.p);
+        auto* out = static_cast<__nv_bfloat16*>(media_io.p);
         if (rows_owner.sequence == s && rows_owner.item == index && rows_owner.unit == u) {
             return out;
         }
@@ -740,10 +796,9 @@ struct Executor::Impl {
                 CUDA_CHECK(ninfer::wait_for_stream(stream));
             } else {
                 // A pageable source: the call returns once its bytes are staged.
-                CUDA_CHECK(cudaMemcpyAsync(media_patches.p, data.data() + u * unit_values,
+                CUDA_CHECK(cudaMemcpyAsync(media_io.p, data.data() + u * unit_values,
                                            unit_values * 2, cudaMemcpyHostToDevice, stream));
-                tower->encode(static_cast<const __nv_bfloat16*>(media_patches.p), gh, gw, pool,
-                              out, *vision_workspace, stream);
+                tower->encode(out, gh, gw, pool, out, *workspace, stream);
                 if (keyed) {
                     (void)cache.cache->capture(key, [&](std::span<std::uint16_t> output) {
                         CUDA_CHECK(cudaMemcpyAsync(output.data(), out, output.size_bytes(),
@@ -814,6 +869,7 @@ struct Executor::Impl {
         o.kept_states     = options.checkpoints ? 1 : 0;
         o.max_context     = options.max_context;
         o.draft_tokens    = options.draft_tokens;
+        o.tree            = options.draft_tree;
         o.draft_rows      = std::min(options.sequences, kSpineRows);
         o.commit_rows     = std::min(options.sequences, kSpineRows);
         o.feature_columns = std::max<std::uint32_t>(
@@ -821,8 +877,7 @@ struct Executor::Impl {
                                   : std::min(options.prefill_chunk, ring_window),
             std::uint32_t(decode_rows()));
         const auto columns = static_cast<std::int32_t>(o.draft_tokens * o.draft_rows);
-        o.head_bytes       = round_up(std::size_t(columns) * padded_vocab * 4, kAlign) +
-                       linear_bytes(head, std::max(columns, 1)) + kAlign;
+        o.head_bytes       = linear_bytes(head, std::max(columns, 1));
         o.cuda_graphs = options.cuda_graphs;
         return o;
     }
@@ -845,14 +900,8 @@ struct Executor::Impl {
         };
         target.head = [this](const Tensor& x, Tensor& logits, WorkspaceArena& work,
                              cudaStream_t on) {
-            const int n = x.ne[1];
-            auto scope  = work.scope();
-            auto* plane =
-                static_cast<float*>(work.alloc_bytes(std::size_t(n) * padded_vocab * 4).data);
-            Tensor out(plane, DType::FP32, {padded_vocab, n});
-            ops::linear(x, head.weight, out, head.policy, work, on);
-            kernels::scale_logits(plane, padded_vocab, vocab, n, 1.0F,
-                                  static_cast<float*>(logits.data), logits.ne[0], on);
+            // Select directly from the padded head. The public domain excludes every pad row.
+            ops::linear(x, head.weight, logits, head.policy, work, on);
         };
         spine = std::make_unique<dspine::Runtime>(*model.dflash2_config(), *model.dflash2(),
                                                   std::move(target), spine_options());
@@ -929,11 +978,8 @@ struct Executor::Impl {
     // ops::kMaximumDecodeRows), a verification of one sequence's anchor and drafts, or of up to
     // three sequences' anchors and one draft each.
     [[nodiscard]] int decode_rows() const {
-        return std::min<int>(ops::kMaximumDecodeRows,
-                             std::max<int>({int(options.sequences), int(verify_drafts) + 1,
-                                            verify_drafts > 0
-                                                ? 2 * std::min<int>(int(options.sequences), 3)
-                                                : 1}));
+        return std::max<int>({int(options.sequences), int(verify_drafts) + 1,
+                              verify_drafts > 0 ? 2 * std::min<int>(int(options.sequences), 3) : 1});
     }
 
     // Rows the staging buffers hold: a prompt chunk's tokens or a decode call's rows.
@@ -970,21 +1016,32 @@ struct Executor::Impl {
         add(t * h * 4);                         // residual
         add(t * h * 2);                         // normalized input
         add(t * h * 2);                         // MLP input
-        add(t * h * 4);                         // final-normed FP32 rows (the drafter's tap)
+        // The drafter is constructed after this plan. Only a tap at the
+        // final norm needs an extra FP32 plane. Earlier taps read the residual.
+        if (options.dflash2 && root()) {
+            const auto& taps = model.dflash2_config()->target_layer_ids;
+            if (std::find(taps.begin(), taps.end(), layers.size()) != taps.end()) {
+                add(t * h * 4);
+            }
+        }
         add(t * std::size_t(qkvg_rows) * 4);    // [Q; K; V; gate] FP32
         add(t * q_floats * 4);                  // q
         add(t * q_floats * 4);                  // attention out FP32
         add(t * q_floats * 2);                  // gated attention BF16
-        add(t * h * 4);                         // a sublayer's output
-        add(mlp_rows * 2 * std::size_t(width) * 4); // [gate; up] FP32
-        add(t * std::size_t(width) * 2);        // SwiGLU BF16
+        // block_rest releases the attention output before mlp. The BF16
+        // product survives the gate/up plane, which ends before the down
+        // projection. head_logits runs after the last block scope closes.
+        const auto product = round_up(t * std::size_t(width) * 2, kAlign);
+        const auto gate_up = mlp_rows * 2 * std::size_t(width) * 4;
+        const auto block   = product + std::max(gate_up, t * h * 4);
+        const auto logits  = root() ? std::size_t(kHeadRows) * padded_vocab * 4 : 0;
+        add(std::max(block, logits));
         add(t * std::size_t(prefill_ring) * 2); // sliding-window mask
         add(t * 2 * 4);                         // its attention windows
         add(t * 2 * 4);                         // the full-attention mask's windows
         if (kv_heads > 0) {
             add(gguf::flash_attention_workspace_bytes(head_dim, query_heads, kv_heads, int(t)));
         }
-        if (root()) { add(std::size_t(kHeadRows) * padded_vocab * 4); } // head FP32 plane
         std::size_t linear = 0;
         {
             // A rank past the KV heads runs no attention projections; rank 0 alone the head.
@@ -1123,9 +1180,13 @@ struct Executor::Impl {
 
     // out FP32 [T][N] = w x for BF16 rows x [T][K].
     // In a prompt pass under fast_prefill a block projection takes prompt_policy's route.
-    void project(const __nv_bfloat16* x, const ops::SingleProjectionWeight& w, float* out, int t) {
+    void project(const __nv_bfloat16* x, const ops::SingleProjectionWeight& w, float* out, int t,
+                 bool gemv_order = false) {
         const Tensor in(const_cast<__nv_bfloat16*>(x), DType::BF16, {w.weight.k, t});
         Tensor o(out, DType::FP32, {w.weight.n, t});
+        if (gemv_order && t > 1) {
+            return ops::nvfp4_decode_rows(in, w.weight, o, stream);
+        }
         const ops::LinearPolicy policy =
             prompt_routes && &w != &head ? prompt_policy(w) : w.policy;
         ops::linear(in, w.weight, o, policy, *workspace, stream);
@@ -1140,6 +1201,8 @@ struct Executor::Impl {
         a.y         = y;
         a.hidden    = hidden;
         a.tokens    = t;
+        a.lora           = p.attention_lora;
+        a.lora.sequences = static_cast<const std::int32_t*>(d_sequences.p);
         a.direction = p.attention_direction;
         a.strength  = p.attention_strength;
         a.post_norm = p.post_attention_norm;
@@ -1154,7 +1217,7 @@ struct Executor::Impl {
     // and with `next_f32` FP32 too): its [gate; up] product in planes of kMlpRows tokens, SwiGLU,
     // the down product over every row, the ablation and the post norm.
     void mlp(const LayerPlan& p, float* h, const __nv_bfloat16* mlp_x, int t,
-             const float* next_norm, __nv_bfloat16* next_out, float* next_f32) {
+             const float* next_norm, __nv_bfloat16* next_out, float* next_f32, bool gemv_order) {
         auto scope = workspace->scope();
         auto* mid  = static_cast<__nv_bfloat16*>(
             workspace->alloc_bytes(std::size_t(t) * width * 2).data);
@@ -1165,7 +1228,7 @@ struct Executor::Impl {
                 workspace->alloc_bytes(std::size_t(rows) * 2 * width * 4).data);
             for (int at = 0; at < t; at += kMlpRows) {
                 const int n = std::min(kMlpRows, t - at);
-                project(mlp_x + std::int64_t(at) * hidden, p.gate_up, gate_up, n);
+                project(mlp_x + std::int64_t(at) * hidden, p.gate_up, gate_up, n, gemv_order);
                 kernels::swiglu(gate_up, n, width, mid + std::int64_t(at) * width, stream);
             }
         }
@@ -1175,13 +1238,15 @@ struct Executor::Impl {
             project(mid, p.down, team->partial(rank), t);
             team->exchange(rank, y, std::int64_t(t) * hidden, team->ranks());
         } else {
-            project(mid, p.down, y, t);
+            project(mid, p.down, y, t, gemv_order);
         }
         kernels::TailArgs a;
         a.h         = h;
         a.y         = y;
         a.hidden    = hidden;
         a.tokens    = t;
+        a.lora           = p.mlp_lora;
+        a.lora.sequences = static_cast<const std::int32_t*>(d_sequences.p);
         a.direction = p.mlp_direction;
         a.strength  = p.mlp_strength;
         a.post_norm = p.post_ffn_norm;
@@ -1198,7 +1263,7 @@ struct Executor::Impl {
     // final_f32 when the drafter reads them). A rank past the KV heads has no rows (`gated` null)
     // and adds nothing to the sum of the attending ranks' partials.
     void block_rest(std::size_t li, float* h, const __nv_bfloat16* gated, int t, __nv_bfloat16* x,
-                    __nv_bfloat16* mlp_x, float* final_f32) {
+                    __nv_bfloat16* mlp_x, float* final_f32, bool gemv_order = false) {
         const LayerPlan& p = layers[li];
         {
             auto scope = workspace->scope();
@@ -1207,25 +1272,25 @@ struct Executor::Impl {
                 if (kv_heads > 0) { project(gated, p.output, team->partial(rank), t); }
                 team->exchange(rank, y, std::int64_t(t) * hidden, attending);
             } else {
-                project(gated, p.output, y, t);
+                project(gated, p.output, y, t, gemv_order);
             }
             attention_tail(p, h, y, t, mlp_x);
         }
         const bool last = li + 1 == layers.size();
         mlp(p, h, mlp_x, t, last ? final_norm : layers[li + 1].input_norm, x,
-            last ? final_f32 : nullptr);
+            last ? final_f32 : nullptr, gemv_order);
     }
 
     // The head of `rows` final-normed rows x into logits_bf16 columns [first, first + rows), on
     // rank 0.
-    void head_logits(const __nv_bfloat16* rows_x, int rows, int first) {
+    void head_logits(const __nv_bfloat16* rows_x, int rows, int first, bool gemv_order = false) {
         if (!root()) { return; }
         for (int at = 0; at < rows; at += kHeadRows) {
             const int n = std::min(kHeadRows, rows - at);
             auto scope  = workspace->scope();
             auto* plane = static_cast<float*>(
                 workspace->alloc_bytes(std::size_t(n) * padded_vocab * 4).data);
-            project(rows_x + std::int64_t(at) * hidden, head, plane, n);
+            project(rows_x + std::int64_t(at) * hidden, head, plane, n, gemv_order);
             kernels::softcap(plane, padded_vocab, vocab, n, multiplier, cap,
                              static_cast<__nv_bfloat16*>(logits_bf16.p) +
                                  std::int64_t(first + at) * vocab,
@@ -1536,6 +1601,8 @@ struct Executor::Impl {
             fa.slots      = p.full ? pc.full_slots : prefill_ring;
             fa.mask       = p.full ? mask_full + pc.mask_at
                                    : mask_ring + std::size_t(pc.row) * prefill_ring;
+            fa.first_position = first;
+            fa.window         = p.full ? 0 : window;
             fa.mask_row_halves = fa.slots;
             fa.windows = (p.full ? windows.full : windows.ring) + 2 * std::size_t(pc.row);
             fa.out     = attn + std::int64_t(pc.row) * q_floats;
@@ -1611,7 +1678,14 @@ struct Executor::Impl {
                 }
             }
         }
-        stage(tokens, pos, {}, slots, starts);
+        std::vector<std::int32_t> row_sequences;
+        if (options.lora) {
+            row_sequences.resize(t);
+            for (const PassPiece& pc : pieces) {
+                std::fill_n(row_sequences.begin() + pc.row, pc.t, std::int32_t(pc.sequence));
+            }
+        }
+        stage(tokens, pos, row_sequences, slots, starts);
         const auto* d_branch_starts =
             branching ? static_cast<const std::int32_t*>(d_starts.p) : nullptr;
         const auto* d_pos = static_cast<const std::int32_t*>(d_positions.p);
@@ -1744,7 +1818,7 @@ struct Executor::Impl {
 
     // A decode call's gated attention over the F16 caches or the quantized planes.
     void decode_planes(const LayerPlan& p, const float* q, const float* qkvg, int b,
-                       __nv_bfloat16* out, bool pair_rows) {
+                       __nv_bfloat16* out, bool pair_rows, bool tree) {
         auto scope       = workspace->scope();
         const int splits = p.full ? decode_splits_full : decode_splits_sliding;
         kernels::DecodeAttentionArgs da;
@@ -1763,6 +1837,7 @@ struct Executor::Impl {
         da.ring        = p.ring;
         da.window      = window;
         da.splits      = splits;
+        da.paths       = tree ? static_cast<const std::int32_t*>(d_starts.p) : nullptr;
         da.pair_rows   = p.full && pair_rows;
         da.scale       = 1.0f / std::sqrt(float(head_dim));
         da.gate        = qkvg + (query_heads + 2 * kv_heads) * head_dim;
@@ -1780,7 +1855,8 @@ struct Executor::Impl {
     // `keep` (a decode step) each row's drafter taps go into its sequence's lane; a verification
     // keeps them for commit(). With `one` the rows are one sequence's consecutive positions,
     // which a sealed block reads in one call over its pages.
-    void decode_body(int b, bool keep, bool one = false, bool pair_rows = false) {
+    void decode_body(int b, bool keep, bool one = false, bool pair_rows = false, bool tree = false) {
+        const bool gemv_order = !keep && options.draft_gemv_order;
         workspace->reset();
         auto scope = workspace->scope();
         auto* h    = static_cast<float*>(workspace->alloc_bytes(std::size_t(b) * hidden * 4).data);
@@ -1804,7 +1880,7 @@ struct Executor::Impl {
             }
             auto* qkvg =
                 static_cast<float*>(workspace->alloc_bytes(std::size_t(b) * qkvg_rows * 4).data);
-            project(x, p.qkvg, qkvg, b);
+            project(x, p.qkvg, qkvg, b, gemv_order);
             auto* q =
                 static_cast<float*>(workspace->alloc_bytes(std::size_t(b) * q_floats * 4).data);
             kernels::QkvArgs qa;
@@ -1843,6 +1919,7 @@ struct Executor::Impl {
                 qa.seq_stride  = p.seq_stride;
                 qa.head_stride = p.head_stride;
                 qa.ring        = p.ring;
+                qa.slots       = tree ? static_cast<const std::int32_t*>(d_slots.p) : nullptr;
             }
             kernels::qkv_post(qa, stream);
             if (quantized) {
@@ -1871,13 +1948,13 @@ struct Executor::Impl {
                 g.out         = gated;
                 kernels::gate(g, stream);
             } else {
-                decode_planes(p, q, qkvg, b, gated, pair_rows);
+                decode_planes(p, q, qkvg, b, gated, pair_rows, tree);
             }
-            block_rest(li, h, gated, b, x, mlp_x, final_f32);
+            block_rest(li, h, gated, b, x, mlp_x, final_f32, gemv_order);
             store_tap(spine ? spine_tap_after[li] : -1, h, 0, b);
         }
         if (final_f32 != nullptr) { store_tap(spine_final_tap, final_f32, 0, b); }
-        head_logits(x, b, 0);
+        head_logits(x, b, 0, gemv_order);
         if (spine && keep) {
             // At most commit_rows rows a call.
             const int step = int(std::min(options.sequences, kSpineRows));
@@ -1981,8 +2058,13 @@ struct Executor::Impl {
     // ---- Speculative rounds -----------------------------------------------------------------------
 
     void verify(std::span<const std::uint32_t> sequences, std::span<const std::int32_t> tokens,
-                std::span<const std::uint32_t> widths = {}) {
+                std::span<const std::uint32_t> widths = {}, const dspine::ProposalTree* tree = nullptr) {
         const int n = int(sequences.size());
+        if (tree && (!options.draft_tree || n != 1 || sequences.front() != 0 ||
+                     options.sequences != 1 || tokens.size() > 32 || kv.quantized() ||
+                     kv.sealed() || model.ranks() != 1)) {
+            throw std::invalid_argument("invalid Muse tree verification");
+        }
         if (verify_drafts == 0 || n <= 0 ||
             (widths.empty() && tokens.size() % sequences.size() != 0) ||
             (!widths.empty() && widths.size() != sequences.size())) {
@@ -2016,6 +2098,14 @@ struct Executor::Impl {
             }
         }
         for (int j = 0; j < n; ++j) { back(sequences[j], positions[sequences[j]] + row_widths[j]); }
+        if (tree) {
+            std::array<std::int32_t, 32> logical{};
+            for (int i = 0; i < rows; ++i) { logical[i] = pos.front() + tree->depth[i]; }
+            stage(tokens, {logical.data(), tokens.size()}, seq, pos, {tree->mask.data(), tokens.size()});
+            run_graph(kTreeVerifyKey + std::uint32_t(rows), [&] { decode_body(rows, false, true, false, true); });
+            verify_widths = std::move(row_widths);
+            return;
+        }
         stage(tokens, pos, seq);
         const bool one = n == 1;
         const bool pair = one && (rows == 8 || rows == 16) && rows <= paired_row_limit &&
@@ -2050,7 +2140,7 @@ struct Executor::Impl {
 
     void draft(std::span<const std::uint32_t> sequences, std::span<const std::int32_t> anchors,
                std::uint32_t k, std::span<std::int32_t> drafts, std::span<float> confidence,
-               std::span<const ops::SamplingConfig> samplers = {}) {
+               std::span<const ops::SamplingConfig> samplers = {}, dspine::ProposalTree* tree = nullptr) {
         if (!spine) { throw std::logic_error("muse_glimmer: an executor without a drafter"); }
         std::vector<std::uint32_t> lanes, at;
         for (std::size_t j = 0; j < sequences.size(); ++j) {
@@ -2062,7 +2152,7 @@ struct Executor::Impl {
             lanes.push_back(spine->lane(s));
             at.push_back(positions[s]);
         }
-        spine->draft(lanes, anchors, at, k, drafts, confidence, stream, samplers);
+        spine->draft(lanes, anchors, at, k, drafts, confidence, stream, samplers, tree);
     }
 
     // ---- The shared KV page pool -----------------------------------------------------------------
@@ -2285,7 +2375,7 @@ struct Executor::Impl {
                              std::size_t first_page) {
         const std::uint32_t position = at != nullptr ? at->position : positions.at(sequence);
         copy_image(sequence, position, pages, page_bytes, true, at != nullptr, first_page);
-        return {position};
+        return {position, at ? at->lora : lora_keys.at(sequence)};
     }
 
     void load_image(std::uint32_t sequence, const SequenceImage& image,
@@ -2296,6 +2386,7 @@ struct Executor::Impl {
         back(sequence, image.position);
         copy_image(sequence, image.position, pages, page_bytes, false, false);
         positions.at(sequence) = image.position;
+        lora_keys.at(sequence) = image.lora;
         image_floors.loaded(sequence);
         ring_floor.at(sequence) = image.position;
     }
@@ -2303,11 +2394,13 @@ struct Executor::Impl {
     void snapshot(std::uint32_t sequence, SequenceSnapshot& out) {
         copy_rings(sequence, true);
         out.position = positions[sequence];
+        out.lora     = lora_keys[sequence];
     }
 
     void restore(std::uint32_t sequence, const SequenceSnapshot& from) {
         copy_rings(sequence, false);
         positions[sequence] = from.position;
+        lora_keys[sequence] = from.lora;
         image_floors.lower(sequence, from.position);
         ring_floor[sequence] = from.position;
     }
@@ -2347,7 +2440,7 @@ TensorParallelExchangeOptions team_exchange(const Model& model, const ExecutorOp
     TensorParallelExchangeOptions exchange;
     const std::size_t rows =
         std::max<std::size_t>(std::min<std::uint32_t>(options.prefill_chunk, 4096),
-                              std::size_t(ops::kMaximumDecodeRows));
+                              std::max<std::size_t>(ops::kMaximumDecodeRows, options.lookup_tokens + 1));
     exchange.slot_bytes = rows * model.config().hidden_size * sizeof(float);
     exchange.transport  = options.tensor_transport;
     return exchange;
@@ -2416,24 +2509,22 @@ const ExecutorOptions& Executor::options() const noexcept { return impl_->option
 ExecutorMemory Executor::rank_memory(std::size_t rank) const {
     const Impl& impl = rank == 0 ? *impl_ : *peers_.at(rank - 1);
     const KvPagePool* pages = impl.pages.get();
-    ExecutorMemory memory{.kv_bytes          = impl.kv_bytes,
-                          .kv_backed_bytes   = impl.kv_bytes,
-                          .kv_grows          = false,
-                          .kv_pages          = pages ? pages->pages() : 0,
-                          .kv_page_bytes     = pages ? pages->page_bytes() : 0,
-                          .kv_page_positions = pages ? pages->positions(0) : 0,
-                          .workspace_bytes   = 0,
-                          .drafter_bytes     = impl.spine ? impl.spine->device_bytes() : 0,
-                          .vision_encode_bytes =
-                              impl.tower ? impl.vision_workspace_bytes + impl.media_patch_bytes +
-                                               impl.media_row_bytes
-                                         : 0,
+    ExecutorMemory memory{.kv_bytes            = impl.kv_bytes,
+                          .kv_backed_bytes     = impl.kv_bytes,
+                          .kv_grows            = false,
+                          .kv_pages            = pages ? pages->pages() : 0,
+                          .kv_page_bytes       = pages ? pages->page_bytes() : 0,
+                          .kv_page_positions   = pages ? pages->positions(0) : 0,
+                          .workspace_bytes     = 0,
+                          .drafter_bytes       = impl.spine ? impl.spine->device_bytes() : 0,
+                          .vision_encode_bytes = impl.vision_workspace_bytes + impl.media_io_bytes,
                           .vision_window_bytes = impl.tower ? impl.tower->window_bytes() : 0,
                           .vision_pinned_bytes = impl.tower ? impl.tower->pinned_bytes() : 0};
-    memory.workspace_bytes = impl.workspace_bytes + impl.mask_full.bytes +
-                             impl.full_stage_k.bytes + impl.full_stage_v.bytes +
+    memory.workspace_bytes = impl.workspace_bytes + impl.media_io_bytes + impl.mask_full.bytes +
+                             impl.lora_vectors.bytes + impl.lora_owners.bytes +
+                             impl.lora_scales.bytes + impl.full_stage_k.bytes +
+                             impl.full_stage_v.bytes +
                              (team_ ? team_->exchange().device_bytes() : 0);
-    if (!impl.root() && impl.receives_media) { memory.vision_encode_bytes += impl.media_row_bytes; }
     return memory;
 }
 
@@ -2461,7 +2552,7 @@ SequenceImage Executor::save_image(std::uint32_t sequence, const SequenceSnapsho
     if (!team_) { return impl_->save_image(sequence, at, pages, page_bytes, first_page); }
     const std::uint32_t position = at != nullptr ? at->position : impl_->positions.at(sequence);
     copy_team_image(sequence, position, pages, page_bytes, true, at != nullptr, first_page);
-    return {position};
+    return {position, at ? at->lora : impl_->lora_keys.at(sequence)};
 }
 
 std::uint64_t Executor::image_stable_bytes(std::uint32_t position) const {
@@ -2490,6 +2581,7 @@ void Executor::load_image(std::uint32_t sequence, const SequenceImage& image,
     each_rank(
         [&](Impl& impl) {
             impl.positions.at(sequence) = image.position;
+            impl.lora_keys.at(sequence) = image.lora;
             impl.image_floors.loaded(sequence);
             impl.ring_floor.at(sequence) = image.position;
         },
@@ -2573,6 +2665,29 @@ std::uint32_t Executor::position(std::uint32_t sequence) const {
     return impl_->positions.at(sequence);
 }
 
+void Executor::set_lora(std::uint32_t slot, std::span<const float> scales,
+                        std::array<std::uint64_t, 2> key) {
+    if (!impl_->options.lora) { return; }
+    const auto& factors = impl_->options.lora->factors;
+    std::array<float, kMaximumLoraAdapters> row{};
+    if (scales.size() < factors.size()) {
+        throw std::invalid_argument("Muse Glimmer: missing LoRA scales");
+    }
+    for (std::size_t i = 0; i < factors.size(); ++i) { row[i] = scales[i] * factors[i]; }
+    each_rank(
+        [&](Impl& impl) {
+            impl.lora_keys.at(slot) = key;
+            CUDA_CHECK(cudaMemcpyAsync(
+                static_cast<float*>(impl.lora_scales.p) + slot * factors.size(), row.data(),
+                factors.size() * sizeof(float), cudaMemcpyHostToDevice, impl.stream));
+        },
+        false);
+}
+
+std::array<std::uint64_t, 2> Executor::lora_key(std::uint32_t slot) const {
+    return impl_->lora_keys.at(slot);
+}
+
 void Executor::warm_up() {
     each_rank([](Impl& impl) { impl.warm_up(); }, true);
 }
@@ -2635,6 +2750,37 @@ cudaStream_t Executor::head_stream() const noexcept { return impl_->stream; }
 std::uint32_t Executor::draft_tokens() const noexcept { return impl_->options.draft_tokens; }
 
 std::uint32_t Executor::verify_tokens() const noexcept { return impl_->verify_drafts; }
+
+void Executor::draft_tree(std::int32_t anchor, std::uint32_t depth, dspine::ProposalTree& tree,
+                          std::span<std::int32_t> greedy) {
+    const std::uint32_t slot = 0;
+    impl_->draft({&slot, 1}, {&anchor, 1}, depth, greedy, {}, {}, &tree);
+}
+
+void Executor::verify_tree(std::span<const std::int32_t> tokens, const dspine::ProposalTree& tree) {
+    const std::uint32_t slot = 0;
+    impl_->verify({&slot, 1}, tokens, {}, &tree);
+}
+
+void Executor::compact_tree(std::span<const std::int32_t> path) {
+    kernels::TreeCommit a{};
+    if (!impl_->options.draft_tree || impl_->verify_widths.size() != 1 || path.empty() ||
+        path.front() != 0 || path.size() > std::size(a.path) ||
+        path.back() >= int(impl_->verify_widths.front()) || impl_->layers.size() > std::size(a.layers)) {
+        throw std::invalid_argument("invalid tree path");
+    }
+    impl_->spine->compact_features(path, impl_->stream);
+    if (path.back() + 1 == int(path.size())) { return; }
+    a.base = int(impl_->positions[0]);
+    a.count = int(path.size());
+    a.heads = impl_->kv_heads;
+    std::copy(path.begin(), path.end(), a.path);
+    for (const auto& layer : impl_->layers) {
+        a.layers[a.blocks++] = {static_cast<__half*>(layer.k.p), static_cast<__half*>(layer.v.p),
+                                layer.head_stride, layer.ring};
+    }
+    kernels::compact_tree(a, impl_->stream);
+}
 
 void Executor::verify(std::span<const std::uint32_t> sequences,
                       std::span<const std::int32_t> tokens, std::span<const std::uint32_t> widths) {

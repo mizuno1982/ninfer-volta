@@ -8,9 +8,9 @@
 // NVFP4 projections run ops::linear, the MLPs with NVFP4 activations (their calibrated input
 // scales) where it selects them.
 //
-// With draft_tokens or lookup_tokens, verify() runs a sequence's next token (its anchor) and up to
-// the wider of them proposed tokens after it (the DFlash2 drafter's or a context lookup's) as
-// decode rows, and commit() keeps the first ones. With the drafter (ExecutorOptions::dflash2)
+// Verification reserves one row for the anchor plus the largest of the chain, lookup and tree
+// limits. A copy extends only a chain. A tree compacts the accepted path before commit() keeps
+// the first rows. With the drafter (ExecutorOptions::dflash2)
 // every pass stores its taps of the rows it computes, the rows a sequence keeps go into the
 // drafter's context ring (a lane per sequence and one per checkpoint), and draft() proposes.
 //
@@ -38,11 +38,14 @@
 
 #include <cuda_runtime.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <stdexcept>
 #include <vector>
+
+namespace ninfer::models::dspine { struct ProposalTree; }
 
 namespace ninfer::models::muse_glimmer {
 
@@ -51,7 +54,10 @@ struct InsufficientMemory : DeviceMemoryExhausted {
     using DeviceMemoryExhausted::DeviceMemoryExhausted;
 };
 
+struct Lora;
+
 struct ExecutorOptions {
+    std::shared_ptr<const Lora> lora;
     // Sequence images start with their whole blocks of positions (core/image_blocks.h).
     bool image_blocks           = false;
     std::uint32_t max_context   = 32768;
@@ -61,12 +67,16 @@ struct ExecutorOptions {
     // Drafts the DFlash2 drafter proposes per sequence a round (0: none), at most its block less
     // one.
     std::uint32_t draft_tokens = 0;
+    std::uint32_t draft_tree = 0;
     // Drafts of a context lookup a verification may carry per sequence (0: no lookup).
     std::uint32_t lookup_tokens = 0;
     // One checkpoint of every sequence's rings (snapshot/restore), allocated with the caches.
     bool checkpoints = true;
     // Drafts with the model's DFlash2 drafter (Model::dflash2()).
     bool dflash2 = false;
+    bool draft_probes = true;
+    // Keep the one-row NVFP4 projection arithmetic for Muse DFlash2 target verification.
+    bool draft_gemv_order = false;
     // The MLPs may take NVFP4 activations (their recipe's AllowA4); false keeps BF16
     // (--nvfp4-w4a16).
     bool nvfp4_a4 = true;
@@ -124,18 +134,21 @@ struct ExecutorMemory {
 // executor's checkpoint storage, and its position.
 struct SequenceSnapshot {
     std::uint32_t position = 0;
+    std::array<std::uint64_t, 2> lora{};
 };
 
 // A sequence's state in host memory, laid out as image_bytes() sizes it.
 struct SequenceImage {
     std::uint32_t position = 0;
+    std::array<std::uint64_t, 2> lora{};
 };
 
 class Executor {
 public:
     static constexpr std::uint32_t kMaxLogitRows = 256;
-    // Drafts a verification takes per sequence, at most.
-    static constexpr std::uint32_t kMaxDrafts = 15;
+    // The DFlash2 block includes its anchor. A lookup can use up to 128 verification rows.
+    static constexpr std::uint32_t kMaxDrafts       = 15;
+    static constexpr std::uint32_t kMaxLookupDrafts = 127;
 
     Executor(const Model& model, DeviceContext& device, ExecutorOptions options);
     ~Executor();
@@ -163,6 +176,9 @@ public:
     // Seconds the sequence's media encodes took since set_media().
     [[nodiscard]] double vision_seconds(std::uint32_t sequence) const;
     [[nodiscard]] std::uint32_t position(std::uint32_t sequence) const;
+    void set_lora(std::uint32_t slot, std::span<const float> scales,
+                  std::array<std::uint64_t, 2> key);
+    [[nodiscard]] std::array<std::uint64_t, 2> lora_key(std::uint32_t slot) const;
     void warm_up();
     // No experts: nothing to check, nothing to count.
     void check_experts() const {}
@@ -189,6 +205,10 @@ public:
 
     [[nodiscard]] std::uint32_t draft_tokens() const noexcept;
     [[nodiscard]] std::uint32_t verify_tokens() const noexcept;
+    void draft_tree(std::int32_t anchor, std::uint32_t depth, dspine::ProposalTree& tree,
+                    std::span<std::int32_t> greedy);
+    void verify_tree(std::span<const std::int32_t> tokens, const dspine::ProposalTree& tree);
+    void compact_tree(std::span<const std::int32_t> path);
     void verify(std::span<const std::uint32_t> sequences, std::span<const std::int32_t> tokens,
                 std::span<const std::uint32_t> widths = {});
     void commit(std::span<const std::uint32_t> sequences, std::span<const std::uint32_t> kept);

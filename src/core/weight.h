@@ -23,7 +23,7 @@ enum class QuantLayout : std::uint16_t {
     // Rows of whole ggml blocks, as a GGUF stores them.
     GgufBlocks     = 5,
     RowInterleaved = 6,
-    // Rows of whole blocks of this project's own formats (BF16_C12_*).
+    // Rows of whole blocks of this project's own formats.
     RowBlocks = 7,
     // RowSplit's bytes, permuted for the SM70 NVFP4 tensor-core QPN decode route: the qdata and
     // scale planes are rearranged at load time so the m8n8k4 kernel's 8-row tiles stream whole

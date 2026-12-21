@@ -141,6 +141,18 @@ outputs on a Qwen4-35B-A3B GGUF conversion with GPU experts on device 0.
 It compares two overlapping requests across the sliding window with plain greedy decoding.
 `NINFER_FLASH_NEXT_CACHE_ONLY=1` runs the image spill/restore/isolation regression alone.
 `NINFER_FLASH_NEXT_GDN_FP16=1` runs any of these checks with `--gdn-state-fp16`.
+
+`NINFER_FLASH_NEXT_VIDEO=/path/to/clip.mp4` runs a tensor-parallel video request with the
+streamed Vision tower and prefix reuse off. It cancels during prefill and injects a numerical
+fault after prefill. The next request after each must reproduce the original token IDs and
+log probabilities. To check the parallel route, set `NINFER_VISION_DP=verify` and use two
+matching GPUs with direct peer access. Check for `VISION_DP_VERIFY` and `VISION_DP_PLAN`
+in the log. Without these records the test covers only serial fallback. CTest fails
+if a comparison reports changed or nonfinite elements. When you run the binary
+directly, check both counts yourself. Verify mode forwards serial embeddings,
+so the recovery check alone cannot establish equality. A 10-second
+640×352 video at 8 FPS gives the planner several temporal groups.
+
 `NINFER_FLASH_NEXT_MEDIA_ONLY=1` runs the media prompt cache regression alone (needs an artifact
 with Vision): a follow-up turn resumes past its image without encoding it again, a new image is
 encoded alone after the reused prefix, a changed image is not reused, a restarted Engine restores
@@ -213,6 +225,17 @@ On Linux, `ninfer_qwen4_exp_peer_copy_order_test` repeats that workload while de
 copies of the first prompt chunk's MTP embeddings from GPU 0 to GPU 1. It checks that the next
 chunk cannot overwrite the source before the peer copy consumes it. The delay fixture assumes
 this prompt's seven MTP cells and device order `0,1`; use that order for this test.
+
+### Parallel video items
+
+Run `ninfer_tests ninfer_qwen4_exp_engine_real` with `NINFER_FLASH_NEXT_ARTIFACT`,
+`NINFER_FLASH_NEXT_DEVICES=0,1`, `NINFER_FLASH_NEXT_VIDEO` set to an MP4 path and
+`NINFER_VIDEO_WAVE=verify`. Use a clip with at least two full 1,024-token windows
+of equal geometry and set the matching table path or `NINFER_FLASH_NEXT_NO_NGRAM_TABLE=1`.
+The test enables adaptive video, disables embedding reuse and checks recovery after cancellation and a numerical
+failure. Require a `VISION_WAVE_VERIFY` line with zero changed and nonfinite values.
+A serial fallback cannot establish equality. For direct execution repeat with
+`NINFER_VIDEO_WAVE=1` and check for a `VISION_WAVE` line.
 
 ## Checkpoint slices and conversion
 

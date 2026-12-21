@@ -529,7 +529,8 @@ Before each pass the executor reads the rows it addresses and copies them to the
   table in RAM (`--ngram-lock` pins it), and `ram-hot` holds the rows a hot-row profile ranks first,
   as many as `--ngram-ram-mib` holds (4,096 MiB by default), and reads the rest from the file
   ([the hot-row profile](#the-hot-row-profile)). The table is 103.0 GiB, so `ram` and host experts
-  together need about 210 GiB of RAM.
+  together need about 210 GiB of RAM. The [resident reader](https://iamwavecut.github.io/ninfer-all/docs/flash-tables.html#reads-from-ram)
+  prefetches cache lines for later rows in the batch.
 - **Repeated rows.** A pass that addresses one row several times, as a prompt that repeats its
   n-grams or an image's positions (which all hash the pad n-grams) do, reads it from the file once
   and copies it to the other places (`--ngram-dedupe off` reads every place).
@@ -597,6 +598,8 @@ positions) reads images with `--vision`:
   matrices multiply BF16 inputs into FP32 sums; the attention runs in the dense flash kernel,
   without a score matrix. On an RTX 3090 a 1,280x960 image (6,348 patches) took 0.27 s, against
   0.88 s with cuBLAS products around a separate softmax.
+  The aligner writes its output rows into the patch buffer after the tower consumes the patches.
+  The device reserves space for the larger of the two arrays.
 - **The text model.** The span's rows take the place of the tokens' embeddings. The router adds the
   release's image routing bias at those positions, and the Engram neither adds rows there nor
   looks back past them: an n-gram that would reach into an image starts after it.

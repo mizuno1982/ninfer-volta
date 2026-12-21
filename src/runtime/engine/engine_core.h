@@ -21,6 +21,7 @@
 #include "runtime/engine/scheduler.h"
 #include "runtime/engine/generation_budget.h"
 #include "runtime/engine/effective_thinking_budget.h"
+#include "runtime/engine/numerical_failure.h"
 #include "runtime/engine/worker_fault.h"
 #include "runtime/engine/worker_recovery.h"
 #include "text/structured_output.h"
@@ -2090,12 +2091,17 @@ private:
                         throw runtime::NumericalFault(
                             "the model produced non-finite logits during a context transaction");
                     }
+                    const auto& begin = request->admitted_begin;
+                    const auto context = begin ? numerical_prompt_context(
+                                                     begin->prompt_tokens, begin->reused_prompt_tokens,
+                                                     begin->prefix_reuse_path)
+                                               : std::string("prompt metrics unavailable");
                     publish_diagnostic(diagnostics_, DiagnosticLevel::Error,
                                        "lane %u request %llu: non-finite logits or a token outside "
-                                       "the vocabulary after %zu generated tokens - ending the "
+                                       "the vocabulary after %zu generated tokens, %s - ending the "
                                        "request",
                                        lane, static_cast<unsigned long long>(request->id),
-                                       request->generated.size());
+                                       request->generated.size(), context.c_str());
                     row_errors[row] = std::make_exception_ptr(RequestError(
                         RequestErrorKind::NumericalFailure,
                         "the model produced non-finite logits while generating"));
@@ -2268,6 +2274,7 @@ private:
             auto committed = instance_.program->commit(
                 std::move(pending), std::span<const CommitDecision>(decisions.data(), row_count),
                 CommitObservation::ReleasedRowsOnly, &program_call.failed_timing());
+            NINFER_CUDA_STAGE("commit");
             program_call.finish(committed.timing);
             // The commit samples and settles the unit's output, so its time belongs to the unit:
             // a decode round, or the prefill unit that emitted the first token.
@@ -2737,6 +2744,7 @@ private:
         ProgramCallScope program_call(*this);
         auto progress = instance_.program->advance_prefill(
             *request->sequence, &program_call.failed_timing(), step_cap, proceed);
+        NINFER_CUDA_STAGE("prefill");
         program_call.finish(progress.timing);
         // Each chunk counts as a unit that ran ahead of the other lanes' prompts.
         for (std::uint32_t chunk = 0; chunk < std::max(progress.chunks, 1U); ++chunk) {
@@ -2785,6 +2793,7 @@ private:
             const runtime::ExecutionTiming timing = instance_.program->prefill_batch(
                 std::span<const SequenceHandle>(sequences.data(), lanes.size()),
                 &program_call.failed_timing());
+            NINFER_CUDA_STAGE("prefill.batch");
             program_call.finish(timing);
             cumulative_stats_.prefill_seconds_total +=
                 static_cast<double>(timing.elapsed_ns()) * 1e-9;
@@ -2800,6 +2809,7 @@ private:
             ProgramCallScope program_call(*this);
             auto progress =
                 instance_.program->advance_prefill(*request->sequence, &program_call.failed_timing());
+            NINFER_CUDA_STAGE("prefill");
             program_call.finish(progress.timing);
             resolve_prefill_progress(request, std::move(progress), cancelled_at_unit_start);
         }
@@ -3356,6 +3366,7 @@ private:
         ProgramCallScope program_call(*this);
         auto pending = instance_.program->decode(
             membership.sequence_span(), membership.budget_span(), &program_call.failed_timing());
+        NINFER_CUDA_STAGE("decode");
         program_call.finish(pending.execution_timing());
         cumulative_stats_.decode_seconds_total +=
             static_cast<double>(pending.execution_timing().elapsed_ns()) * 1e-9;

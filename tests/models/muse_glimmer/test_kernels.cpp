@@ -9,7 +9,7 @@
 //  - qkv_post: per-head norms without a gain, Q times the release's scale, NeoX rotation at theta
 //    500000 (none on the full blocks), K and V at their cache slots (ring, two sequences, a branch
 //    pass's own slots).
-//  - gate over FP32 and BF16 attention rows (in place); swiglu; softcap and scale_logits over head
+//  - gate over FP32 and BF16 attention rows (in place); swiglu; softcap over padded head
 //    planes wider than the vocabulary; scatter_rows; f32_to_bf16.
 //  - build_mask of a prompt chunk (linear, ring) and of a branch pass; ring_copy between rings.
 //  - decode_attention over the F16 cache (linear and ring, one to 128 splits, short and long
@@ -24,8 +24,11 @@
 #include "../../ops/kv_cache_lloyd4_oracle.h"
 #include "../../ops/kv_row128_hadamard_oracle.h"
 #include "core/device_buffer.h"
+#include "core/qtype.h"
+#include "core/weight.h"
 #include "models/muse_glimmer/kernels.h"
 #include "models/muse_glimmer/kv_format.h"
+#include "ninfer/ops/linear.h"
 
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
@@ -136,6 +139,93 @@ std::size_t scale_at(int row, int group, int k) {
     return tile * 512 + std::size_t(r % 32) * 16 + std::size_t(r / 32) * 4 + std::size_t(group % 4);
 }
 
+// Decode the source words independently of the GPU decoder. Use a ragged final block of
+// output rows and cross the warp, token and group boundaries of each execution path.
+void fractional_case() {
+    constexpr int n = 80, width = kHidden, groups = width / 256;
+    std::mt19937 rng(914);
+    std::vector<std::uint8_t> bytes(n * groups * 132);
+    std::vector<__nv_bfloat16> decoded(n * width);
+    for (int i = 0; i < n * groups; ++i) {
+        auto* raw = bytes.data() + i * 132;
+        for (int j = 0; j < 128; ++j) { raw[j] = std::uint8_t(rng()); }
+        const __half params[] = {__float2half(float(i % 23 + 1) / 93.f),
+                                 __float2half(float(i % 13) / 8.f - 8.5625f)};
+        std::memcpy(raw + 128, params, 4);
+        for (int j = 0; j < 256; ++j) {
+            const int code = (raw[j / 2] >> (4 * (j % 2))) & 15;
+            decoded[i * 256 + j] =
+                __float2bfloat16((float(code) + __half2float(params[1])) * __half2float(params[0]));
+        }
+    }
+    auto data = upload(bytes);
+    const std::vector<std::int32_t> ids{79, 0, 7};
+    auto indices = upload(ids);
+    DeviceBuffer rows(ids.size() * width * 2), norm(ids.size() * width * 4);
+    k::TokenRows table{.codes = ptr<std::uint8_t>(data), .rows = n, .k = width, .fractional = true};
+    k::embed(table, ptr<std::int32_t>(indices), int(ids.size()), 1e-5f, ptr<float>(norm),
+             ptr<__nv_bfloat16>(rows), nullptr);
+    const auto raw = download<__nv_bfloat16>(rows, ids.size() * width);
+    const auto h   = download<float>(norm, ids.size() * width);
+    bool exact     = true;
+    for (std::size_t t = 0; t < ids.size(); ++t) {
+        const auto* ref = decoded.data() + ids[t] * width;
+        exact &= std::memcmp(raw.data() + t * width, ref, width * 2) == 0;
+        double sq = 0;
+        for (int j = 0; j < width; ++j) { sq += bf(ref[j]) * bf(ref[j]); }
+        for (int j = 0; j < width; ++j) {
+            exact &= std::abs(h[t * width + j] - bf(ref[j]) / std::sqrt(sq / width + 1e-5)) < 2e-5;
+        }
+    }
+    report(exact, "fractional Q4 token rows and normalization");
+    Weight weight{};
+    weight.qtype  = QType::FRACTIONAL_Q4_G256;
+    weight.layout = QuantLayout::RowBlocks;
+    weight.qdata  = data.p;
+    weight.group  = 256;
+    weight.n      = n;
+    weight.k      = width;
+    for (auto [k_in, t] : std::vector<std::pair<int, int>>{{width, 1},
+                                                           {width, 2},
+                                                           {width, 8},
+                                                           {width, 9},
+                                                           {width, 16},
+                                                           {width, 17},
+                                                           {width, 65},
+                                                           {4096, 65},
+                                                           {19968, 16}}) {
+        weight.k          = k_in;
+        weight.n          = std::min(n, int(decoded.size()) / k_in / 16 * 16);
+        const int outputs = weight.n * t;
+        std::vector<__nv_bfloat16> values(t * k_in);
+        for (auto& v : values) { v = __float2bfloat16(float(int(rng() % 511) - 255) / 256.f); }
+        auto x = upload(values);
+        DeviceBuffer y(outputs * 4);
+        const Tensor input(x.p, DType::BF16, {k_in, t});
+        Tensor out(y.p, DType::FP32, {weight.n, t});
+        ops::linear(input, weight, out, nullptr);
+        const auto actual = download<float>(y, outputs);
+        Tensor rounded(y.p, DType::BF16, {weight.n, t});
+        ops::linear(input, weight, rounded, nullptr);
+        const auto half = download<__nv_bfloat16>(y, outputs);
+        bool rounded_ok = true;
+        double error = 0, power = 0;
+        for (int i = 0; i < outputs; ++i) {
+            double dot = 0;
+            for (int j = 0; j < k_in; ++j) {
+                dot +=
+                    bf(values[(i / weight.n) * k_in + j]) * bf(decoded[(i % weight.n) * k_in + j]);
+            }
+            rounded_ok &= bf(half[i]) == bf(__float2bfloat16(actual[i]));
+            error += (actual[i] - dot) * (actual[i] - dot);
+            power += dot * dot;
+        }
+        const double rms = std::sqrt(error / power);
+        report(rounded_ok && rms < 1e-4, "fractional Q4 K=" + std::to_string(k_in) +
+                                             " T=" + std::to_string(t) + " RMS " + num(rms));
+    }
+}
+
 void embed_case(bool exact, std::mt19937& rng) {
     const int rows = 200, k = kHidden, groups = k / 16;
     std::uniform_int_distribution<int> byte(0, 255), exponent(1, 14), mantissa(0, 7);
@@ -152,7 +242,7 @@ void embed_case(bool exact, std::mt19937& rng) {
     const int t                         = int(ids.size());
     DeviceBuffer d_codes = upload(codes), d_scales = upload(scales), d_ids = upload(ids),
                  d_h(std::size_t(t) * k * 4), d_raw(std::size_t(t) * k * 2);
-    k::Nvfp4Rows table{.codes           = ptr<std::uint8_t>(d_codes),
+    k::TokenRows table{.codes           = ptr<std::uint8_t>(d_codes),
                        .scales          = ptr<std::uint8_t>(d_scales),
                        .rows            = rows,
                        .k               = k,
@@ -218,7 +308,7 @@ void norm_case(bool gain, std::mt19937& rng) {
                                            std::to_string(wrong));
 }
 
-void tail_case(bool ablate, std::mt19937& rng) {
+void tail_case(bool ablate, std::mt19937& rng, bool lora = false) {
     const int t = 3;
     auto h      = gaussian(std::size_t(t) * kHidden, 2.0f, rng);
     auto y      = gaussian(std::size_t(t) * kHidden, 0.5f, rng);
@@ -250,6 +340,22 @@ void tail_case(bool ablate, std::mt19937& rng) {
     a.next_eps  = 1e-5f;
     a.next_out  = ptr<__nv_bfloat16>(d_out);
     a.next_f32  = ptr<float>(d_f);
+    // Two adapters share this direction. Their projections must both use the original y.
+    // The three rows select slots in a different order, including an unedited slot.
+    std::vector<float> vectors = d;
+    vectors.insert(vectors.end(), d.begin(), d.end());
+    auto directions = upload(vectors);
+    auto owners     = upload(std::vector<std::uint32_t>{1, 0});
+    auto scales     = upload(std::vector<float>{0.25f, 0.25f, 0.0f, 0.0f, 0.0f, 1.0f});
+    auto slots      = upload(std::vector<std::int32_t>{2, 0, 1});
+    if (lora) {
+        a.lora = {ptr<float>(directions),
+                  ptr<std::uint32_t>(owners),
+                  ptr<float>(scales),
+                  ptr<std::int32_t>(slots),
+                  2,
+                  2};
+    }
     k::tail(a, nullptr);
     check(cudaDeviceSynchronize(), "tail");
     const auto got_h = download<float>(d_h, std::size_t(t) * kHidden);
@@ -259,11 +365,15 @@ void tail_case(bool ablate, std::mt19937& rng) {
     std::size_t wrong = 0;
     for (int i = 0; i < t; ++i) {
         std::vector<double> yy(kHidden), hh(kHidden);
+        const double factor = lora ? (i == 0   ? 1.0
+                                      : i == 1 ? 0.5
+                                               : 0.0)
+                                   : (ablate ? double(strength) : 0.0);
         double dy = 0;
         for (int j = 0; j < kHidden; ++j) { dy += double(d[j]) * y[i * kHidden + j]; }
         double sq = 0;
         for (int j = 0; j < kHidden; ++j) {
-            yy[j] = y[i * kHidden + j] - (ablate ? double(strength) * d[j] * dy : 0.0);
+            yy[j] = y[i * kHidden + j] - factor * d[j] * dy;
             sq += yy[j] * yy[j];
         }
         const double inv = 1.0 / std::sqrt(sq / kHidden + 1e-8);
@@ -282,7 +392,10 @@ void tail_case(bool ablate, std::mt19937& rng) {
         }
     }
     report(worst_h < 1e-5 && worst_f < 1e-5 && wrong == 0,
-           std::string("tail ") + (ablate ? "with the ablation" : "without a direction") +
+           std::string("tail ") +
+               (lora     ? "mixed LoRA"
+                : ablate ? "with the ablation"
+                         : "without a direction") +
                ": h err " + num(worst_h) + ", next FP32 err " + num(worst_f) + ", BF16 wrong " +
                std::to_string(wrong));
 }
@@ -550,34 +663,21 @@ void logits_case(std::mt19937& rng) {
     const int columns = 3;
     const float multiplier = 0.19611613513818404f, cap = 20.0f;
     auto plane = gaussian(std::size_t(columns) * kPlane, 60.0f, rng);
-    DeviceBuffer d_plane = upload(plane), d_cap(std::size_t(columns) * kVocab * 2),
-                 d_scaled(std::size_t(columns) * kPlane * 4);
+    DeviceBuffer d_plane = upload(plane), d_cap(std::size_t(columns) * kVocab * 2);
     k::softcap(ptr<float>(d_plane), kPlane, kVocab, columns, multiplier, cap,
                ptr<__nv_bfloat16>(d_cap), nullptr);
-    k::scale_logits(ptr<float>(d_plane), kPlane, kVocab, columns, multiplier, ptr<float>(d_scaled),
-                    kPlane, nullptr);
     check(cudaDeviceSynchronize(), "logits");
     const auto capped = download<__nv_bfloat16>(d_cap, std::size_t(columns) * kVocab);
-    const auto scaled = download<float>(d_scaled, std::size_t(columns) * kPlane);
-    std::size_t wrong_cap = 0, wrong_scaled = 0;
+    std::size_t wrong = 0;
     for (int c = 0; c < columns; ++c) {
-        for (int i = 0; i < kPlane; ++i) {
+        for (int i = 0; i < kVocab; ++i) {
             const double x = double(plane[std::size_t(c) * kPlane + i]) * multiplier;
-            if (i < kVocab) {
-                const double want = cap * std::tanh(x / cap);
-                wrong_cap += std::fabs(bf(capped[std::size_t(c) * kVocab + i]) - want) <=
-                                     std::ldexp(std::fabs(want), -8) + 1e-5
-                                 ? 0
-                                 : 1;
-            }
-            const double got = scaled[std::size_t(c) * kPlane + i];
-            wrong_scaled += i < kVocab ? (std::fabs(got - x) <= 1e-6 * std::fabs(x) + 1e-30 ? 0 : 1)
-                                       : (got == 0.0 ? 0 : 1);
+            const double want = cap * std::tanh(x / cap);
+            const double got = bf(capped[std::size_t(c) * kVocab + i]);
+            wrong += std::fabs(got - want) <= std::ldexp(std::fabs(want), -8) + 1e-5 ? 0 : 1;
         }
     }
-    report(wrong_cap == 0 && wrong_scaled == 0,
-           "softcap (cap 20) and scale_logits over planes of 202112: wrong " +
-               std::to_string(wrong_cap) + " and " + std::to_string(wrong_scaled));
+    report(wrong == 0, "softcap (cap 20) over planes of 202112: wrong " + std::to_string(wrong));
 }
 
 void scatter_and_convert_case(std::mt19937& rng) {
@@ -612,7 +712,8 @@ void scatter_and_convert_case(std::mt19937& rng) {
 struct AttentionCase {
     int ring, window, splits;
     std::vector<int> positions; // one per batch row
-    int group = 1;              // rows per sequence: a verification's consecutive positions
+    int group = 1; // rows per sequence
+    std::vector<std::vector<int>> paths{}; // explicit ancestor lists for a tree
 };
 
 // The FP64 gated attention of row r's query head h over keys k(slot) and values v(slot).
@@ -620,11 +721,18 @@ template <typename Key, typename Value>
 double attention_error(int b, const std::vector<int>& positions, int ring, int window,
                        const std::vector<float>& q, const std::vector<float>& gates, float scale,
                        const std::vector<__nv_bfloat16>& got, Key key, Value value,
-                       const std::vector<std::int32_t>& seqs) {
+                       const std::vector<std::int32_t>& seqs,
+                       const std::vector<std::vector<int>>& paths = {}) {
     double num_ = 0, den = 0;
     const int width = kQuery * kD;
     for (int r = 0; r < b; ++r) {
         const int p  = positions[r];
+        auto address = [&](int j) {
+            if (!paths.empty() && j >= positions.front()) {
+                j = positions.front() + paths.at(r).at(j - positions.front());
+            }
+            return ring ? j % ring : j;
+        };
         const int lo = ring != 0 ? std::max(0, p - window + 1) : 0;
         for (int h = 0; h < kQuery; ++h) {
             const int kv    = h / (kQuery / kKv);
@@ -632,7 +740,7 @@ double attention_error(int b, const std::vector<int>& positions, int ring, int w
             std::vector<double> score;
             double m = -INFINITY;
             for (int j = lo; j <= p; ++j) {
-                const int slot = ring != 0 ? j % ring : j;
+                const int slot = address(j);
                 double s       = 0;
                 for (int i = 0; i < kD; ++i) { s += double(qh[i]) * key(seqs[r], kv, slot, i); }
                 score.push_back(s * scale);
@@ -646,7 +754,7 @@ double attention_error(int b, const std::vector<int>& positions, int ring, int w
             for (int i = 0; i < kD; ++i) {
                 double o = 0;
                 for (int j = lo; j <= p; ++j) {
-                    o += score[j - lo] * value(seqs[r], kv, ring != 0 ? j % ring : j, i);
+                    o += score[j - lo] * value(seqs[r], kv, address(j), i);
                 }
                 const std::size_t at = std::size_t(r) * width + std::size_t(h) * kD + i;
                 o = o / l * sigmoid(gates[at]);
@@ -662,7 +770,7 @@ double attention_error(int b, const std::vector<int>& positions, int ring, int w
 void attention_case(const AttentionCase& c, std::mt19937& rng) {
     const int b       = int(c.positions.size());
     const int max_pos = *std::max_element(c.positions.begin(), c.positions.end());
-    const int slots   = c.ring != 0 ? c.ring : max_pos + 1;
+    const int slots   = c.ring != 0 ? c.ring : (c.paths.empty() ? max_pos + 1 : c.positions.front() + b);
     const int seqs_n  = (b + c.group - 1) / c.group;
     const std::int64_t head_stride = std::int64_t(slots) * kD, seq_stride = head_stride * kKv;
     const float scale              = 1.0f / std::sqrt(float(kD));
@@ -678,7 +786,13 @@ void attention_case(const AttentionCase& c, std::mt19937& rng) {
                  ds = upload(seqs), dp = upload(pos),
                  partial(k::decode_attention_workspace_floats(b, kQuery, c.splits) * 4),
                  out(std::size_t(b) * kQuery * kD * 2);
+    std::vector<std::int32_t> masks(b);
+    for (std::size_t i = 0; i < c.paths.size(); ++i) {
+        for (int ancestor : c.paths[i]) { masks[i] |= 1 << ancestor; }
+    }
+    DeviceBuffer dm = upload(masks);
     k::DecodeAttentionArgs a;
+    if (!c.paths.empty()) { a.paths = ptr<std::int32_t>(dm); }
     a.q           = ptr<float>(dq);
     a.k_cache     = ptr<__half>(dk);
     a.v_cache     = ptr<__half>(dv);
@@ -707,7 +821,7 @@ void attention_case(const AttentionCase& c, std::mt19937& rng) {
     const double rms = attention_error(
         b, c.positions, c.ring, c.window, q, gates, scale, got,
         [&](int s, int kv, int slot, int i) { return at(kc, s, kv, slot, i); },
-        [&](int s, int kv, int slot, int i) { return at(vc, s, kv, slot, i); }, seqs);
+        [&](int s, int kv, int slot, int i) { return at(vc, s, kv, slot, i); }, seqs, c.paths);
     report(rms < 6e-3, "decode_attention F16 ring " + std::to_string(c.ring) + " splits " +
                            std::to_string(c.splits) + " pos " + std::to_string(max_pos) +
                            (c.group > 1 ? " rows of one sequence " + std::to_string(c.group) : "") +
@@ -1018,12 +1132,15 @@ int main() {
     }
     try {
         std::mt19937 rng(1218);
+        fractional_case();
         embed_case(true, rng);
         embed_case(false, rng);
         norm_case(true, rng);
         norm_case(false, rng);
         tail_case(true, rng);
         tail_case(false, rng);
+        auto lora_rng = rng;
+        tail_case(false, lora_rng, true);
 
         qkv_case(true, 2560, {0, 1, 2047, 2048, 5000}, rng);
         qkv_case(false, 0, {0, 1, 700, 4000, 4001}, rng);
@@ -1045,6 +1162,10 @@ int main() {
 
         // Sliding blocks: the window in a ring of 2560 slots, short and long contexts, one and
         // sixteen splits, two sequences; a verification's rows across the window's edge.
+        const std::vector<std::vector<int>> paths{
+            {0}, {0, 1}, {0, 2}, {0, 1, 3}, {0, 2, 4}, {0, 2, 4, 5}};
+        attention_case({0, 0, 1, {0, 1, 1, 2, 2, 3}, 6, paths}, rng);
+        attention_case({2560, kWindow, 16, {2558, 2559, 2559, 2560, 2560, 2561}, 6, paths}, rng);
         attention_case({2560, kWindow, 16, {0}}, rng);
         attention_case({2560, kWindow, 16, {5, 2047}}, rng);
         attention_case({2560, kWindow, 16, {2048, 5000}}, rng);

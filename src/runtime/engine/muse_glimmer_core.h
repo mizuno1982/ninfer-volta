@@ -18,6 +18,7 @@
 #include "models/muse_glimmer/executor.h"
 #include "models/muse_glimmer/model.h"
 #include "models/qwen3_5/frontend/frontend.h"
+#include "runtime/engine/context_image_store.h"
 #include "runtime/engine/sequence_core.h"
 
 #include <cstdint>
@@ -34,12 +35,16 @@ struct MuseGlimmerInstance {
     using Image                  = models::muse_glimmer::SequenceImage;
     using Piece                  = models::muse_glimmer::PromptPiece;
 
+    using ImageHeader = LoraImageHeader<Image>;
+
     // A state image holds the drafter's lane when the drafter runs.
     std::string draft_identity() const {
         return executor && executor->draft_tokens() > 0 ? "-dflash2" : std::string();
     }
 
-    std::uint64_t draft_bytes() const { return drafter_weight_bytes; }
+    // DFlash2 loads through the model binder. Its allocations already contribute
+    // to device_bytes(0), so there are no external drafter weights to add.
+    std::uint64_t draft_bytes() const { return 0; }
 
     std::unique_ptr<models::muse_glimmer::Model> model;
     models::qwen3_5::Frontend frontend;
@@ -47,9 +52,10 @@ struct MuseGlimmerInstance {
     std::uint32_t capacity             = 0;
     std::size_t free_after_weights     = 0;
     std::size_t free_after_startup     = 0;
-    std::uint64_t drafter_weight_bytes = 0;
     // No routed experts: no routing profile is ever written.
     std::filesystem::path record_profile;
+    std::vector<float> default_lora;
+    std::array<std::uint64_t, 2> default_lora_key{};
 };
 
 struct ConstructedMuseGlimmer {

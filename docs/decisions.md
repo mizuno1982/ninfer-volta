@@ -110,6 +110,43 @@ Five settings change how the questions are asked, in both endpoints:
 - `layout`: `state_first` (the default) or `schema_first`, which puts the questions with their
   options ahead of the state, so the state comes last before the reply. A conversation keeps
   `state_first`.
+- `debias: "l0"` (also `"cyclic_shift"`) rotates each unordered `choice` in `state_first`.
+  It leaves other question types alone. Use either L0 or Runoff. The default is neither.
+  For K options, L0 reads K cyclic listings, matches each probability to the original option
+  and normalizes their geometric means (floor `1e-300` before taking logs). The first listing
+  counts as one shift. Each listing needs all the reads for its label tree. With 30 choices
+  and four reads per listing, a full cycle costs 120 reads. See `diagnostics.shifts_used`
+  for the listing count on each question. Label mass is the mean across listings.
+  - `canonical_order: true` sorts by option text, description and value before the first read
+    and resolves ties in that order. The response keeps the original indices and values.
+    The default uses the supplied order.
+  - `max_permutations` (1 to 255) caps the number of listings at the smaller of this limit and K.
+    Set it to 1 for a single read of the same ordering.
+  - `adaptive_shifts: true` visits widely separated positions first. After each `adaptive_wave`
+    listings (default 2), starting at `adaptive_min_shifts` (default 2), a question stops if
+    the leading two options differ by at least `adaptive_margin` in mean natural log probability
+    (default 8.5). Both counts accept 1 to 255. The margin must be finite and nonnegative.
+    This can save reads but a partial cycle can retain position bias. By default L0 reads
+    every listing up to the cap.
+  - A recheck applies to the first listing. The combined answer determines whether to reason.
+    Reasoning uses the base ordering once.
+  - `prior` defaults to `"none"`. To counter a preference for a particular choice, set
+    `"content_free"` or `"batch"`. The server divides each probability by the corresponding
+    prior raised to `prior_strength` (0 to 1), then normalizes. Both operands have a floor
+    of `1e-300`. Strength 0 skips the correction and any probes. Diagnostics report
+    `prior_method` and `prior_strength`. Label mass still describes the original model reads.
+    - `"content_free"` (strength 1) uses the arithmetic mean of three reads of the same
+      listing with state `"N/A"`, `""` and `"[MASK]"`. These reads keep the instructions
+      and question, omit media and conversation, and run before the shift's stopping test.
+      This adds three label trees per listing, including the first one. When the model
+      supports branched reads, these text probes can reuse memoized results even when
+      the question includes images or video.
+    - `"batch"` (strength 0.75) takes the arithmetic mean of the uncorrected L0 distributions
+      after rotation stops and before reasoning. Each choice question contributes once,
+      including the question being corrected. The group must contain at least two choice
+      questions with identical typed options and descriptions in the same order after
+      any canonical sort. Other question types contribute nothing. A skewed batch can
+      suppress a genuinely common answer. No statistics persist across requests.
 - `runoff: true` answers each `choice` by Runoff, whose answer does not depend on the options'
   order: every option is first judged alone as a yes-or-no read, the options are kept by
   decreasing odds of yes until they hold 99% of the normalized odds and number at least three,
@@ -130,6 +167,18 @@ Five settings change how the questions are asked, in both endpoints:
   `one_pass_margin`, from which a client can mix the two. A reasoning that reaches no answer leaves
   the answer as it was. Each such question costs a generation and a read; a lane's worth
   (`--max-concurrency`) of the generations run at once.
+
+Start the server with `--decision-max-cot-share 0.25 --decision-cot-window 4` to allow at most
+one reasoning pass in each four consecutive questions. The limit is off by default. It applies
+across `/v1/systemone`, `/v1/decisions` and `/v1/decide`, including concurrent clients and all
+models. After the first pass and any recheck, the server processes questions in execution order
+(within each AnyJev group in input order). Confident answers also advance the window. The server
+rounds the allowed count up, using the number of questions seen while the window fills. A window
+of zero counts all questions since startup.
+
+The server reserves slots before generation. A question without a slot keeps its first-pass
+answer. A cancelled or incomplete generation still consumes its reservation. The AnyJev counters
+measure completed answers with reasoning, so their share can differ from the admission limit.
 
 The response holds `answers` by question id: a `choice` with the most likely option, its
 `probabilities` by option (summing to 1) and `confidence`; a `noul` with `noul` (the probability of
@@ -163,6 +212,57 @@ limits, and answers with `answers` in question order: a `predicate` with its `pr
 order with each answer's `label_mass`, `argmax_is_label` and `readout`, as System One's carries them
 by id. `safety_identifier` is accepted and ignored; streaming, tools and refusal scoring are not
 implemented.
+
+### AnyJev compatibility
+
+`POST /v1/decide` (including its `/v1/v1/decide` alias, with the same `gzip`, `x-gzip`, `zstd` and
+`deflate` transport as `/v1/systemone`) exposes an AnyJev-compatible wire adapter backed by the same
+decision executor across every model family. It accepts a single decision object or a batch
+`{"items": [...]}` (up to 200 items, with optional top-level shared defaults) and returns either one
+decision object or `{"decisions": [...]}` in input order.
+
+```bash
+curl http://127.0.0.1:8080/v1/decide -H 'Content-Type: application/json' -d '{
+  "state": "Customer: my package has not arrived.",
+  "question": "What does the customer want?",
+  "options": ["track_order", "refund"]}'
+```
+
+- **Supported modes:**
+  - `kind`: `"choice"` (2 to 255 distinct options, using the same single-letter, decimal, or
+    letter-digit codes as `/v1/systemone`), `"yes_no"` / `"noul"` (answers `"Yes"` or `"No"`, summing
+    both capitalizations), and `"score"` (`first_level` `1` by default for 2 to 9 levels numbered
+    `1..K`, or `0` for 2 to 10 levels numbered `0..K-1`, reporting expected `score`).
+  - `level`: `"raw"` (default, single forward read), `"tacit"` (enables `adaptive: true`)
+    or `"L0"` (enables cyclic shifts). An explicit `"raw"` item clears inherited reasoning,
+    runoff, rotations and their prior. The server then applies the item's own `adaptive`
+    and `debias` settings. A `"tacit"` item keeps inherited rotations.
+  - `adaptive` (boolean) and `tau` (non-negative log-odds threshold, default `0.5`): when `adaptive`
+    is true and the Pass-1 log-odds margin `ln(p1 / p2)` falls below `tau`, that item escalates to
+    thinking within its own `reasoning_budget` (or alias `cot_max_tokens`, `1..65536`, default
+    `1024`) and returns `route: "cot"`, `reasoning_tokens`, and `first_pass` if
+    the model reaches its answer. Otherwise the server keeps the first read and reports
+    `route: "one_forward"`. Only completed second reads count toward `escalated`.
+  - `debias` accepts `"none"` (default), `"runoff"`, `"l0"` or `"cyclic_shift"`. L0 accepts the
+    rotation settings above. Set `debias: "none"` to clear inherited rotations. The `adaptive`
+    setting controls reasoning separately from `adaptive_shifts`.
+  - Optional fields include `recheck_margin`, `model`,
+    `instructions`, and `images` (image/video data URLs or HTTP(S) URLs with `--media-urls`).
+  - Each item inherits the batch defaults independently. For example, `"images": []` removes
+    inherited images from that item while keeping its state and instructions.
+  - Batch items sharing identical `(model, state, instructions, media, debias, rotation settings, recheck_margin)` run
+    their Pass-1 reads in shared-prefix passes while preserving each item's own
+    `reasoning_budget`, `adaptive`, and `tau`. Mixed-model batches execute one model lease at a time
+    so they never hold two leases concurrently on a single-slot server.
+  - With `prior: "batch"`, the states may differ within a group. Each question keeps its own
+    state for reads and reasoning. Model, instructions, media, rotation settings and recheck
+    margin must still match. Each group needs two compatible choices or more (HTTP 400 otherwise).
+  - `GET /v1/stats` returns cumulative AnyJev decision counters (`decisions`, `escalated`,
+    `cot_share`), leaving the existing server-metrics `GET /stats` route untouched.
+- **Not yet supported (returns HTTP 400 with an explicit message):**
+  - `combine` (L0 always uses the geometric mean).
+  - Request overrides `max_cot_share` and `cot_window` (use the server settings above), and `thinking_mode`.
+  - `audio` and `videos` fields return HTTP 501 (matching `/v1/systemone`).
 
 Every read of a request starts with the same system turn, context and state, and its prompt carries
 explicit cache boundaries after the system turn and after the state, so the first read about a new

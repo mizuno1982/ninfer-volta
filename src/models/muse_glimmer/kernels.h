@@ -19,18 +19,20 @@ namespace ninfer::models::muse_glimmer::kernels {
 
 // An NVFP4 matrix as stored: E2M1 codes [rows][k / 2] (the even value in the low nibble), E4M3
 // scales of 16 values in the K16M128x4 tiles (ops/linear/nvfp4/nvfp4_layout.h), value =
-// e2m1 * e4m3 * inverse_divisor.
-struct Nvfp4Rows {
+// e2m1 * e4m3 * inverse_divisor. A fractional Q4 table holds its scale and offset in each
+// 132-byte block instead and rounds to BF16 before the embedding norm.
+struct TokenRows {
     const std::uint8_t* codes  = nullptr;
     const std::uint8_t* scales = nullptr;
     int rows = 0, k = 0;
     float inverse_divisor = 1.0f;
+    bool fractional = false;
 };
 
-// Token rows of an NVFP4 table: for ids[t] (< table.rows), its decoded row e. With h,
+// Token rows of a packed table: for ids[t] (< table.rows), its decoded row e. With h,
 // h[t] = e * rsqrt(mean(e^2) + eps) (the weightless norm of the release's embedding); with raw,
 // raw[t] = bf16(e) (the rows a DFlash2 drafter reads).
-void embed(const Nvfp4Rows& table, const std::int32_t* ids, int tokens, float eps, float* h,
+void embed(const TokenRows& table, const std::int32_t* ids, int tokens, float eps, float* h,
            __nv_bfloat16* raw, cudaStream_t stream);
 
 // y[t] = x[t] * rsqrt(mean(x[t]^2) + eps) * w (w null: no gain), as BF16 rows (out) and FP32 rows
@@ -103,7 +105,21 @@ void ring_copy(const RingCopyArgs& args, cudaStream_t stream);
 // (a linear cache only), split over `splits` key ranges and merged, then gated:
 // out[b][j] = bf16(o[b][j] * sigmoid(gate[b * gate_stride + j])). Width 128, sixteen query heads
 // per KV head.
+struct TreeCommit {
+    struct Layer {
+        __half *keys, *values;
+        std::int64_t stride;
+        int ring;
+    } layers[52];
+    int path[16];
+    int base, count, heads, blocks;
+};
+
+void compact_tree(const TreeCommit& args, cudaStream_t stream);
+
 struct DecodeAttentionArgs {
+    // For one verification tree, the ancestor rows (including self) at each depth.
+    const std::int32_t* paths = nullptr;
     const float* q         = nullptr; // [B][Hq][D]
     const __half* k_cache  = nullptr;
     const __half* v_cache  = nullptr;
@@ -152,7 +168,16 @@ void kv_load(const KvLoadArgs& args, cudaStream_t stream);
 //   y        -= strength * direction * (direction . y)      (with a direction: the ablation)
 //   h        += rms_norm(y, post_eps) * post_norm
 //   next_out  = bf16(rms_norm(h, next_eps) * next_norm)     (and/or next_f32, FP32)
+struct TailDirections {
+    const float* vectors          = nullptr; // [count, hidden]
+    const std::uint32_t* owners   = nullptr;
+    const float* scales           = nullptr; // [sequence, adapters], includes alpha
+    const std::int32_t* sequences = nullptr;
+    int count = 0, adapters = 0;
+};
+
 struct TailArgs {
+    TailDirections lora{};
     float* h       = nullptr;
     const float* y = nullptr;
     int hidden = 0, tokens = 0;
@@ -174,10 +199,5 @@ void swiglu(const float* x, int tokens, int width, __nv_bfloat16* out, cudaStrea
 // out[c][i] = bf16(cap * tanh(plane[c][i] * multiplier / cap)) for i < vocab.
 void softcap(const float* plane, int stride, int vocab, int columns, float multiplier, float cap,
              __nv_bfloat16* out, cudaStream_t stream);
-
-// The uncapped logits of `columns` head planes (FP32 [columns][stride]) as FP32 rows of
-// `out_rows`: out[c][i] = plane[c][i] * multiplier for i < vocab, 0 past it.
-void scale_logits(const float* plane, int stride, int vocab, int columns, float multiplier,
-                  float* out, int out_rows, cudaStream_t stream);
 
 } // namespace ninfer::models::muse_glimmer::kernels

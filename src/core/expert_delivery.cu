@@ -8,6 +8,7 @@
 #include "core/device_wait.h"
 #include "core/expert_direct.h"
 #include "core/expert_mirror.h"
+#include "core/expert_order.h"
 #include "core/expert_split.h"
 #include "core/file_read_pool.h"
 #include "core/growable_region.h"
@@ -701,10 +702,6 @@ struct ExpertDelivery::Impl {
         const auto physical = [&](std::uint64_t bytes) {
             return checked_add(bytes, granule - 1) / granule * granule;
         };
-        const auto available = [&]() -> std::uint64_t {
-            const std::uint64_t free = device_free();
-            return free > options.keep_free_bytes ? free - options.keep_free_bytes : 0;
-        };
         // Banks before the cache: every miss lands in one. A second bank is dropped before the
         // last one, and an explicit cache keeps its size by dropping the second bank first.
         std::uint32_t bank_count = options.banks;
@@ -717,12 +714,14 @@ struct ExpertDelivery::Impl {
             }
             explicit_cache = physical(explicit_cache);
         }
-        while (bank_count > 1 && bank_count * physical(bank_bytes) + explicit_cache > available()) {
+        const auto bank_room = device_room();
+        const auto available = bank_room.available(options.keep_free_bytes);
+        while (bank_count > 1 && bank_count * physical(bank_bytes) + explicit_cache > available) {
             --bank_count;
         }
-        if (physical(bank_bytes) > available()) {
+        if (physical(bank_bytes) > available) {
             throw DeviceMemoryExhausted(short_of("a layer bank of the experts the cache lacks",
-                                                 physical(bank_bytes), available(), options));
+                                                 physical(bank_bytes), bank_room, options));
         }
         banks.reserve(bank_count);
         for (std::uint32_t b = 0; b < bank_count; ++b) {
@@ -746,7 +745,8 @@ struct ExpertDelivery::Impl {
         std::memset(host_ranges->data(), 0, host_ranges->size());
         allocation.metadata_bytes += lent_ranges.backing_bytes();
         allocation.pinned_bytes += host_ranges->size();
-        const std::uint64_t remaining = available();
+        const auto cache_room = device_room();
+        const auto remaining  = cache_room.available(options.keep_free_bytes);
         // Automatic slots may use only whole physical granules inside the remaining budget.
         // An explicit request must preserve the same reserve, including VMM rounding.
         const auto budget = options.cache_bytes.value_or(remaining / cache_granule * cache_granule);
@@ -774,7 +774,7 @@ struct ExpertDelivery::Impl {
         const auto backing_bytes = checked_add(cache_bytes, cache_granule - 1) / cache_granule * cache_granule;
         if (backing_bytes > remaining) {
             throw std::invalid_argument(
-                short_of("the expert cache", backing_bytes, remaining, options));
+                short_of("the expert cache", backing_bytes, cache_room, options));
         }
         if (options.elastic) {
             cache.growable = GrowableRegion(reserve, {.device = rank.device});
@@ -1005,32 +1005,43 @@ struct ExpertDelivery::Impl {
         }
     }
 
-    // The bound rank's free device memory that the cache may take beside keep_free_bytes: CUDA's
-    // figure, under WDDM no more than the process's budget for the adapter's local memory leaves,
-    // which can be lower. Flash-Next sizes its own cache the same way (ExpertMemoryRoom).
-    [[nodiscard]] std::uint64_t device_free() const {
+    // Use the same sample for admission and its diagnostic. CUDA free memory and the local
+    // WDDM budget describe different limits, either of which can be the tighter one.
+    struct DeviceRoom {
         std::size_t free = 0, total = 0;
-        CUDA_CHECK(cudaMemGetInfo(&free, &total));
-        return budgeted_free_bytes(free, serialized_copy_queue()
-                                             ? local_video_memory_bytes(rank.props.luid)
-                                             : std::nullopt);
+        std::optional<LocalVideoMemory> local;
+
+        [[nodiscard]] std::uint64_t available(std::uint64_t reserve) const {
+            const auto room = budgeted_free_bytes(free, local);
+            return room > reserve ? room - reserve : 0;
+        }
+    };
+
+    [[nodiscard]] DeviceRoom device_room() const {
+        DeviceRoom room;
+        CUDA_CHECK(cudaMemGetInfo(&room.free, &room.total));
+        if (serialized_copy_queue()) { room.local = local_video_memory_bytes(rank.props.luid); }
+        return room;
     }
 
-    // The error for a device that cannot hold `what` (`bytes`, of which `remain` would fit): the
-    // device by index and name, its memory and keep_free_bytes, and what the owner placed on it
-    // (ExpertDeliveryOptions::residents), so that the reader sees what to give up.
     [[nodiscard]] std::string short_of(std::string_view what, std::uint64_t bytes,
-                                       std::uint64_t remain,
+                                       const DeviceRoom& room,
                                        const ExpertDeliveryOptions& options) const {
-        std::size_t free = 0, total = 0;
-        CUDA_CHECK(cudaMemGetInfo(&free, &total));
+        const auto remain = room.available(options.keep_free_bytes);
         std::string message = "expert delivery: " + std::string(what) + " needs " +
                               size_text(bytes) + ", but CUDA device " +
                               std::to_string(rank.device) + " (" + rank.props.name + ", " +
-                              size_text(total) + ") has only " + size_text(remain) +
-                              " left beside the " + size_text(options.keep_free_bytes) +
-                              " it keeps free; " + size_text(total - free) + " are in use";
+                              size_text(room.total) + ") has only " + size_text(remain) +
+                              " left after the " + size_text(options.keep_free_bytes) +
+                              " reserve. CUDA reports " + size_text(room.total - room.free) +
+                              " in use";
         if (!options.residents.empty()) { message += ", " + options.residents + " among them"; }
+        message += ". Expert delivery already uses " + size_text(allocation.bank_bytes) +
+                   " for layer banks and " + size_text(allocation.metadata_bytes) + " for metadata";
+        if (room.local) {
+            message += ". WDDM reports " + size_text(room.local->usage_bytes) + " in use by this "
+                       "process against a local budget of " + size_text(room.local->budget_bytes);
+        }
         return message;
     }
 
@@ -1730,26 +1741,27 @@ struct ExpertDelivery::Impl {
     // work grows with each). Marks them in call_cpu.
     std::vector<std::int32_t> cpu_share(std::size_t li, const std::uint32_t* needed, int held) {
         const auto& layer = layers[li];
-        std::vector<std::pair<std::uint32_t, std::int32_t>> order;
+        ExpertOrder order;
         for (int e = 0; e < int(layer.source.experts.size()); ++e) {
             if (!(needed[e] & kMiss)) { continue; }
             const auto s = layer.slot_of[std::size_t(e)];
             if (s >= 0 && !slots[std::size_t(s)].pending) { continue; }
             if (held >= 0 && bank_state[std::size_t(held)].valid[std::size_t(e)]) { continue; }
-            order.emplace_back(needed[e] & kCountMask, e);
+            order.emplace_back(int(needed[e] & kCountMask), e);
         }
-        std::stable_sort(order.begin(), order.end(),
-                         [](const auto& a, const auto& b) { return a.first > b.first; });
+        rank_expert_misses(order);
         std::size_t count = 0;
         if (options.cpu.balance) {
             std::vector<int> pairs;
-            for (const auto& [n, e] : order) { pairs.push_back(int(n)); }
+            pairs.reserve(order.size());
+            for (const auto& [n, e] : order) { pairs.push_back(n); }
             count = split.cpu_count(pairs, megabytes(li));
         } else {
             count = std::min(order.size(),
                              std::size_t(std::lround(double(order.size()) * options.cpu.share)));
         }
         std::vector<std::int32_t> out;
+        out.reserve(count);
         for (std::size_t i = order.size() - count; i < order.size(); ++i) {
             out.push_back(order[i].second);
             call_cpu[std::size_t(order[i].second)] = 1;
@@ -1939,18 +1951,24 @@ struct ExpertDelivery::Impl {
                 if (!bank_lent[b]) { lend_bank(int(b)); }
             }
         }
+        // A call that came with the CPU's operands (a decode or verification call on the products
+        // the CPU reproduces) leaves the CPU its share of the misses however many experts it routes.
+        const bool cpu_operands = layer.cpu && (request.flags & kCpuCall);
         const int held = bank_holding(li);
         int k = held;
         if (wide && per_bank) {
             // The wide call's bank: a lent one is taken back first.
             if (k < 0) { k = pick_bank(-1); }
             if (bank_lent[std::size_t(k)]) { reclaim_bank(k, delta); }
+            // When a full layer resumes a known prompt order, the next layer needs the
+            // other bank. Take it back before this call binds any of its lent rows.
+            if (bank_state.size() == 2 && bank_lent[std::size_t(1 - k)] &&
+                routes == std::uint32_t(experts) && layer.successor >= 0 && !cpu_operands) {
+                reclaim_bank(1 - k, delta);
+            }
         }
         const bool lent = !wide && any_lent();
         std::vector<std::int32_t> lent_taken;
-        // A call that came with the CPU's operands (a decode or verification call on the products
-        // the CPU reproduces) leaves the CPU its share of the misses however many experts it routes.
-        const bool cpu_operands = layer.cpu && (request.flags & kCpuCall);
         const auto cpu = cpu_operands ? cpu_share(li, needed, held) : std::vector<std::int32_t>{};
         if (!cpu.empty()) { cpu_until = started + std::chrono::milliseconds(500); }
         std::vector<std::int32_t> to_bank;
@@ -2382,10 +2400,8 @@ struct ExpertDelivery::Impl {
     // supplies, to the pools whose layers hold the fewest each (fill_pools).
     std::uint64_t grow() {
         const std::uint64_t before = cache.growable.mapped_bytes();
-        const std::uint64_t free   = device_free();
-        const std::uint64_t g    = cache.growable.granule();
-        const std::uint64_t room = free > options.keep_free_bytes
-                                       ? (free - options.keep_free_bytes) / g * g : 0;
+        const std::uint64_t g      = cache.growable.granule();
+        const std::uint64_t room   = device_room().available(options.keep_free_bytes) / g * g;
         std::uint64_t budget     = before + room;
         if (options.cache_bytes) { budget = std::min(budget, *options.cache_bytes); }
         std::vector<std::uint32_t> counts;

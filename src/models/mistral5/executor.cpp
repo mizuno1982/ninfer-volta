@@ -31,6 +31,7 @@
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -74,12 +75,10 @@ struct Caches {
 
 struct Sequence {
     std::uint32_t position{};
-    std::vector<std::int32_t> proposed;
+    std::uint32_t proposed{};
+    std::size_t trail_offset{};
     Caches kv;
     DeviceBuffer recurrence, checkpoint, image;
-    // The recurrent state after each token of the last verification but its final one, or before
-    // it.
-    DeviceBuffer trail;
     // Banned words (Options::holds): the state after the first `held_at` tokens, where a hold
     // began; hold_wanted, the position whose state the round that commit() keeps is to leave there.
     DeviceBuffer held;
@@ -198,10 +197,15 @@ struct Core {
     DeviceBuffer pack, local; // rank 0's input of a call and its pairs' IDs
     DeviceBuffer place;       // a hot placement's position of every expert of every MoE layer
     std::size_t slot = 0;     // the exchange's, of the call that runs
-    // The first sequence's decode step (index 0) and verifications of two to kGraphTokens tokens,
-    // and each of its draft steps.
+    // Per-slot and ordered pair graphs, adapted from Kim OpenSourcer's E2 and B2
+    // (2026 Nano graph recipe contributors, #1170). Bound graph storage independently
+    // of the request limit. The two orders bind different KV and recurrence pointers.
     static constexpr std::uint32_t kGraphTokens = 4;
-    std::vector<DecodeGraphExecutable> graphs, steered_graphs, draft_graphs;
+    struct SlotGraphs {
+        std::vector<DecodeGraphExecutable> plain, steered, draft;
+        DecodeGraphExecutable pair_decode, pair_verify; // this slot first, its peer second
+    };
+    std::array<SlotGraphs, 2> graphs;
     // The LoRA adapters (Options::lora, kernels::Directions): their directions, factors and
     // owners, each sequence's scales, the sequence numbers and the sequence of each row of a call
     // of several sequences.
@@ -263,11 +267,9 @@ struct Core {
     bool borrows                               = false;
     float* span_rows                           = nullptr;
     B* prompt_scratch                          = nullptr;
-    // A verification keeps the state after each of its tokens, so that a round that rejects drafts
-    // takes the one after its last kept token. With many sequences it keeps only the state before
-    // the call (`replays`), and the kept tokens run again.
-    std::size_t trail_rows = 0;
-    bool replays           = false;
+    // One verification is live until commit. Its sequences use disjoint ranges, in input
+    // order, for all but their last states (which are already in recurrence).
+    DeviceBuffer verification_trail;
     // A sealed cache (KvForm::Index, docs/maintainer/sealed-kv.md): a target layer's cache holds the
     // rows of its index keys, then the pages of its keys, then those of its values, context_rows
     // positions each; a sequence's edge store holds each layer's first page and its last three. A
@@ -444,10 +446,11 @@ struct Core {
             ops::sealed::load_selected(256, options.sealed_kv);
             ops::sealed::load_sparse(options.sealed_kv);
         }
-        if (const std::size_t drafts = std::max(options.lookup_tokens, options.mtp_tokens)) {
-            constexpr std::size_t kMost = std::size_t(1) << 30;
-            trail_rows = drafts * recurrent_bytes() * options.sequences <= kMost ? drafts : 1;
-            replays    = trail_rows < drafts;
+        if (options.trail_rows) {
+            verification_trail = DeviceBuffer(options.trail_rows * recurrent_bytes());
+            memory.trail_bytes = verification_trail.bytes;
+            memory.kv_bytes += memory.trail_bytes;
+            kv_fixed += memory.trail_bytes;
         }
         image_floors.assign(options.sequences);
         if (options.kv_page_budget_bytes) {
@@ -476,7 +479,6 @@ struct Core {
                 s.kv.p     = s.kv.owned.p;
             }
             s.checkpoint = DeviceBuffer(s.recurrence.bytes);
-            if (trail_rows) { s.trail = DeviceBuffer(trail_rows * s.recurrence.bytes); }
             if (options.holds) { s.held = DeviceBuffer(s.recurrence.bytes); }
             if (sealed_kv) {
                 for (DeviceBuffer* edges : {&s.edges, &s.checkpoint_edges, &s.held_edges}) {
@@ -485,7 +487,7 @@ struct Core {
                     CUDA_CHECK(cudaMemsetAsync(edges->p, 0, edges->bytes, stream));
                 }
             }
-            const std::size_t fixed = s.recurrence.bytes + s.checkpoint.bytes + s.trail.bytes +
+            const std::size_t fixed = s.recurrence.bytes + s.checkpoint.bytes +
                                       s.held.bytes + s.edges.bytes + s.checkpoint_edges.bytes +
                                       s.held_edges.bytes;
             memory.kv_bytes += fixed + (pages ? 0 : s.kv.bytes);
@@ -1143,11 +1145,13 @@ struct Core {
         return base + decoded.back().second;
     }
 
-    // Whether the device runs --fast-prefill's dense products. Volta and Turing keep their FP16
-    // tensor cores, and the A100 class (sm_80) its BF16 ones, which accumulate in FP32 at the full
-    // tensor rate: the integer kernels were slower on each.
+    // Dense projections run on the entry device. Volta and Turing keep FP16, and the A100
+    // class and RTX A6000 keep BF16. On two RTX A6000s, Q8 raised text prefill from 13.1 to
+    // 14.6 s with int8 experts. The RTX 3090 benefits from Q8 at the same compute capability.
     bool integer_dense() const {
-        return !fp16 && device.entry().compute_capability() != 80 &&
+        const auto& rank = device.entry();
+        return !fp16 && rank.compute_capability() != 80 &&
+               !std::string_view(rank.props.name).ends_with("RTX A6000") &&
                ops::gguf::has_matrix_kernel(ops::gguf::GgmlType::Q8_0);
     }
 
@@ -1791,8 +1795,8 @@ struct Core {
         CUDA_CHECK(
             cudaMemcpyAsync(position.p, at.data(), sizeof(at), cudaMemcpyHostToDevice, stream));
         for (int j = 0; j < steps; ++j) {
-            if (slot == 0 && std::size_t(j) < draft_graphs.size()) {
-                draft_graphs[j].launch(stream);
+            if (slot < graphs.size() && std::size_t(j) < graphs[slot].draft.size()) {
+                graphs[slot].draft[j].launch(stream);
             } else {
                 draft_step(seq, j, at[j] + 1);
             }
@@ -2001,11 +2005,16 @@ struct Core {
         }
     }
 
+    // A captured call binds the same intermediate rows that verify() assigns at replay.
+    kernels::Trail trail_at(std::size_t offset) {
+        return {static_cast<std::byte*>(verification_trail.p) + offset, recurrent_bytes()};
+    }
+
     // The trail a verification of `slot` writes.
     kernels::Trail trail(std::uint32_t slot) {
         auto& s = sequences.at(slot);
-        if (replays) { return {}; }
-        return {static_cast<std::byte*>(s.trail.p), s.recurrence.bytes};
+        if (!verification_trail.p || s.proposed == 1) { return {}; }
+        return trail_at(s.trail_offset);
     }
 
     void step(std::uint32_t slot, Tokens input, std::uint32_t rows, std::uint32_t first = 0,
@@ -2048,9 +2057,11 @@ struct Core {
         CUDA_CHECK(
             cudaMemcpyAsync(position.p, at.data(), sizeof(at), cudaMemcpyHostToDevice, stream));
         const int n = int(input.size());
-        if (slot == 0 && !first && rows == input.size() && input.size() <= graphs.size() &&
-            (n == 1 || verifies) && seq.next_image == seq.items.size()) {
-            (seq.steered ? steered_graphs : graphs)[n - 1].launch(stream);
+        if (slot < graphs.size() && !first && rows == input.size() &&
+            input.size() <= graphs[slot].plain.size() &&
+            (n == 1 || (verifies && !seq.trail_offset)) &&
+            seq.next_image == seq.items.size()) {
+            (seq.steered ? graphs[slot].steered : graphs[slot].plain)[n - 1].launch(stream);
         } else {
             span_rows = static_cast<float*>(borrowed.p);
             if (borrowed.p && std::min(n, int(options.prefill_chunk)) > int(kept_tokens)) {
@@ -2107,7 +2118,23 @@ struct Core {
                                        cudaMemcpyHostToDevice, stream));
             CUDA_CHECK(cudaMemcpyAsync(position.p, at.data(), count * sizeof(int),
                                        cudaMemcpyHostToDevice, stream));
-            run(Parts(parts).first(count), n, limit, n, int(row));
+            // Only the first group starts at both logit row zero and trail row zero.
+            // A mixed width, another slot or a call with adapter scales runs as usual.
+            DecodeGraphExecutable* pair = nullptr;
+            if (count == 2 && !row && slots[0] < graphs.size() && slots[1] == (slots[0] ^ 1U) &&
+                !parts[0].sequence->steered && !parts[1].sequence->steered) {
+                auto& g = graphs[slots[0]];
+                if (!verifies) {
+                    pair = &g.pair_decode;
+                } else if (widths[0] == 2 && widths[1] == 2) {
+                    pair = &g.pair_verify;
+                }
+            }
+            if (pair && pair->ready()) {
+                pair->launch(stream);
+            } else {
+                run(Parts(parts).first(count), n, limit, n, int(row));
+            }
             for (int j = 0; j < count; ++j) {
                 parts[j].sequence->position += std::uint32_t(parts[j].n);
             }
@@ -2335,27 +2362,44 @@ void Executor::warm_up() {
                 out.upload(p.stream);
                 return out;
             };
-            auto& seq                = p.sequences.front();
             const int limit          = int(options().max_context);
             const auto drafts        = std::max(options().lookup_tokens, options().mtp_tokens);
             const std::uint32_t most = std::min(drafts + 1, Run::kGraphTokens);
-            // With --lora a sequence's steered calls read its scales, which set_lora() writes:
-            // changing them captures nothing.
-            for (const bool steered : {false, true}) {
-                if (steered && !options().lora) { break; }
-                seq.steered = steered;
-                for (std::uint32_t n = 1; n <= most; ++n) {
-                    const typename Run::Part part{&seq, 0, int(n),
-                                                  n == 1 ? kernels::Trail{} : p.trail(0)};
-                    (steered ? p.steered_graphs : p.graphs)
-                        .push_back(record([&] {
+            const auto slots = std::min(p.sequences.size(), p.graphs.size());
+            for (std::size_t i = 0; i < slots; ++i) {
+                auto& seq = p.sequences[i];
+                auto& g   = p.graphs[i];
+                // A steered graph reads the scales that set_lora() writes for this slot.
+                for (const bool steered : {false, true}) {
+                    if (steered && !options().lora) { break; }
+                    seq.steered = steered;
+                    for (std::uint32_t n = 1; n <= most; ++n) {
+                        const typename Run::Part part{&seq, 0, int(n),
+                                                      n == 1 ? kernels::Trail{} : p.trail_at(0)};
+                        (steered ? g.steered : g.plain).push_back(record([&] {
                             p.run(typename Run::Parts(&part, 1), int(n), limit, int(n), 0);
                         }));
+                    }
                 }
-            }
-            seq.steered = false;
-            for (std::uint32_t j = 0; j < options().mtp_tokens; ++j) {
-                p.draft_graphs.push_back(record([&] { p.draft_step(seq, int(j), limit); }));
+                seq.steered = false;
+                for (std::uint32_t j = 0; j < options().mtp_tokens; ++j) {
+                    g.draft.push_back(record([&] { p.draft_step(seq, int(j), limit); }));
+                }
+                if (slots < 2) { continue; }
+                auto& peer = p.sequences[i ^ 1U];
+                for (const int width : {1, 2}) {
+                    const bool verify = width == 2;
+                    if (verify && options().trail_rows < 2) { continue; }
+                    // One rejected draft per sequence needs two distinct rollback rows.
+                    const std::array<typename Run::Part, 2> parts{{
+                        {&seq, 0, width, verify ? p.trail_at(0) : kernels::Trail{}},
+                        {&peer, width, width, verify ? p.trail_at(seq.recurrence.bytes)
+                                                    : kernels::Trail{}},
+                    }};
+                    (verify ? g.pair_verify : g.pair_decode) = record([&] {
+                        p.run(parts, 2 * width, limit, 2 * width, 0);
+                    });
+                }
             }
             CUDA_CHECK(ninfer::wait_for_stream(p.stream));
         }
@@ -2556,13 +2600,15 @@ void Executor::draft(Indices slots, Tokens anchors, std::uint32_t steps, std::sp
 
 void Executor::verify(Indices slots, Tokens input, Indices widths) {
     (*impl_)([&](auto& p) {
-        std::uint32_t first = 0;
+        std::size_t rows = 0;
         for (std::size_t i = 0; i < slots.size(); ++i) {
-            auto& s         = p.sequences.at(slots[i]);
-            const auto part = input.subspan(first, widths[i]);
-            s.proposed.assign(part.begin(), part.end());
-            if (p.replays) { p.copy(s.recurrence, s.trail, s.recurrence.bytes); }
-            first += widths[i];
+            auto& s = p.sequences.at(slots[i]);
+            if (!widths[i] || widths[i] - 1 > p.options.trail_rows - rows) {
+                throw std::logic_error("Mistral 5 verification exceeds the round capacity");
+            }
+            s.proposed     = widths[i];
+            s.trail_offset = rows * s.recurrence.bytes;
+            rows += widths[i] - 1;
         }
         p.together(slots, input, widths, true);
     });
@@ -2572,43 +2618,28 @@ void Executor::commit(Indices slots, Indices kept) {
     (*impl_)([&](auto& p) {
         for (std::size_t i = 0; i < slots.size(); ++i) {
             auto& s                  = p.sequences.at(slots[i]);
-            const auto width         = std::uint32_t(s.proposed.size());
+            const auto width         = s.proposed;
             const std::uint32_t base = s.position - width, end = base + kept[i];
             // A banned word's hold that begins inside the kept tokens: the state after its first
             // `*at - base` of them.
             const auto at       = std::exchange(s.hold_wanted, std::nullopt);
             const bool inside   = at && *at > base && *at <= end;
             const bool midround = inside && *at < end;
-            if (p.replays && (kept[i] < width || midround)) {
-                // The trail keeps the state before the round: the kept tokens run again, in two
-                // parts around a hold among them.
-                s.position = base;
-                p.copy(s.trail, s.recurrence, s.recurrence.bytes);
-                std::uint32_t done = 0;
-                if (midround) {
-                    done = *at - base;
-                    p.step(slots[i], Tokens(s.proposed).first(done), 0);
-                    p.keep(s);
-                }
-                if (kept[i] > done) {
-                    p.step(slots[i], Tokens(s.proposed).subspan(done, kept[i] - done), 0);
-                }
-            } else {
-                if (midround) {
-                    p.copy(s.trail, s.held, s.held.bytes, (*at - base - 1) * s.recurrence.bytes);
-                    // The edge store's rows before the hold are those it has now.
-                    if (p.sealed_kv) { p.copy(s.edges, s.held_edges); }
-                    s.held_at = *at;
-                }
-                if (kept[i] < width) {
-                    if (!kept[i]) { throw std::logic_error("A Mistral 5 round keeps its first token"); }
-                    s.position = end;
-                    p.copy(s.trail, s.recurrence, s.recurrence.bytes,
-                           (kept[i] - 1) * s.recurrence.bytes);
-                }
+            if (midround) {
+                p.copy(p.verification_trail, s.held, s.held.bytes,
+                       s.trail_offset + (*at - base - 1) * s.recurrence.bytes);
+                // The edge store's rows before the hold are those it has now.
+                if (p.sealed_kv) { p.copy(s.edges, s.held_edges); }
+                s.held_at = *at;
+            }
+            if (kept[i] < width) {
+                if (!kept[i]) { throw std::logic_error("A Mistral 5 round keeps its first token"); }
+                s.position = end;
+                p.copy(p.verification_trail, s.recurrence, s.recurrence.bytes,
+                       s.trail_offset + (kept[i] - 1) * s.recurrence.bytes);
             }
             if (inside && !midround) { p.keep(s); }
-            s.proposed.clear();
+            s.proposed = 0;
         }
     });
 }
@@ -2619,9 +2650,9 @@ void Executor::hold(std::uint32_t slot, std::uint32_t at) {
         s.held_at.reset();
         s.hold_wanted.reset();
         if (!s.held.p) { return; }
-        if (s.proposed.empty()) {
+        if (!s.proposed) {
             if (at == s.position) { p.keep(s); }
-        } else if (at > s.position - s.proposed.size() && at <= s.position) {
+        } else if (at > s.position - s.proposed && at <= s.position) {
             s.hold_wanted = at;
         }
     });
@@ -2640,7 +2671,7 @@ bool Executor::rewind(std::uint32_t slot, std::uint32_t n) {
             s.sealed = std::min(s.sealed, *s.held_at / std::uint32_t(kPagedKVPageSize));
         }
         s.position = *s.held_at;
-        s.proposed.clear();
+        s.proposed = 0;
         return true;
     });
 }

@@ -1,4 +1,5 @@
 #include "models/muse_glimmer/kernels.h"
+#include "core/fractional_q4.cuh"
 
 #include "core/pdl_arch.cuh"
 #include "ops/common/rope_angle.cuh"
@@ -122,7 +123,7 @@ __device__ __forceinline__ void store_normed(const float4 (&v)[kRowSteps],
     }
 }
 
-// ---- NVFP4 token rows ---------------------------------------------------------------------------
+// ---- Packed token rows ---------------------------------------------------------------------------
 
 __device__ __forceinline__ float e2m1(unsigned nibble) {
     constexpr float kValues[8] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f};
@@ -145,8 +146,19 @@ __device__ __forceinline__ std::int64_t scale_byte(int row, int group, int k) {
 }
 
 // Group g of a row: its 16 values, decoded.
-__device__ __forceinline__ void decode_group(const Nvfp4Rows& table, int id, int g,
+__device__ __forceinline__ void decode_group(const TokenRows& table, int id, int g,
                                              float (&out)[16]) {
+    if (table.fractional) {
+        const auto* blocks = reinterpret_cast<const FractionalQ4Block*>(table.codes);
+        const auto& block = blocks[std::int64_t(id) * (table.k / 256) + g / 16];
+#pragma unroll
+        for (int j = 0; j < 8; ++j) {
+            const unsigned byte = block.codes[8 * (g % 16) + j];
+            out[2 * j] = __bfloat162float(block.value(byte & 15));
+            out[2 * j + 1] = __bfloat162float(block.value(byte >> 4));
+        }
+        return;
+    }
     const uint2 word = *reinterpret_cast<const uint2*>(table.codes + std::int64_t(id) * (table.k / 2) +
                                                        8 * g);
     const float sc = e4m3(table.scales[scale_byte(id, g, table.k)]) * table.inverse_divisor;
@@ -160,7 +172,7 @@ __device__ __forceinline__ void decode_group(const Nvfp4Rows& table, int id, int
 
 // Block t: token t's row, thread i its 16-value group i (k / 16 threads), decoded once for the
 // norm's sum and the rows written.
-__global__ void embed_kernel(Nvfp4Rows table, const std::int32_t* __restrict__ ids, float eps,
+__global__ void embed_kernel(TokenRows table, const std::int32_t* __restrict__ ids, float eps,
                              float* __restrict__ h, __nv_bfloat16* __restrict__ raw) {
     ninfer::pdl::arch_enter_glue();
     const int t = blockIdx.x, k = table.k, g = threadIdx.x;
@@ -208,13 +220,33 @@ __global__ void scatter_rows_kernel(const float* __restrict__ src,
     for (int j = threadIdx.x; j < hidden / 4; j += blockDim.x) { out[j] = in[j]; }
 }
 
+template <bool Lora>
 __global__ void tail_kernel(TailArgs a) {
     ninfer::pdl::arch_enter_glue();
     const std::int64_t row = std::int64_t(blockIdx.x) * a.hidden;
     float4 y[kRowSteps], g[kRowSteps];
     load_row(a.y + row, y);
     load_gain(a.post_norm, g);
-    if (a.direction != nullptr) {
+    if constexpr (Lora) {
+        const auto& edit    = a.lora;
+        const float* scales = edit.scales + edit.sequences[blockIdx.x] * edit.adapters;
+        // Every projection uses the same original output. Adapter edits add.
+        float4 original[kRowSteps];
+#pragma unroll
+        for (int s = 0; s < kRowSteps; ++s) { original[s] = y[s]; }
+        for (int i = 0; i < edit.count; ++i) {
+            const float scale = scales[edit.owners[i]];
+            if (scale == 0.0f) { continue; }
+            float4 d[kRowSteps];
+            load_row(edit.vectors + i * a.hidden, d);
+            float dy = 0.0f;
+#pragma unroll
+            for (int s = 0; s < kRowSteps; ++s) { dy += dot4(d[s], original[s]); }
+            const float c = scale * block_sum(dy);
+#pragma unroll
+            for (int s = 0; s < kRowSteps; ++s) { y[s] = sub_scaled4(y[s], d[s], c); }
+        }
+    } else if (a.direction != nullptr) {
         float4 d[kRowSteps];
         load_row(a.direction, d);
         float dy = 0.0f;
@@ -363,16 +395,6 @@ __global__ void softcap_kernel(const float* __restrict__ plane, int stride, int 
     out[std::int64_t(c) * vocab + i] = __float2bfloat16(cap * tanhf(x / cap));
 }
 
-__global__ void scale_logits_kernel(const float* __restrict__ plane, int stride, int vocab,
-                                    float multiplier, float* __restrict__ out, int out_rows) {
-    ninfer::pdl::arch_enter_glue();
-    const int c = blockIdx.y;
-    const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= out_rows) { return; }
-    out[std::int64_t(c) * out_rows + i] =
-        i < vocab ? plane[std::int64_t(c) * stride + i] * multiplier : 0.0f;
-}
-
 // ---- Decode attention ---------------------------------------------------------------------------
 // Width 128, sixteen query heads per KV head: block (row, kv head, split) of sixteen warps, warp h
 // the group's query head h. A tile's 16 keys and values pass through shared memory once for all
@@ -422,7 +444,7 @@ __device__ __forceinline__ const std::uint8_t* row_scales(const KvPlaneView& p, 
 // grid handles the two causal tails and pairs that straddle a change of split size.
 enum class SplitRows { Single, Pair, Remainder };
 
-template <KvCoding KC, KvCoding VC, SplitRows Mode = SplitRows::Single>
+template <KvCoding KC, KvCoding VC, SplitRows Mode = SplitRows::Single, bool Tree = false>
 __launch_bounds__(kDecodeThreads) __global__ void decode_attention_kernel(DecodeAttentionArgs a) {
     ninfer::pdl::arch_enter();
     constexpr int kRows = Mode == SplitRows::Pair ? 2 : 1;
@@ -487,7 +509,17 @@ __launch_bounds__(kDecodeThreads) __global__ void decode_attention_kernel(Decode
     const auto fetch = [&](int tile, int count) {
         next = make_uint4(0, 0, 0, 0);
         if (r < count) {
-            const int p    = tile + r;
+            int p = tile + r;
+            if constexpr (Tree) {
+                // Keep the chain's logical positions and split boundaries. Only remap
+                // the new tokens, whose physical rows need not be consecutive.
+                const int start = a.positions[0];
+                if (p > start) {
+                    unsigned bits = a.paths[b];
+                    for (int n = p - start; n > 0; --n) { bits &= bits - 1; }
+                    p = start + __ffs(bits) - 1;
+                }
+            }
             const int slot = a.ring != 0 ? p % a.ring : p;
             if (!values) {
                 if constexpr (KC == KvCoding::F16) {
@@ -688,7 +720,7 @@ __global__ void kv_load_kernel(KvLoadArgs a) {
 
 } // namespace
 
-void embed(const Nvfp4Rows& table, const std::int32_t* ids, int tokens, float eps, float* h,
+void embed(const TokenRows& table, const std::int32_t* ids, int tokens, float eps, float* h,
            __nv_bfloat16* raw, cudaStream_t stream) {
     if (tokens <= 0) { return; }
     ninfer::pdl::launch_arch(tokens, row_threads(table.k), 0, stream, embed_kernel, table, ids,
@@ -713,7 +745,13 @@ void scatter_rows(const float* src, const std::int32_t* rows, int count, int hid
 
 void tail(const TailArgs& args, cudaStream_t stream) {
     if (args.tokens <= 0) { return; }
-    ninfer::pdl::launch_arch(args.tokens, row_threads(args.hidden), 0, stream, tail_kernel, args);
+    if (args.lora.count) {
+        ninfer::pdl::launch_arch(args.tokens, row_threads(args.hidden), 0, stream,
+                                 tail_kernel<true>, args);
+    } else {
+        ninfer::pdl::launch_arch(args.tokens, row_threads(args.hidden), 0, stream,
+                                 tail_kernel<false>, args);
+    }
     check_launch("tail");
 }
 
@@ -769,18 +807,34 @@ void softcap(const float* plane, int stride, int vocab, int columns, float multi
     check_launch("softcap");
 }
 
-void scale_logits(const float* plane, int stride, int vocab, int columns, float multiplier,
-                  float* out, int out_rows, cudaStream_t stream) {
-    if (columns <= 0) { return; }
-    const dim3 grid(blocks_for(out_rows, 256), columns, 1);
-    ninfer::pdl::launch_arch(grid, 256, 0, stream, scale_logits_kernel, plane, stride, vocab,
-                             multiplier, out, out_rows);
-    check_launch("scale_logits");
-}
-
 std::size_t decode_attention_workspace_floats(int batch, int query_heads, int splits) {
     const std::size_t rows = std::size_t(batch) * query_heads * splits;
     return rows * kD + 2 * rows;
+}
+
+// A thread owns one vector of one head in a single plane for the entire path.
+// The source rows increase strictly, so an earlier write cannot overwrite a later read.
+__global__ void compact_tree_kernel(TreeCommit a) {
+    ninfer::pdl::arch_enter();
+    const auto& layer = a.layers[blockIdx.x];
+    const int h = blockIdx.y / 2;
+    auto* plane = (blockIdx.y & 1 ? layer.values : layer.keys) + h * layer.stride;
+    auto* vectors = reinterpret_cast<uint4*>(plane) + threadIdx.x;
+    for (int i = 1; i < a.count; ++i) {
+        if (a.path[i] == i) { continue; }
+        int dst = a.base + i, src = a.base + a.path[i];
+        if (layer.ring) {
+            dst %= layer.ring;
+            src %= layer.ring;
+        }
+        vectors[dst * (kD / 8)] = vectors[src * (kD / 8)];
+    }
+}
+
+void compact_tree(const TreeCommit& args, cudaStream_t stream) {
+    ninfer::pdl::launch_arch(dim3(args.blocks, 2 * args.heads), kD / 8, 0, stream,
+                             compact_tree_kernel, args);
+    check_launch("compact_tree");
 }
 
 void decode_attention(const DecodeAttentionArgs& args, cudaStream_t stream) {
@@ -792,7 +846,13 @@ void decode_attention(const DecodeAttentionArgs& args, cudaStream_t stream) {
     if (args.batch <= 0) { return; }
     const dim3 grid(args.batch, args.kv_heads, args.splits);
     const KvCoding kc = args.k_plane.coding, vc = args.v_plane.coding;
-    if (kc == KvCoding::F16 && vc == KvCoding::F16) {
+    if (args.paths) {
+        if (kc != KvCoding::F16 || vc != KvCoding::F16 || args.batch > 32) {
+            throw std::invalid_argument("tree attention needs F16 and at most 32 rows");
+        }
+        ninfer::pdl::launch_arch(grid, kDecodeThreads, 0, stream,
+            decode_attention_kernel<KvCoding::F16, KvCoding::F16, SplitRows::Single, true>, args);
+    } else if (kc == KvCoding::F16 && vc == KvCoding::F16) {
         ninfer::pdl::launch_arch(grid, kDecodeThreads, 0, stream,
                                  decode_attention_kernel<KvCoding::F16, KvCoding::F16>, args);
     } else if (args.ring != 0) {
