@@ -20,8 +20,14 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 [NInfer](https://github.com/Neroued/ninfer)；[CONTRIBUTORS.md](CONTRIBUTORS.md) 列出了每个上游分支的贡献者。本分支自身的历史始于 2026-12-20。
 
 > [!NOTE]
-> **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。**尚未在 V100 主机上运行**：所有继承自上游的性能数字都在其他 GPU 上测得，并已如此标注。V100 实测待完成。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
+> **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。已在 V100 主机上运行：在两块 Tesla V100-SXM2-16GB 上，它与同一引擎的生产 `ninfer-all` 镜像表现一致（[性能](#性能)）。继承自上游的每一个性能数字都在其他 GPU 上测得，并已如此标注。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
 > 构建标识为 `Ninfer-volta v0.1.1 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
+
+内置的 [Web 监控面板](docs/server-endpoints.md#web-monitor) 在 `/monitor` 提供服务：一个静态页面，其每一张图表都在浏览器端由 `GET /metrics` 解析而来，没有 sidecar。双卡参考主机上，空闲与生成中：
+
+![NInfer-volta Web 监控面板，空闲：解码 142 t/s，MTP 草稿接受率 95%，GPU 空闲](docs/assets/monitor-idle.png)
+
+![NInfer-volta Web 监控面板，生成中：预填充 4,319 t/s，GPU 0 负载 43%，MTP 草稿接受率 89%](docs/assets/monitor-generating.png)
 
 ## 更新内容
 
