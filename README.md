@@ -48,16 +48,56 @@ mid-generation on the two-card reference host:
 
 <!-- Novelties only: a new model, family, artifact, platform, option, endpoint, format or mode, or a measured speedup of a path that worked. No fixes of any kind (crashes, wrong output, failed starts, missed cases, regressions and the speedups that win them back, the options and defaults they bring), no guards, diagnostics, internal, CI, build, test or documentation changes, and no chronicle: a date without a novelty gets no line. One line per date, a few words per item, each linked to the document with its details; the item explains nothing: no descriptions, mechanisms, conditions, option values, model lists, measurements or hardware. Full rule: CONTRIBUTING.md, "Documentation describes the current state". -->
 
-- **2026-12-20:** [NInfer-volta](#), the Volta-only fork: an `sm_70`-exclusive build of NInfer-all;
-  the [build identity](#) `Ninfer-volta v0.1.0 build <date>-<count>`; the
-  [V100 integration research](docs/maintainer/volta-integration-research.md) for the
-  [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) techniques.
 - **2026-12-21:** the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`; the
-  [`sm_70` image](#docker) in the GitHub Container Registry and in the release assets.
+  [`sm_70` image](#docker) in the GitHub Container Registry and in the release assets; [Linux
+  weight uploads](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache) reuse
+  blocks in the file cache.
+- **2026-12-20:** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta), the Volta-only fork:
+  an `sm_70`-exclusive build of NInfer-all; the [build identity](#version-and-build-identity)
+  `Ninfer-volta v0.1.1 build <date>-<count>`; the
+  [V100 integration research](docs/maintainer/volta-integration-research.md) for the
+  [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) techniques; [AnyJev decisions,
+  choice calibration and shared reasoning limits](docs/decisions.md#anyjev-compatibility);
+  [up to 255 choices](docs/decisions.md#typed-decisions) on more tokenizers; [AVX expert
+  computation](docs/flash-experts.md#the-cpu-share); [PTQ1_0 matrix
+  products](docs/gguf.md#ptq1_0-matrix-products); [faster RAM reads for PLE and
+  Engram](docs/flash-tables.md#reads-from-ram).
+- **2026-12-19:** host experts that do not all fit [stay in
+  RAM](docs/flash-experts.md#host-experts-that-do-not-all-fit); Qwen3.8-27B, Qwen3.6-35B-A3B and
+  DeepSeek-V4.1 [draft by default](docs/options.md#--spec); faster image encoding for [Inkling
+  2](docs/inkling2.md#what-runs) and [DeepSeek-V4.1](docs/deepseek-v41.md#images); [six more KV
+  formats](docs/memory.md#sealed-kv) for Flint and Inkling 2; the sequences of Flint, Gemma 4,
+  DeepSeek-V4.1-Flash and Inkling 2 [share their attention
+  caches](docs/memory.md#shared-growing-caches); [prompt log
+  probabilities](docs/server-options.md#--prompt-logprobs) for `/v1/completions` with `echo`;
+  [pipeline stages keep reading a lone prompt with free request
+  slots](docs/maintainer/pipeline-stages.md#overlapped-prompt-chunks); [Flash-Next disk
+  experts](docs/flash-experts.md#long-prompts-with-disk-experts) can share prompt calls and replay
+  decode graphs.
+- **2026-12-18:** [Qwen4-35B-A3B Uncensored DealignAI
+  Q4_K_M](docs/qwen4-validation.md#uncensored-dealignai-q4_k_m).
+- **2026-12-17:** [Version 4 artifacts](docs/weight-conversion.md#write-and-repack-v4); [Swift
+  Qwen4-35B-A3B](docs/recipes.md#swift-qwen4-35b-a3b) in IQ3_XXS and IQ4_XS; [smaller Qwen4 index
+  keys](docs/flash-memory.md#pooled-index-keys); [faster disk
+  experts](docs/expert-disk-reads.md#how-the-experts-are-read); [faster model
+  switches](docs/performance.md#weight-loading); [faster tokenizer loading and
+  encoding](docs/maintainer/qwen3_5-model.md#tokenization) for Gemma 4 and Qwen.
+- **2026-12-16:** [Qwen4-35B-A3B](docs/models.md#qwen4-35b-a3b) is available in NVIDIA's NVFP4 and
+  ISTA-DASLab's GSQ-RCO Q3_K and Q4_K_S; the [KV cache](docs/memory.md#sealed-kv) can take 2 bits a
+  value.
+- **2026-12-15:** [Chat setup](docs/maintainer/launcher-profiles.md) suggests models that fit your
+  GPU.
+- **2026-12-14:** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) is
+  available with its own Engram table.
+- **2026-12-13:** Qwen4 and Flash-Next can [reuse image
+  embeddings](docs/media.md#vision-embedding-cache) across requests.
+- **2026-12-12:** [Qwen4](docs/qwen4-performance.md#long-contexts-with-device-experts) generates
+  tokens faster in long conversations.
+- [Full changelog](./CHANGELOG)
 
 The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-21)
-is inherited unchanged; its changelog and model families are documented in
-[CONTRIBUTORS.md](CONTRIBUTORS.md) and the upstream repository.
+is inherited unchanged; the entries above name what the fork adds to it and what it brings with it,
+and the full record is in [CONTRIBUTORS.md](CONTRIBUTORS.md) and the upstream repository.
 
 ## Quick start
 

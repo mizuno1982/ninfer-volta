@@ -33,10 +33,19 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 
 <!-- 仅记录新颖性：新模型、家族、工件、平台、选项、端点、格式或模式，或某条已打通路径的实测加速。不记录任何修复（崩溃、错误输出、启动失败、漏判情形、回归及其挽回速度的加速、随之而来的选项与默认值），不记录 guards、诊断、内部、CI、构建、测试或文档变更，也不记年表：没有新颖性的日期不占一行。每个日期一行，每项数词，各链接到载有细节的文档；条目不作解释：无描述、机制、条件、选项值、模型列表、测量或硬件。完整规则见 CONTRIBUTING.md "Documentation describes the current state"。 -->
 
-- **2026-12-20：** [NInfer-volta](#)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#) `Ninfer-volta v0.1.0 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)。
-- **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)。
+- **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)；[Linux 权重上传](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache)复用文件缓存中的块。
+- **2026-12-20：** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#版本与构建标识) `Ninfer-volta v0.1.1 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)；[AnyJev 决策、选项标定与共享推理上限](docs/decisions.md#anyjev-compatibility)；更多分词器上[最多 255 个选项](docs/decisions.md#typed-decisions)；[AVX 专家计算](docs/flash-experts.md#the-cpu-share)；[PTQ1_0 矩阵乘积](docs/gguf.md#ptq1_0-matrix-products)；PLE 与 Engram 的 [RAM 读取更快](docs/flash-tables.md#reads-from-ram)。
+- **2026-12-19：** 放不下的主机专家[留在 RAM 中](docs/flash-experts.md#host-experts-that-do-not-all-fit)；Qwen3.8-27B、Qwen3.6-35B-A3B 与 DeepSeek-V4.1 [默认起草](docs/options.md#--spec)；[Inkling 2](docs/inkling2.md#what-runs)与 [DeepSeek-V4.1](docs/deepseek-v41.md#images) 的图像编码更快；Flint 与 Inkling 2 [多出六种 KV 格式](docs/memory.md#sealed-kv)；Flint、Gemma 4、DeepSeek-V4.1-Flash 与 Inkling 2 的序列[共享注意力缓存](docs/memory.md#shared-growing-caches)；`/v1/completions` 配合 `echo` 可取[提示词 log 概率](docs/server-options.md#--prompt-logprobs)；[流水线阶段在有空闲请求槽时继续读取单一提示词](docs/maintainer/pipeline-stages.md#overlapped-prompt-chunks)；[Flash-Next 磁盘专家](docs/flash-experts.md#long-prompts-with-disk-experts)可共享提示词调用并重放解码图。
+- **2026-12-18：** [Qwen4-35B-A3B Uncensored DealignAI Q4_K_M](docs/qwen4-validation.md#uncensored-dealignai-q4_k_m)。
+- **2026-12-17：** [Version 4 工件](docs/weight-conversion.md#write-and-repack-v4)；[Swift Qwen4-35B-A3B](docs/recipes.md#swift-qwen4-35b-a3b) 提供 IQ3_XXS 与 IQ4_XS；[更小的 Qwen4 索引键](docs/flash-memory.md#pooled-index-keys)；[磁盘专家读取更快](docs/expert-disk-reads.md#how-the-experts-are-read)；[模型切换更快](docs/performance.md#weight-loading)；Gemma 4 与 Qwen 的[分词器加载与编码更快](docs/maintainer/qwen3_5-model.md#tokenization)。
+- **2026-12-16：** [Qwen4-35B-A3B](docs/models.md#qwen4-35b-a3b) 提供 NVIDIA 的 NVFP4 与 ISTA-DASLab 的 GSQ-RCO Q3_K、Q4_K_S；[KV 缓存](docs/memory.md#sealed-kv)可每个值用 2 位。
+- **2026-12-15：** [聊天设置](docs/maintainer/launcher-profiles.md)推荐适合你的 GPU 的模型。
+- **2026-12-14：** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) 已提供，并带自己的 Engram 表。
+- **2026-12-13：** Qwen4 与 Flash-Next 可跨请求[复用图像嵌入](docs/media.md#vision-embedding-cache)。
+- **2026-12-12：** [Qwen4](docs/qwen4-performance.md#long-contexts-with-device-experts)在长对话中生成 token 更快。
+- [完整变更日志](./CHANGELOG)
 
-基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；其变更日志与模型家族记录在 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库中。
+基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；上表条目列出的是该分支新增的内容与随基座一同继承的内容，完整记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库。
 
 ## 快速开始
 
