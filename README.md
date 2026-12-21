@@ -55,7 +55,7 @@ mid-generation on the two-card reference host:
 - **2026-12-21:** the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`; the
   [`sm_70` image](#docker) in the GitHub Container Registry and in the release assets.
 
-The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-05)
+The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-21)
 is inherited unchanged; its changelog and model families are documented in
 [CONTRIBUTORS.md](CONTRIBUTORS.md) and the upstream repository.
 

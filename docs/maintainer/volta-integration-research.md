@@ -304,3 +304,126 @@ ninfer-all 基底与 v100xN 候选之间存在三处技术冲突，消解如下�
 10. **README/文档收尾**：每落地一项更新 V100-sources 表；未决问题逐条销账或持续标注。
 
 每步完成后运行 `scripts/volta-bump-version.sh` 递增改动计数（VERSION 文件），构建号自动更新。
+
+> **2026-12-21 更新**：生产已切换到 ninfer-volta:sm70（v0.1.1）；新增发现与修订排序见第七节。
+> 第六节第 3-5 项（W16 / fast-decode / long-attention）仍有效，但 MTP4 与评测框架插入为更优先项。
+
+---
+
+## 七、2026-12-21 调研更新：新发现与修订排序
+
+本节为 2026-12-21 针对用户「生产切换 + v100xN 还有什么值得移植」请求的增量调研结果。
+源码核验对象：fork HEAD `3dca5b899`、v100xN `upstream/master` = `6d0a2539`（fetch 无新提交）、
+生产容器实测（`ninfer-volta:sm70`，Qwen4-35B-A3B-UD-IQ4_XS，2 阶段流水，MTP3，int8 KV）。
+
+### 7.1 生产现状（已切换并验证）
+
+- 生产容器 `ninfer-all-Qwen4` 运行 `ninfer-volta:sm70`（v0.1.1，build 2026-12-21-10），
+  `NINFER_IMAGE_ARCH=sm70`，回滚文件 `docker-compose.yml.volta-sm70-20261221.bak`。
+- 单请求解码 ≈132.6 tok/s（256 tokens / 1.93 s，中文回答连贯）；AGG8 ≈270-285 tok/s
+  （A/B 报告 `reports/2026-12-21-v100-ab-vs-production.md`：与生产原镜像、旧精简镜像、
+  重建 monitor 镜像四路持平，非提速）。
+- **MTP 接受率实测 40.2%**（123 accepted / 306 drafted，一次 256-token 请求）——落在 v100xN
+  TP2 MTP3 的 46.12%/48.14% 同量级，这是 MTP4 结论可迁移的前提。
+- 显存 15,608/14,666 MiB（双卡 16 GB），引擎就绪 13.9 s，权重 19.9 GiB，KV 2,097,152 tokens。
+
+### 7.2 新发现一：MTP4 在 fork 上是零代码改动（最高优先级）—— **已实测修正为负收益**
+
+- fork 的 Qwen4 executor 按选项动态计算验证宽度：`verify_width = max(draft_tokens,
+  lookup_tokens) + 1`（`src/models/qwen4_exp/executor.cpp:1862`），仅拒绝
+  `draft_tokens > 15`（`:1847`）；解码注意力核按行数模板化而非固定宽度
+  （`src/ops/softmax_attention/dense/causal_cache/sm70/small_t_common.cuh:94-260`）。
+  即 `--draft-tokens 4` 无需移植代码，是**一次 flag 变更 + 一次 A/B 实测**。
+- **实测结论（2026-12-21 13:38–14:00，生产工件，4 轮 A/B，停生产约 14.5 分钟）**：
+  **MTP4 是被测窗口中最慢的一个**，相对无投机控制仅 +0.6 %；最优窗口是 **1 个草案**
+  （单流 +26.3 %，80K 长上下文 +34.6 %）。完整数据与代码级机制见
+  `reports/2026-12-21-mtp-draft-window-ab.md`。
+- 两条机制：
+  1. **边际成本超过边际收益**。本路线每轮基础步 9.28 ms；第 1 个草案位 +0.751 tok/轮、
+     +3.53 ms（合算 0.213 tok/ms，高于窗口 1 的平衡点 0.137 tok/ms）；第 2/3/4 个草案位
+     分别只有 0.086 / 0.067 / 负值 tok/ms，**只有第一个草案位回本**。接受率形状与 v100xN
+     一致（第 1 位 ~62 %、第 2 位 ~24 %、第 3 位 ~6 %、第 4 位 ~1 %），差异出在**草案步的
+     单价**，不在接受率。
+  2. **并发 ≥5 时 MTP 根本不投草案**。`exact_columns()` 在本路线是 8
+     （`executor.cpp:13077-13080`，`wide_exact_ready` 为假），而
+     `verification.h:14-24` 的 `device_mtp_drafts()` 按「8 列 ÷ 行数」分配草案位：1 行拿满
+     窗口、2 行拿 3 个、3–4 行拿 1 个、**≥5 行拿 0 个**；`qwen4_exp_core.cpp:3895-3906`
+     的 `round_drafts()` 因此直接返回 0。生产 `--max-concurrency 8` 的稳态就是零草案，
+     所以 8 并发聚合吞吐对窗口完全不敏感（所有臂 280–283 tok/s，与关掉 MTP 同）。
+- 决策：生产 `--draft-tokens 3` → **1**（compose 已改，注释换成实测依据）；MTP4 判负。
+- v100xN 同卡实测（TP2，QUASAR NVFP4，贪心，4096 上限，`docs/performance.md`）：
+  MTP3 132.78/99.19 tok/s（2K/85K，接受率 46.12%/48.14%）→ MTP4 147.52/117.12
+  （接受率 45.22%/39.98%），即 **+11.1% / +18.1%**。
+- 反向证据（如实记录）：其短任务表 xhigh 档 MTP4 150.15 < MTP3 153.54 tok/s，
+  medium 档 171.63 > 169.42——增益是长上下文效应，短上下文可能持平或略降。
+- 差异声明：v100xN 数字来自 QUASAR NVFP4 工件 + TP2 + 4 卡 NVLink 主机；生产是 IQ4_XS +
+  2 阶段流水 + 同卡。接受率带内迁移合理，但**必须以生产工件实测为准**，不得直接引用。
+
+### 7.3 新发现二：fork 已有 Qwen4-35B-A3B DFlash2 全路线（修正候选 B 与计划包 6）
+
+- 上游 2026-12-04 落地（`3255f5b71` "feat(qwen4): DFlash2 drafting for Qwen4-35B-A3B and
+  faster decode steps"，为 fork 基线祖先）：drafter `src/models/qwen4_exp/dflash2.{h,cpp}`、
+  引擎 `--spec dflash2`（1..7 drafts，`qwen4_exp_core.cpp:312-313`）、文档
+  `docs/maintainer/dflash.md` 与 `docs/qwen4-35b-a3b.md`（RadixArk/OceanZ DFlash2 组件的
+  已发布工件表）。
+- 因此候选 B 的「移植 DF2 栈」不成立：fork 缺的不是代码，是**携带 DF2 组件的工件**——
+  生产 IQ4_XS 工件带 MTP 块、无 DFlash2 组件。
+- 且 v100xN 自测两卡 DF2 慢于 MTP3：TP2 DFlash2(7) 113.63/87.74 vs MTP3 132.78/99.19
+  （接受率 28.61%/24.99%）；DF2 只在 4 卡赢（235-253 tok/s）。**两卡生产不构成移植收益**。
+- 修订：候选 B 降级为「工件选项」而非移植项；`volta-feature-porting-plan.md` 包 6 已同步修正。
+
+### 7.4 新发现三：fork 有图捕获多卡交换基座（修正计划包 5）
+
+- `src/core/fast_decode_exchange.h`（`FastDecodeExchange`）：映射主机广播+收集，把整个多层
+  pass 捕获进**一个** CUDA graph（单 fork/join 事件，设备侧 64-bit epoch）。
+- 现状：DeepSeek V4.1 族在用（`src/models/deepseek_v41/executor.cpp:1892-1909`），
+  **qwen4_exp 未用**。它是映射主机交换，非 v100xN 的设备间 peer 直连包通道（后者更快）。
+- 修订：计划包 5「fork 无 peer bridge」过强——fork 有可捕获交换骨架，W16 包交换可建于其上；
+  但 Qwen4 路径要吃到它仍需接入工作。`volta-feature-porting-plan.md` 包 5 已同步修正。
+
+### 7.5 新发现四：评测框架本身是候选（未决 #10 的解法）
+
+- v100xN 有可重复基准与评测资产：`bench/`（含 fixtures）、`tools/bench`（26 文件）、
+  `eval/`（24 语料 + 57 结果文件）、`tools/v100/profile_ledger.py`、`tools/v100/serve-tp4.sh`。
+  其发表数字均注明工件、提示词 ID、采样、draft 窗口、并发、KV 容量与计时排除项。
+- fork 当前性能证据是手跑 A/B 脚本 + 单份报告。移植评测框架是**唯一零风险**（不触生产）
+  且能保护后续所有决策（MTP4、long-attention、W16）的工程项。
+
+### 7.6 修订后的优先级（对照第六节）
+
+1. **MTP 草案窗口：已结案**（实测最优 `--draft-tokens 1`，MTP4 判负，生产已切换；见 7.2）。
+2. **让 MTP 在并发下存活**（新，见 7.8）：本路线 `exact_columns()=8`，并发 ≥5 时引擎
+   一个草案都不投，8 路聚合吞吐对窗口完全不敏感。打开 wide exact-column 路径（64 列）后
+   多行可同时持有草案位，是 v100xN 并发数据里 MTP 仍有贡献的同一方向。
+3. **评测框架移植**（bench/eval 资产，中成本，零生产风险）：MTP4 这次决策暴露了手写
+   A/B 脚本的重复性成本，评测框架应先于后续所有性能决策落地。
+4. **long-attention profile**（两卡最大实测增益 +36.6% @85K，但非位一致，需质量评估先行）。
+5. **W16 路线**（A，仍是大项：v2→v3 工件升级 + 转换器 + 门控；第六节第 3 项不变）。
+6. **TP2 包 epilogue**（E+F：仅当生产从 2 阶段流水改 TP2 才有意义；fork 生产是 PP2，
+   层内无分片交换。fork 有专家并行能力 `executor.cpp:1621`，改 TP2 是部署决策）。
+7. **QPN GEMM 家族**（51 文件/11.4k 行，面向 NVFP4/W8 格式；生产 IQ4_XS 走 cuBLAS 且已
+   静态链接去 cuBLAS 化，收益不确定，低优先）。
+8. **DF2**：fork 已有路线，工件即可切换；两卡实测负收益，不列为移植项（7.3）。
+
+不变项：候选 C（fast-decode）依赖 W8/NVFP4 工件族，对 IQ4_XS 生产不直接适用；
+候选 H（WSL2 回退）在裸金属 NVLink 主机不适用；候选 G（GDN Volta W8）随上游套件评估。
+
+### 7.7 新增未决问题
+
+13. ~~**MTP4 在生产工件上的实测未做**~~ → **已答（负）**：2026-12-21 13:38–14:00 完成 4 轮
+    A/B（`--spec none` 控制 + 窗口 1/2/3/4），MTP4 仅比无投机 +0.6 %，最优窗口为 1；
+    见 7.2 与 `reports/2026-12-21-mtp-draft-window-ab.md`。
+14. **生产改 TP2 的显存可行性未验证**（承未决 #3）：TP2 下专家分片可释放显存扩大 KV 窗口，
+    但 fork 的 qwen4 TP 路径与 v100xN 的 TP2 契约不同源（未决 #11），不能直译。
+15. **long-attention profile 的质量界未在本 fork 测过**：v100xN 报 64 题 HumanEval 子集
+    2 题输出变化；fork 需自建对照（其评测语料可复用 7.5 资产）。
+16. **并发下投机失效的具体条件已定位**（原「未定位」已解决）：`wide_columns_exact()`
+    （`executor.cpp:2297-2308`）的 `device.size() != 1` 子条件在 IQ4_XS + PP2（"2 stage(s)"）
+    路线上为假 → `wide_exact_ready` 为假 → `exact_columns()=8`（`executor.cpp:13077-13080`）→
+    ≥5 个活动行时 `device_mtp_drafts()` 返回 0（`verification.h:14-24`）。其余子条件
+    （device 驻留 GGUF 专家、无 native/latent 标记、`moe_experts_gguf_decode_supported(banks,8)`）
+    在该路线上均为真。**修复**：移除 `device.size() != 1` 守卫——流水线阶段各跑整层、阶段边界
+    交换本轮自身的列，wide 路径跨 PP 阶段仍逐位等于解码步。**状态**：代码与文档已改，待
+    PP2 逐位资格验证（wide-verify 贪心文本 == 无草稿解码）与并发 A/B 测量后方能定论。
+17. **2–4 并发这一档未单独测**：并发 ≥5 时 MTP 归零，所以 8 路聚合对窗口不敏感；窗口真正
+    起作用的区间（2–4 并发）没有独立测量点，MTP4 在那一档是否仍然落后也未知。

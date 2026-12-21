@@ -311,12 +311,13 @@ copied unchanged (698.3 and 707.2 against 696.4 and 685.3), with one word replac
 
 #### Wide verifications
 
-On one device with device-resident GGUF experts and no loop adapter, a round verifies up to 64
-columns, of one request or of several, with decoding's bits: the mixture of experts, its router, the
-hyper-connections and the sparse attention take the columns in groups of eight on the kernels a
-decode step runs, and the GGUF projections run every column with the vector kernel's arithmetic, so
-each column of a round equals the decode step at its position. The lookup there proposes up to 31
-tokens by default, and the requests of a round share its 64 columns.
+On one device or over pipeline stages with device-resident GGUF experts and no loop adapter, a
+round verifies up to 64 columns, of one request or of several, with decoding's bits: each stage
+runs whole layers and a stage boundary exchanges the pass's own columns; the mixture of experts,
+its router, the hyper-connections and the sparse attention take the columns in groups of eight on
+the kernels a decode step runs, and the GGUF projections run every column with the vector kernel's
+arithmetic, so each column of a round equals the decode step at its position. The lookup there
+proposes up to 31 tokens by default, and the requests of a round share its 64 columns.
 With `--lookup-draft-tokens 32` through `63`, it starts at 31. After it accepts at least
 31 drafts without a rejection, it proposes the requested width if the entire match fits
 inside the original prompt. A miss or rejection resets the limit to 31. The wider verifier

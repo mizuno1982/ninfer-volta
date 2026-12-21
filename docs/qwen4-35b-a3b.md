@@ -429,8 +429,9 @@ For greedy comparisons across different groups of requests, use
 [`ninfer-serve --stable-prefill`](https://iamwavecut.github.io/ninfer-all/docs/context-cache.html#stable-prefill). It keeps the text prompt
 chunk boundaries fixed when peers share a prefix. A partial chunk runs again for each reader.
 
-With GGUF experts on one GPU, a plain decode step holds up to 64 requests where passes of up to 64
-columns keep the arithmetic of a single decode step ([Wide verifications](https://iamwavecut.github.io/ninfer-all/docs/qwen4-performance.html#wide-verifications)), and
+With GGUF experts on one GPU or over pipeline stages, a plain decode step holds up to 64 requests
+where passes of up to 64 columns keep the arithmetic of a single decode step ([Wide
+verifications](https://iamwavecut.github.io/ninfer-all/docs/qwen4-performance.html#wide-verifications)), and
 up to eight elsewhere. Each request still gets one step per scheduler round.
 This also applies to plain steps between speculative rounds. It does not change prompt
 chunking or the configured concurrency limit.

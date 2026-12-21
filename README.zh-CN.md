@@ -36,7 +36,7 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 - **2026-12-20：** [NInfer-volta](#)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#) `Ninfer-volta v0.1.0 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)。
 - **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)。
 
-基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-05）原样继承；其变更日志与模型家族记录在 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库中。
+基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；其变更日志与模型家族记录在 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库中。
 
 ## 快速开始
 

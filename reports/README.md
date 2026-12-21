@@ -26,8 +26,13 @@ so results stay comparable and nothing is lost between runs.
   unmeasured aspect as if it were measured or unchanged.
 - Report favourable **and** unfavourable findings, including regressions and exceptions.
 
-## Status as of creation
+## Reports
 
-No V100 measurements exist yet: the build host has no GPU, so all work so far is compile-only.
-The numbers quoted in `README.md` are inherited upstream measurements on other cards and are
-labelled as such. This directory will hold the first real V100 results.
+| Report | Date | Question |
+|---|---|---|
+| `2026-12-20-w16-tp2-port.md` | 2026-12-20 | What does porting the W16 hyper-connection profile involve, and what is missing besides the kernels |
+| `2026-12-21-v100-ab-vs-production.md` | 2026-12-21 | Does the fork's serving image match the production image, or beat it |
+| `2026-12-21-mtp-draft-window-ab.md` | 2026-12-21 | Does the reference's MTP4 draft window help the production artifact, and what is the measured optimum |
+
+The porting report is compile-only and says so; the other two carry measurements from the
+2x Tesla V100-SXM2-16GB reference host.

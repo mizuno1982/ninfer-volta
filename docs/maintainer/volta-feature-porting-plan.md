@@ -78,17 +78,48 @@ a packet formulation with rank-local publish, peer pull, `0x7f7f` payload sentin
 two-epoch recycling. The fork's `tensor_parallel` abstraction has a different mailbox
 lifecycle, so the protocol is adapted rather than copied.
 
-**5. Graph capture.** The exchange crosses ranks inside one decode graph. The fork's decode
-graph has no peer bridge, so without it the op must run eagerly, at a measured decode cost.
+**5. Graph capture.** The exchange crosses ranks inside one decode graph. The fork has a
+graph-capturable multi-rank exchange already: `src/core/fast_decode_exchange.h`
+(`FastDecodeExchange`) captures an entire multi-layer pass into one CUDA graph with a single
+fork and join event, using device-side 64-bit epochs over mapped pinned host flags. It is a
+mapped-host exchange rather than a device-to-device peer bridge, it is used today by the
+DeepSeek V4.1 family (`src/models/deepseek_v41/executor.cpp:1892-1909`), and the Qwen4 path
+does not use it. The W16 packet exchange can either build on it or add a device-side peer
+bridge of its own; either way the fork has a capture skeleton to build on, not a blank page.
 
-**6. DFlash2 for Qwen4.** The drafter's companion shard, its projection stack and its
-selection over drafted positions. Upstream's DFlash2 belongs to the Muse Glimmer family and
-its family code does not carry over.
+**6. DFlash2 for Qwen4.** Corrected 2026-12-21: the fork already has the Qwen4 DFlash2 route.
+Upstream landed it on 2026-12-04 (`3255f5b71`, "feat(qwen4): DFlash2 drafting for
+Qwen4-35B-A3B and faster decode steps", an ancestor of the fork base), the engine serves it
+(`--spec dflash2`, 1..7 drafts a round, `src/runtime/engine/qwen4_exp_core.cpp:312-313`), and
+published artifacts carry the drafter (RadixArk's and OceanZ's DFlash2 components,
+`docs/qwen4-35b-a3b.md`). What remains for this package is the artifact, not the code: the
+production IQ4_XS artifact carries the MTP block but no DFlash2 component, so serving DFlash2
+means pointing production at an artifact that carries one. The reference's own two-card
+measurement argues against it anyway: its TP2 DFlash2 with 7 drafts decodes 113.63 tok/s at 2K
+and 87.74 at 85K against MTP3's 132.78 and 99.19
+(`v041-src/docs/performance.md`, "TP2 and TP4 xhigh coding decode"). DFlash2 wins on four cards
+(235-253 tok/s), not on two.
 
 **7. The peer path.** Once (4) and (6) exist, the NVLink cooperative decode is the same
 exchange that (4) already needs: the argmax packets and the hyper-connection packets, the
 epoch counters and the graph bridge. `src/core/nvlink.cpp` and
 `src/core/peer_preflight.cpp` provide the device-side precondition checks.
+
+**8. Speculation under concurrency (the wide exact-column path).** This package is not a port
+from v100xN; it is the fork-side prerequisite the MTP4 investigation exposed. Measured
+2026-12-21 with `--max-concurrency 8`: the engine drafts **nothing** in the steady state of an
+eight-request decode. The verification column budget on this route is eight
+(`exact_columns()`, `src/models/qwen4_exp/executor.cpp:13077-13080`), and
+`device_mtp_drafts()` (`src/models/qwen4_exp/verification.h:14-24`) divides that budget by the
+number of active rows, returning zero once the rows outgrow it. The wide path would give 64
+columns (`ops::gguf::kWideVectorColumns`, `src/ops/linear/gguf/ggml_bridge_args.h:38`) and let
+several rows hold drafts at the same time, but `wide_columns_exact()`
+(`src/models/qwen4_exp/executor.cpp:2296-2313`) is false on this route and the failing
+sub-condition has not been isolated (open question 16 in `volta-integration-research.md`). The
+package is to find that condition, satisfy it without changing the arithmetic, and then measure
+the aggregate. The win this buys is the one v100xN's own numbers show for concurrent MTP on a
+route where a draft is cheap; here a draft is a full MoE step, so the payoff must be measured
+rather than assumed.
 
 ## Verification for each package
 
@@ -101,6 +132,7 @@ epoch counters and the graph bridge. `src/core/nvlink.cpp` and
 | 5 | A captured decode graph that reproduces the eager result exactly |
 | 6 | The drafter's proposals against the artifact's own reference output |
 | 7 | A two-rank decode that matches a single-rank reference within the stated tolerance |
+| 8 | An eight-request decode drafts on every round (drafts per request rise above the measured 3-5) and the aggregate beats the no-speculation control by a margin above the run-to-run spread; the drafts the engine takes never exceed the column budget the verification kernel actually has |
 
 ## Measured context (2026-12-20)
 
@@ -155,3 +187,23 @@ to transform.
 - **Not yet run.** The artifact has never been served by this fork: the loader rejects it at
   startup with "NInfer v2 artifact is not supported" (verified on the host on 2026-12-21), and
   no W16 kernel has run on a GPU on any host.
+
+## Measured context (2026-12-21, MTP draft window)
+
+The reference's headline MTP4 result was tested on the production artifact rather than taken on
+trust; the full record is `reports/2026-12-21-mtp-draft-window-ab.md`.
+
+- MTP4 is the **slowest** window measured on this route: single-stream 106.2 tok/s against
+  window 1's 133.4 and the no-speculation control's 105.6. Window 1 is the best of the four
+  (+26.3 % over the control in single-stream, +34.6 % at 80K context).
+- The reason is the price of a draft step, not the acceptance rate. Acceptance decays exactly as
+  the reference reports (position 1 about 62 %, position 2 about 24 %, position 3 about 6 %,
+  position 4 about 1 %), but on this route only the first position repays its cost: the base step
+  is 9.28 ms and each further position adds 1.2-2.9 ms for at most 0.25 tokens a round.
+- The reference's numbers come from a QUASAR NVFP4 artifact with an `int8` G64 KV cache on a
+  four-card NVLink host; this route is an IQ4_XS artifact on two 16 GB cards over a two-stage
+  pipeline. A window tuned on one artifact is not transferable to the other.
+- The eight-request aggregate is 280-283 tok/s for **every** window and for no speculation at
+  all, because the engine stops drafting above four concurrent rows (package 8).
+- The reference's own W16 serving line used `--draft-tokens 4` on the artifact that package 1
+  has to convert. Package 8's outcome decides whether that value survives the conversion.
