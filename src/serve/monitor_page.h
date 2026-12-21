@@ -34,6 +34,10 @@ inline constexpr std::string_view kMonitorPageHtml = R"NINFER_MON(<!doctype html
   --card-shadow: 0 1px 2px rgba(20, 30, 50, .06), 0 6px 20px rgba(20, 30, 50, .10);
 }
 * { box-sizing: border-box; }
+/* The page shows and hides elements with the hidden attribute. The user agent's `[hidden]`
+   rule is weaker than the display rules this sheet sets on the same elements, so the hidden
+   ones would stay on screen; this rule keeps the attribute authoritative. */
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
@@ -102,6 +106,19 @@ body {
 .key-card__icon { font-size: 26px; line-height: 1; }
 .key-card__title { font-weight: 700; font-size: 17px; margin: 8px 0 6px; }
 .key-card input { width: 100%; margin: 10px 0; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.key-field { position: relative; }
+.key-field input { padding-right: 40px; }
+.key-field__eye {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; cursor: pointer;
+  background: none; border: 0; border-radius: 8px; color: var(--muted);
+}
+.key-field__eye:hover { color: var(--text); background: var(--card); }
+.key-field__eye svg { width: 18px; height: 18px; }
+/* The crossed eye marks the masked state; the plain eye marks the key as readable. */
+.key-field__eye .slash { opacity: 1; transition: opacity .15s; }
+.key-field__eye[data-state="shown"] .slash { opacity: 0; }
 .key-card__row { display: flex; gap: 8px; justify-content: center; }
 .key-card__msg { min-height: 1.2em; margin: 8px 0 0; }
 @media (max-width: 1000px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
@@ -165,7 +182,18 @@ body {
     <p class="muted small">This server protects <code>GET /metrics</code> with an API key. Enter it to open the
       monitor: the key is kept in this browser's local storage and sent as an
       <code>Authorization: Bearer</code> token.</p>
-    <input type="password" id="key-input" placeholder="API key" autocomplete="off">
+    <div class="key-field">
+      <input type="password" id="key-input" placeholder="API key" autocomplete="off">
+      <button type="button" class="key-field__eye" id="key-eye" data-state="hidden"
+              title="Show the API key" aria-label="Show the API key" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"></path>
+          <circle cx="12" cy="12" r="2.7"></circle>
+          <line class="slash" x1="4" y1="20" x2="20" y2="4"></line>
+        </svg>
+      </button>
+    </div>
     <div class="key-card__row">
       <button type="button" class="btn btn--secondary btn--sm" id="key-clear">Remove saved key</button>
       <button type="button" class="btn btn--sm" id="key-save" style="background:var(--accent);border-color:var(--accent);color:#fff">Unlock</button>
@@ -179,9 +207,9 @@ body {
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 2000;
 const SERIES_CAP = 60;
-const ORDER_KEY = "***";
-const THEME_KEY = "***";
-const KEY_STORAGE = "ninfer-moni…i-key";
+const ORDER_KEY = "ninfer-monitor-card-order";
+const THEME_KEY = "ninfer-monitor-theme";
+const KEY_STORAGE = "ninfer-monitor-api-key";
 
 /* ---------------- formatting ---------------- */
 function fmtNum(v, digits) {
@@ -559,13 +587,22 @@ function renderOnce() {
   renderFacts(lastData);
 }
 
-/* ---------------- polling ---------------- */
-// The gate is the first screen: the metrics are behind the server's API key, so the page asks
-// for it before it shows anything. A server that needs no key closes the gate by itself, since
-// the first poll succeeds.
+/* ---------------- the API key gate ---------------- */
+// The eye button at the right of the field shows the key in clear text and hides it again; the
+// gate always opens with the field masked, so a key is never left on screen by accident.
+function setKeyVisible(visible) {
+  const input = $("key-input");
+  const eye = $("key-eye");
+  input.type = visible ? "text" : "password";
+  eye.dataset.state = visible ? "shown" : "hidden";
+  eye.title = visible ? "Hide the API key" : "Show the API key";
+  eye.setAttribute("aria-label", eye.title);
+  eye.setAttribute("aria-pressed", visible ? "true" : "false");
+}
 function showGate(msg) {
   $("key-overlay").hidden = false;
   $("key-msg").textContent = msg || "";
+  setKeyVisible(false);
   $("key-input").focus();
 }
 function hideGate() {
@@ -651,6 +688,10 @@ $("theme-btn").addEventListener("click", () => {
 applyTheme(localStorage.getItem(THEME_KEY) || "dark");
 
 $("key-btn").addEventListener("click", () => showGate(""));
+$("key-eye").addEventListener("click", () => {
+  setKeyVisible($("key-input").type === "password");
+  $("key-input").focus();
+});
 $("key-save").addEventListener("click", () => {
   apiKey = $("key-input").value.trim();
   if (apiKey) localStorage.setItem(KEY_STORAGE, apiKey);

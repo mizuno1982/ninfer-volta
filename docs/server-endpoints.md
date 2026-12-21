@@ -525,7 +525,9 @@ bar is the KV-cache usage.
 The page itself needs no API key and answers while the model is still loading (showing the loading
 state); the `/metrics` it reads keeps the readiness and API-key rules. With a key configured the
 page asks for it on its first screen, keeps it in the browser's local storage and sends it as a
-bearer token. Card order and the dark/light theme survive a restart in the same local storage.
+bearer token; the eye button at the right of the field shows the key in clear text and hides it
+again, and the gate closes once the server accepts the key. Card order and the dark/light theme
+survive a restart in the same local storage.
 
 ### Models
 

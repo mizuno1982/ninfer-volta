@@ -21,19 +21,20 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 
 > [!NOTE]
 > **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。**尚未在 V100 主机上运行**：所有继承自上游的性能数字都在其他 GPU 上测得，并已如此标注。V100 实测待完成。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
-> 构建标识为 `Ninfer-volta v0.1.0 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
+> 构建标识为 `Ninfer-volta v0.1.1 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
 
 ## 更新内容
 
 <!-- 仅记录新颖性：新模型、家族、工件、平台、选项、端点、格式或模式，或某条已打通路径的实测加速。不记录任何修复（崩溃、错误输出、启动失败、漏判情形、回归及其挽回速度的加速、随之而来的选项与默认值），不记录 guards、诊断、内部、CI、构建、测试或文档变更，也不记年表：没有新颖性的日期不占一行。每个日期一行，每项数词，各链接到载有细节的文档；条目不作解释：无描述、机制、条件、选项值、模型列表、测量或硬件。完整规则见 CONTRIBUTING.md "Documentation describes the current state"。 -->
 
 - **2026-12-20：** [NInfer-volta](#)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#) `Ninfer-volta v0.1.0 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)。
+- **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)。
 
 基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-05）原样继承；其变更日志与模型家族记录在 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库中。
 
 ## 快速开始
 
-为 `sm_70` 构建引擎（见[构建](#构建)），下载一个工件（见[全部模型](#支持的-模型)）并运行服务。本分支尚未发布 Docker 镜像；请直接运行构建出的二进制。服务器在 http://127.0.0.1:8080/v1 提供 OpenAI 与 Anthropic API，并在那里应答类型化决策（typed decisions）。
+为 `sm_70` 构建引擎（见[构建](#构建)），下载一个工件（见[全部模型](#支持的-模型)）并运行服务。本分支发布 `sm_70` 独占的 Docker 镜像（见[Docker](#docker)）；也可直接运行构建出的二进制。服务器在 http://127.0.0.1:8080/v1 提供 OpenAI 与 Anthropic API，并在那里应答类型化决策（typed decisions）。
 
 ```bash
 scripts/fetch-media-sources.sh
@@ -330,6 +331,7 @@ DeepSeek-V4.1-Flash 模型读取 Engram 表，即发布的 IQ4_NL 行配热行 p
 - **一个服务器后多个模型。** 用 `--models-dir` 或 llama.cpp 风格的 `--models-preset`，`ninfer-serve` 是一个带 llama.cpp 模型 API 的路由器；`--model-suspend` 时模型休眠而非卸载：一块 24 GB RTX 3090 上两个 27B 模型以 1.8 s 换入，而非 11.6 s 冷加载（[多模型](docs/serving.md#several-models-router)）。
 - **控制向量与方向 LoRA adapter。** Qwen3.5 核心模型加载 llama.cpp 控制向量与消融工具写出的秩一 LoRA adapter（如 AtomicChat 为 Ternary Bonsai 2 27B 的）；请求经 llama.cpp 的 `lora` 字段设置 adapter 缩放（[LoRA adapter 与控制向量](docs/serving.md#lora-adapters-and-control-vectors)）。
 - `GET /stats` 与[监控面板](tools/monitor/README.md)、带轮转的请求日志、llama.cpp 的 WebUI，内置于 Linux 包与 Docker 镜像。
+- **内置 Web 监控面板。** `GET /monitor` 提供一个静态页面，其每一张图表都在浏览器端由 `GET /metrics` 解析而来——实时吞吐、KV 占用、每卡 GPU 状态、请求计数——没有 sidecar，也没有自己的端点（[Web 监控面板](docs/server-endpoints.md#web-monitor)）。
 
 </details>
 
@@ -368,11 +370,43 @@ ninfer-volta 是 ninfer-all 的 Volta 专用分支，其标志性工作是集成
 
 ## Docker
 
-**本分支不发布 Docker 镜像。** 上游 `ghcr.io/iamwavecut/ninfer-all` 镜像是 NInfer-all 的多架构发布，不是本分支的；它们只在 `cuda12.9` tag 中携带 `sm_70`，且未在此构建或验证。直接运行[构建](#构建)产出的二进制，或从继承的 `Dockerfile` 构建本地 `sm_70` 专用镜像：
+**本分支发布 `sm_70` 独占的 Docker 镜像**，分两处：GitHub Container Registry（`ghcr.io/mizuno1982/ninfer-volta:sm70`）与发布资产。镜像由本仓库的 `Dockerfile` 以 CUDA 12.8.1、仅 `sm_70` 构建。上游 `ghcr.io/iamwavecut/ninfer-all` 的镜像是 NInfer-all 的多架构发布，不是本分支的。拉取 registry 镜像、载入发布资产，或从本树本地构建：
 
 ```bash
+# registry 镜像
+docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
+
+# 发布资产
+curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.1/ninfer-volta-sm70-v0.1.1.tar.gz
+gunzip -c ninfer-volta-sm70-v0.1.1.tar.gz | docker load
+docker images ninfer-volta:sm70
+
+# 或本地构建
 docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
+
+发布同时携带该版本的源码：`ninfer-volta-source-v0.1.1.tar.gz` 是 `v0.1.1` tag 的源码树。registry 镜像由 [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml) 发布，它载入该发布资产再推送，因此 registry 中的字节始终是已发布的字节。
+
+**镜像不含任何 CUDA 库。** `sm_70` 的 GEMM 路径调用 cuBLAS（`src/ops/linear/sm70/sm70_gemm.cu`），因此提供模型的镜像必须带 cuBLAS——而共享库含有 CUDA 12 支持的每一张卡的设备代码，仅 `libcublasLt` 一家就有 752 MB。构建因此把 CUDA 运行时与 cuBLAS 链进二进制（`NINFER_STATIC_CUDA_LIBS`，见[构建选项](docs/build-linux.md#build-options)），只保留 `sm_70` 的设备代码，于是镜像里没有任何 CUDA 库，也不必拷入 5.58 GB 的 CUDA runtime 镜像。驱动侧的 `libcuda.so.1` 来自宿主机，与所有 CUDA 镜像相同。
+
+| | 体积 |
+|---|---|
+| 下载（`docker save`，即发布资产） | 331 MB |
+| 镜像内文件 | 594 MB |
+| 引擎二进制 | 436 MB，其中 271 MB 是 `sm_70` 的 cuBLAS 设备代码 |
+
+`docker images` 对它报 931 MB：它把压缩层与展开后的快照分别计入，那个数字不是宿主机实际传输的体积。同一个镜像改为带共享 cuBLAS（拷入 `libcublas` 与 `libcublasLt`，868 MB）时是 1.17 GB 展开、767 MB 下载，在同一负载上测得的速度相同。
+
+**构建**只需一条 `docker build`；引擎的编译与链接是耗时最长的一步。
+
+| | 时间 |
+|---|---|
+| 冷构建（无 ccache） | 约 42 min |
+| 热构建（ccache 已填充） | 约 7 min |
+
+构建把目标文件放在 BuildKit 缓存挂载里，并删除更早配置留下的构建树，因此重建不会堆积它们。
+
+镜像在 `/monitor` 提供 [Web 监控面板](docs/server-endpoints.md#web-monitor)：一个静态页面，其每一张图表都在浏览器端由引擎自身的 `/metrics` 解析而来。它在首屏询问 API key，因为 `/metrics` 与 API 一样受同一 bearer key 保护。
 
 主机需要兼容的 NVIDIA 驱动与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷及其 `/opt/ninfer/configs` 文件与上游镜像指南相同；只有嵌入的架构集不同（仅 `sm_70`）。继承的 `compose.yaml` 与 launcher profile 面向上游多架构镜像，未为本分支接线。
 
@@ -390,13 +424,13 @@ cmake --build build --target ninfer-serve ninfer-cli ninfer-calibrate
 
 ### 版本与构建标识
 
-版本位于 [`VERSION`](VERSION)（`version`、`changes`、`last_change`），并在配置时烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.0 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
+版本位于 [`VERSION`](VERSION)（`version`、`changes`、`last_change`），并在配置时烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.1 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
 
 ```bash
 ./scripts/volta-bump-version.sh
 ```
 
-它递增 `changes` 并刷新 `last_change`；重新配置以取得新戳。除非发布决定提升版本，版本保持 `v0.1.0`。这取代上游基于 `git describe` 的戳——本长期工作树不携带它。
+它递增 `changes` 并刷新 `last_change`；重新配置以取得新戳。除非发布决定提升版本，版本保持 `v0.1.1`。这取代上游基于 `git describe` 的戳——本长期工作树不携带它。
 
 <details>
 <summary><b>工具链与指南</b> —— CUDA 版本、构建选项、测试</summary>
