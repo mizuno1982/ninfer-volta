@@ -41,10 +41,6 @@ struct ServeOptions {
     // --stats-port: also serve /health, /stats, /v1/load and /metrics on this port with one
     // worker of their own (0 = off).
     int stats_port = 0;
-    // --monitor: serve the built-in web monitor at /monitor. The page is one static document
-    // (monitor_page.h); every figure it shows is parsed client-side from GET /metrics on the
-    // same server, so the route adds no data of its own.
-    bool monitor = false;
     std::string api_key;                          // empty => no auth
     // --admin-token: the credential of the admin routes, of which POST /shutdown -- the HTTP form
     // of the Ctrl+Break graceful stop (listener close, requests cancelled, prefix cache saved,

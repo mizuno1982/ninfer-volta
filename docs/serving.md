@@ -185,7 +185,7 @@ off.
 
 Pass `--api-key VALUE` to require the same value as an OpenAI bearer token or Anthropic
 `x-api-key` header. `GET /health` and CORS preflight requests remain unauthenticated, and so does
-the static monitor page at `/monitor` (`--monitor`): it carries no data of its own, and the
+the static monitor page at `/monitor` (always served): it carries no data of its own, and the
 `/metrics` it reads remains gated (see
 [Web monitor](https://iamwavecut.github.io/ninfer-all/docs/server-endpoints.html#web-monitor)).
 `GET /v1/load`, `GET /stats` and `GET /metrics` require the key, on `--stats-port` too.
@@ -203,6 +203,6 @@ curl http://127.0.0.1:8080/v1/models \
 their own headers (a WebUI's `x-conversation-id`) pass the preflight.
 
 After the listening line, startup prints the URLs to open: the API base (`/v1`), the WebUI when
-one is served, and the monitor (`/monitor`) when `--monitor` serves it. A wildcard bind address
+one is served, and the monitor (`/monitor`). A wildcard bind address
 (`0.0.0.0`, `::`) is announced through loopback, since a
 browser does not accept it as a destination.

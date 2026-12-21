@@ -28,12 +28,6 @@ Listen port.
 
 Also serve `GET /health`, `/stats`, `/v1/load` and `/metrics` on port `N` of the same address, with one worker of their own, so a dashboard or watchdog is never queued behind the connections the request pool serves; the readiness and API-key rules are the main listener's.
 
-#### `--monitor`
-
-`--monitor` · **Default** off
-
-Serve the built-in web monitor at `/monitor`: one static page whose every figure is parsed client-side from `GET /metrics` on the same server (see [Web monitor](https://iamwavecut.github.io/ninfer-all/docs/server-endpoints.html#web-monitor)). Startup prints its URL after the listening line. The page itself needs no API key; the `/metrics` it reads stays behind the readiness and API-key rules.
-
 #### `--api-key`
 
 `--api-key KEY` · **Default** unset

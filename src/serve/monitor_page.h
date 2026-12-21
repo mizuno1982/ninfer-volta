@@ -1,10 +1,11 @@
 #pragma once
 
-// The built-in web monitor served at /monitor with --monitor (see serve_options.h). One static
-// document, inline CSS and JS, no external assets: every figure it shows is parsed client-side
-// from GET /metrics on the same server, which is the page's only data source. The visual language
-// (dark/light tokens, metric cards with sparklines, state badges, the KV gauge) follows the
-// llm-monitor dashboard this fork's operator already runs.
+// The built-in web monitor served at /monitor. One static document, inline CSS and JS, no
+// external assets: every figure it shows is parsed client-side from GET /metrics on the same
+// server, which is the page's only data source. The visual language (dark/light tokens, metric
+// cards with sparklines, state badges, the KV gauge, draggable cards) follows the llm-monitor
+// dashboard this fork's operator runs, with the chat, backend selection and log scraping left
+// out: the engine serves its own metrics, so the page reads nothing else.
 
 #include <string_view>
 
@@ -97,9 +98,12 @@ body {
 .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .source-note { color: var(--muted); font-size: 12px; text-align: center; }
 .key-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 10; }
-.key-card { width: min(420px, calc(100vw - 32px)); }
+.key-card { width: min(420px, calc(100vw - 32px)); text-align: center; }
+.key-card__icon { font-size: 26px; line-height: 1; }
+.key-card__title { font-weight: 700; font-size: 17px; margin: 8px 0 6px; }
 .key-card input { width: 100%; margin: 10px 0; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
-.key-card__row { display: flex; gap: 8px; justify-content: flex-end; }
+.key-card__row { display: flex; gap: 8px; justify-content: center; }
+.key-card__msg { min-height: 1.2em; margin: 8px 0 0; }
 @media (max-width: 1000px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 760px) { .monitor-row { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .metrics { grid-template-columns: 1fr; } }
@@ -156,14 +160,17 @@ body {
 
 <div class="key-overlay" id="key-overlay" hidden>
   <div class="card key-card">
-    <span class="card__title">API key required</span>
-    <p class="muted small">This server protects GET /metrics with an API key. Enter it here; it is
-      kept in this browser's local storage and sent as an Authorization bearer token.</p>
-    <input type="password" id="key-input" placeholder="api key" autocomplete="off">
+    <div class="key-card__icon">🔒</div>
+    <div class="key-card__title">API key</div>
+    <p class="muted small">This server protects <code>GET /metrics</code> with an API key. Enter it to open the
+      monitor: the key is kept in this browser's local storage and sent as an
+      <code>Authorization: Bearer</code> token.</p>
+    <input type="password" id="key-input" placeholder="API key" autocomplete="off">
     <div class="key-card__row">
       <button type="button" class="btn btn--secondary btn--sm" id="key-clear">Remove saved key</button>
-      <button type="button" class="btn btn--sm" id="key-save" style="background:var(--accent);border-color:var(--accent);color:#fff">Save</button>
+      <button type="button" class="btn btn--sm" id="key-save" style="background:var(--accent);border-color:var(--accent);color:#fff">Unlock</button>
     </div>
+    <p class="muted small key-card__msg" id="key-msg"></p>
   </div>
 </div>
 
@@ -227,18 +234,12 @@ function sparkline(canvas, data, color, overlay) {
 }
 
 /* ---------------- Prometheus text parsing ---------------- */
-// values: Map "name" | "name{label=value,...}" -> number; types: Map name -> counter|gauge
+// values: Map "name" | "name{label=value,...}" -> number
 function parseMetrics(text) {
   const values = new Map();
-  const types = new Map();
   for (const raw of text.split("\n")) {
     const line = raw.trim();
-    if (!line) continue;
-    if (line.startsWith("#")) {
-      const m = line.match(/^# TYPE (\S+) (counter|gauge|untyped)/);
-      if (m) types.set(m[1], m[2]);
-      continue;
-    }
+    if (!line || line.startsWith("#")) continue;
     const m = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{([^}]*)\})?\s+([-+0-9.eE]+)/);
     if (!m) continue;
     const name = m[1];
@@ -254,12 +255,14 @@ function parseMetrics(text) {
     const v = parseFloat(m[4]);
     if (isFinite(v)) values.set(key, v);
   }
-  return { values, types };
+  return values;
 }
 
 /* ---------------- state ---------------- */
 let apiKey = localStorage.getItem(KEY_STORAGE) || "";
 let prev = null;                 // { t: ms, values: Map }
+let lastCacheHit = null;         // ratios of the last completed request
+let lastMtp = null;
 const hist = new Map();          // series id -> number[]
 let cardOrder = [];
 try { cardOrder = JSON.parse(localStorage.getItem(ORDER_KEY) || "[]"); } catch (e) { cardOrder = []; }
@@ -274,17 +277,14 @@ function pushHist(id, v) {
 }
 function seriesOf(id) { return hist.get(id) || []; }
 
-// Counter rate per second between polls; null on first sample or after a counter reset.
-function rate(key, values, types) {
-  if (types.get(key.replace(/\{.*$/, "")) !== "counter") return null;
+// Counter growth between polls; null before the first sample or after a counter reset.
+function growth(key, values) {
   if (!prev) return null;
   const now = values.get(key);
   const was = prev.values.get(key);
   if (now == null || was == null) return null;
-  const dt = (Date.now() - prev.t) / 1000;
-  if (dt <= 0) return null;
-  const delta = now - was;
-  return delta < 0 ? null : delta / dt;
+  const d = now - was;
+  return d < 0 ? null : d;
 }
 function gauge(values, name) {
   for (const [k, v] of values) {
@@ -304,16 +304,49 @@ function gaugeByDevice(values, name) {
 }
 
 /* ---------------- derived view data ---------------- */
-function derive(values, types) {
+// The NInfer frame of the llm-monitor dashboard, reading nothing but this server's /metrics:
+//   - Speed = Δtokens_predicted_total / Δtokens_predicted_seconds_total and
+//             Δprompt_tokens_total / Δprompt_seconds_total, the engine's own execution-time
+//             counters. A wall-clock difference dilutes a short burst over the poll window
+//             (0.3 s of decode in a 2 s window reads as a sixth of the real rate), while the
+//             engine's compute seconds restore the rate the request actually ran at.
+//   - Cache hit = Δprefix_cache_hit_tokens / (Δprompt_tokens + Δprefix_cache_hit); the prompt
+//     counter excludes the reused prefix, so the two add up to the tokens of the request.
+//   - Draft accept = Δdraft_accepted_tokens / Δdraft_tokens.
+// The two ratios move only when a request completed (Δrequests_total > 0), so they keep the
+// meaning "of the work that finished".
+function derive(values) {
   const d = {};
-  d.decodeNow = rate("llamacpp:tokens_predicted_total", values, types);
-  d.prefillNow = rate("llamacpp:prompt_tokens_total", values, types);
+  const dt = prev ? (Date.now() - prev.t) / 1000 : 0;
+  const window_ok = !!prev && dt > 0.2 && dt <= 10;
+  const dPrompt = growth("llamacpp:prompt_tokens_total", values);
+  const dPromptSec = growth("llamacpp:prompt_seconds_total", values);
+  const dGen = growth("llamacpp:tokens_predicted_total", values);
+  const dGenSec = growth("llamacpp:tokens_predicted_seconds_total", values);
+  const dReqs = growth("ninfer:requests_total", values);
+  const dCache = growth("ninfer:prefix_cache_hit_tokens_total", values);
+  const dDraft = growth("ninfer:draft_tokens_total", values);
+  const dAcc = growth("ninfer:draft_accepted_tokens_total", values);
+  // A window longer than ten seconds is a gap (a reload, a suspended browser): the counters
+  // still hold, but averaging them across the gap would paint a rate that never happened.
+  d.decodeNow = null;
+  d.prefillNow = null;
+  if (window_ok) {
+    d.decodeNow = dGenSec > 0 ? dGen / dGenSec : 0;
+    d.prefillNow = dPromptSec > 0 ? dPrompt / dPromptSec : 0;
+  } else if (prev && dt > 10) {
+    d.decodeNow = 0;
+    d.prefillNow = 0;
+  }
   d.decodeAvg = gauge(values, "llamacpp:predicted_tokens_seconds");
   d.prefillAvg = gauge(values, "llamacpp:prompt_tokens_seconds");
   d.kvRatio = gauge(values, "llamacpp:kv_cache_usage_ratio");
   d.kvTokens = gauge(values, "llamacpp:kv_cache_tokens");
   d.processing = gauge(values, "llamacpp:requests_processing");
   d.deferred = gauge(values, "llamacpp:requests_deferred");
+  d.parked = gauge(values, "ninfer:parked_requests");
+  // A parked request waits for a context slot, a deferred one for admission: both are waiting.
+  d.waiting = (d.deferred || 0) + (d.parked || 0);
   d.busySlots = gauge(values, "llamacpp:n_busy_slots_per_decode");
   d.admitted = gauge(values, "ninfer:requests_admitted");
   d.reqTotal = gauge(values, "ninfer:requests_total");
@@ -321,18 +354,29 @@ function derive(values, types) {
   d.reqRejected = gauge(values, "ninfer:requests_rejected_total");
   d.reqCancelled = gauge(values, "ninfer:waiting_cancelled_requests_total");
   d.reqExpired = gauge(values, "ninfer:waiting_expired_requests_total");
-  d.reqRate = rate("ninfer:requests_total", values, types);
+  d.reqRate = null;
+  if (prev && dt > 0 && dReqs != null) d.reqRate = dReqs / dt;
   d.uptime = gauge(values, "ninfer:uptime_seconds");
   const prompt = gauge(values, "llamacpp:prompt_tokens_total");
-  const reused = gauge(values, "ninfer:reused_prompt_tokens_total");
-  d.cacheHit = reused != null && prompt != null && (reused + prompt) > 0
-    ? (reused / (reused + prompt)) * 100 : null;
-  d.reused = reused; d.promptCum = prompt;
+  d.promptCum = prompt;
+  // ninfer:reused_prompt_tokens_total repeats ninfer:prefix_cache_hit_tokens_total, so the page
+  // reads the hit counter once and never shows the same number twice.
   d.cacheHitTokens = gauge(values, "ninfer:prefix_cache_hit_tokens_total");
+  // A ratio describes work that finished, so it moves only when a request completed; between
+  // requests the page keeps the last measured ratio instead of blanking the card.
+  d.cacheHit = lastCacheHit;
+  if (window_ok && dReqs > 0 && (dPrompt + dCache) > 0) {
+    lastCacheHit = (100 * dCache) / (dPrompt + dCache);
+    d.cacheHit = lastCacheHit;
+  }
   const draft = gauge(values, "ninfer:draft_tokens_total");
   const draftAcc = gauge(values, "ninfer:draft_accepted_tokens_total");
   d.hasDraft = draft != null && draft > 0;
-  d.mtp = d.hasDraft ? (draftAcc || 0) / draft * 100 : null;
+  d.mtp = d.hasDraft ? lastMtp : null;
+  if (window_ok && dReqs > 0 && dDraft > 0) {
+    lastMtp = (100 * dAcc) / dDraft;
+    d.mtp = lastMtp;
+  }
   d.draftAcc = draftAcc; d.draft = draft;
   d.devices = gaugeByDevice(values, "ninfer:gpu_utilization_percent").map((x) => x.device);
   d.gpu = {};
@@ -365,7 +409,7 @@ function buildCards(d) {
   }
   cards.push({ label: "Cache hit", unit: "%", color: "--accent2",
     value: fmtNum(d.cacheHit, 1),
-    sub: d.reused != null ? fmtNum(d.reused, 0) + " reused · " + fmtNum(d.promptCum, 0) + " fresh" : "",
+    sub: d.cacheHitTokens != null ? fmtNum(d.cacheHitTokens, 0) + " hit · " + fmtNum(d.promptCum, 0) + " fresh" : "",
     series: seriesOf("cache-hit") });
   const devs = d.devices.slice(0, 2);
   if (devs.length) {
@@ -475,7 +519,8 @@ function renderFacts(d) {
     rows.push(["Waiting lost", fmtNum(d.reqCancelled, 0) + " cancelled · " + fmtNum(d.reqExpired, 0) + " expired"]);
   }
   rows.push(["Admitted now", fmtNum(d.admitted, 0)]);
-  rows.push(["Running / waiting", fmtNum(d.processing, 0) + " / " + fmtNum(d.deferred, 0)]);
+  rows.push(["Running / waiting", fmtNum(d.processing, 0) + " / " + fmtNum(d.waiting, 0) +
+    " (" + fmtNum(d.deferred, 0) + " deferred · " + fmtNum(d.parked, 0) + " parked)"]);
   rows.push(["KV cache", fmtNum(d.kvTokens, 0) + " tokens · " + fmtNum(d.kvRatio != null ? d.kvRatio * 100 : null, 0) + "%"]);
   rows.push(["Busy slots / decode", fmtNum(d.busySlots, 2)]);
   rows.push(["Throughput avg", fmtNum(d.prefillAvg, 0) + " t/s prefill · " + fmtNum(d.decodeAvg, 1) + " t/s decode"]);
@@ -515,6 +560,18 @@ function renderOnce() {
 }
 
 /* ---------------- polling ---------------- */
+// The gate is the first screen: the metrics are behind the server's API key, so the page asks
+// for it before it shows anything. A server that needs no key closes the gate by itself, since
+// the first poll succeeds.
+function showGate(msg) {
+  $("key-overlay").hidden = false;
+  $("key-msg").textContent = msg || "";
+  $("key-input").focus();
+}
+function hideGate() {
+  $("key-overlay").hidden = true;
+  $("key-msg").textContent = "";
+}
 async function poll() {
   let res;
   try {
@@ -527,11 +584,11 @@ async function poll() {
   }
   if (res.status === 401 || res.status === 403) {
     $("key-btn").hidden = false;
-    $("key-overlay").hidden = false;
+    showGate(apiKey ? "the server rejected this key" : "enter the API key of this server");
     setState("error", "API key required", "the server protects /metrics; enter the key below");
     return;
   }
-  $("key-overlay").hidden = true;
+  hideGate();
   if (res.status === 503) {
     setState("idle", "Model loading", "the engine is still warming up; the page retries automatically");
     return;
@@ -541,8 +598,8 @@ async function poll() {
     return;
   }
   const text = await res.text();
-  const { values, types } = parseMetrics(text);
-  const d = derive(values, types);
+  const values = parseMetrics(text);
+  const d = derive(values);
   // history buffers
   pushHist("speed-decode", d.decodeNow);
   pushHist("speed-prefill", d.prefillNow);
@@ -570,9 +627,9 @@ async function poll() {
   if (d.processing != null && d.processing > 0) {
     setState("generating", "Generating",
       "decode " + fmtNum(d.decodeNow, 1) + " t/s · " + fmtNum(d.processing, 0) +
-      " running · " + fmtNum(d.deferred, 0) + " queued");
-  } else if (d.deferred != null && d.deferred > 0) {
-    setState("queued", "Queued", fmtNum(d.deferred, 0) + " waiting for admission");
+      " running · " + fmtNum(d.waiting, 0) + " queued");
+  } else if (d.waiting > 0) {
+    setState("queued", "Queued", fmtNum(d.waiting, 0) + " waiting for admission");
   } else {
     setState("idle", "Waiting for a request",
       "avg decode " + fmtNum(d.decodeAvg, 1) + " t/s · avg prefill " + fmtNum(d.prefillAvg, 0) + " t/s");
@@ -593,12 +650,12 @@ $("theme-btn").addEventListener("click", () => {
 });
 applyTheme(localStorage.getItem(THEME_KEY) || "dark");
 
-$("key-btn").addEventListener("click", () => { $("key-overlay").hidden = false; $("key-input").focus(); });
+$("key-btn").addEventListener("click", () => showGate(""));
 $("key-save").addEventListener("click", () => {
   apiKey = $("key-input").value.trim();
   if (apiKey) localStorage.setItem(KEY_STORAGE, apiKey);
   else localStorage.removeItem(KEY_STORAGE);
-  $("key-overlay").hidden = true;
+  $("key-msg").textContent = "";
   poll();
 });
 $("key-clear").addEventListener("click", () => {
@@ -606,7 +663,7 @@ $("key-clear").addEventListener("click", () => {
   localStorage.removeItem(KEY_STORAGE);
   $("key-input").value = "";
   $("key-btn").hidden = true;
-  $("key-overlay").hidden = true;
+  hideGate();
   poll();
 });
 $("key-input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("key-save").click(); });
@@ -619,6 +676,8 @@ $("metric-reset").addEventListener("click", () => {
 window.addEventListener("resize", () => { if (lastData) renderOnce(); });
 
 if (apiKey) $("key-btn").hidden = false;
+// The gate is the first screen: a server with an API key asks for it before it shows anything.
+if (!apiKey) showGate("enter the API key of this server");
 poll();
 setInterval(poll, POLL_MS);
 </script>

@@ -856,17 +856,17 @@ void HttpServer::register_routes() {
         register_post(kMcpProxyPath, relay);
         register_delete(kMcpProxyPath, relay);
     }
-    // The built-in monitor (--monitor): one static page whose every figure is parsed
-    // client-side from GET /metrics, so the route serves a constant document. Registered before
-    // the WebUI catch-all below, which would otherwise claim the path when the WebUI is on.
-    if (options_.monitor) {
-        const auto serve_monitor_page = [](const httplib::Request&, httplib::Response& res) {
-            res.set_header("Cache-Control", "no-cache");
-            res.set_content(std::string(kMonitorPageHtml), "text/html; charset=utf-8");
-        };
-        server_.Get("/monitor", serve_monitor_page);
-        server_.Get("/monitor/", serve_monitor_page);
-    }
+    // The built-in monitor: one static page whose every figure is parsed client-side from
+    // GET /metrics, so the route serves a constant document. It is always served: the path is
+    // this fork's monitor, and a WebUI compiled in would otherwise claim it with a page that
+    // shows no live figures. Registered before the WebUI catch-all below, which would otherwise
+    // take the path when the WebUI is on.
+    const auto serve_monitor_page = [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Cache-Control", "no-cache");
+        res.set_content(std::string(kMonitorPageHtml), "text/html; charset=utf-8");
+    };
+    server_.Get("/monitor", serve_monitor_page);
+    server_.Get("/monitor/", serve_monitor_page);
     // Registered last: httplib tries routes in order, so every API route above wins its path.
     if (webui_enabled()) {
         server_.Get(R"(/.*)", [this](const httplib::Request& req, httplib::Response& res) {

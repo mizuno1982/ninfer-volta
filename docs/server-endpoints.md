@@ -11,7 +11,7 @@ Check readiness, inspect slots, monitor usage or suspend a model.
 | `GET /health` | process health and build version (see [Server version](#server-version)) |
 | `GET /v1/load` | serving capacity, current load, and monotonic token counters (see [Load](#load)) |
 | `GET /metrics` | Prometheus text with llama.cpp's `--metrics` series plus NInfer's (see [Metrics](#metrics)) |
-| `GET /monitor` | the built-in web monitor page, registered only with `--monitor` (see [Web monitor](#web-monitor)) |
+| `GET /monitor` | the built-in web monitor page, always registered (see [Web monitor](#web-monitor)) |
 | `GET /stats` | the `/v1/load` snapshot plus the ingress peak and every Engine counter since startup (see [Stats](#stats)) |
 | `GET /slots` | per-cell occupancy of the private context cache (see [Slots](#slots)) |
 | `POST /slots/{id}?action=save\|restore\|erase` | save a retained session to a file, restore one, or evict one (see [Slots](#slots)) |
@@ -494,22 +494,38 @@ catches up. It reaches any host, so enable it only on a trusted bind address.
 
 ### Web monitor
 
-`--monitor` serves the built-in web monitor at `GET /monitor`: one static page, inline CSS and JS,
-no external assets. `GET /monitor/` answers the same. Startup prints its URL after the listening
-line, through loopback for a wildcard bind like every other announced URL.
+The built-in web monitor is served at `GET /monitor`: one static page, inline CSS and JS, no external
+assets. `GET /monitor/` answers the same. The route is always registered -- a WebUI compiled into the
+binary would otherwise claim `/monitor` -- and startup prints its URL after the listening line,
+through loopback for a wildcard bind like every other announced URL.
 
 The page adds no server-side route of its own: it polls `GET /metrics` every two seconds and parses
 the Prometheus text client-side, so every figure it shows is a series
-[Metrics](#metrics) already publishes -- live decode and prefill rates from the counter deltas, the
-KV-cache gauge, per-device GPU load, VRAM, temperature and power, host RAM and CPU, the request
-counters, cache-hit and draft-acceptance percentages, and the engine facts. The state card derives
-Idle, Generating, Queued or Error from `llamacpp:requests_processing` and
-`llamacpp:requests_deferred`; the progress bar is the KV-cache usage.
+[Metrics](#metrics) already publishes. The layout and the metric set follow the NInfer frame of the
+llm-monitor dashboard, with `/metrics` as the only data source:
+
+| Figure | Source |
+|---|---|
+| Decode rate | `llamacpp:tokens_predicted_total` over `llamacpp:tokens_predicted_seconds_total` |
+| Prefill rate | `llamacpp:prompt_tokens_total` over `llamacpp:prompt_seconds_total` |
+| Cache hit | `ninfer:prefix_cache_hit_tokens_total` over prompt plus hit tokens |
+| Draft acceptance | `ninfer:draft_accepted_tokens_total` over `ninfer:draft_tokens_total` |
+| KV-cache usage | `llamacpp:kv_cache_usage_ratio` |
+| Waiting | `llamacpp:requests_deferred` plus `ninfer:parked_requests` |
+| GPU load, VRAM, temperature, power | `ninfer:gpu_*` per device |
+| Host RAM, CPU | `ninfer:host_memory_*`, `ninfer:cpu_utilization_percent` |
+
+Both rates divide the engine's own execution-time counters rather than the poll interval, so a
+short burst reads at the rate it ran at. The two ratios move only when a request completed
+(`ninfer:requests_total` grew), so they keep the meaning "of the work that finished"; a poll gap
+longer than ten seconds is discarded instead of averaged across. The state card derives Idle,
+Generating, Queued or Error from `llamacpp:requests_processing` and the waiting count; the progress
+bar is the KV-cache usage.
 
 The page itself needs no API key and answers while the model is still loading (showing the loading
 state); the `/metrics` it reads keeps the readiness and API-key rules. With a key configured the
-page asks for it on a 401, keeps it in the browser's local storage and sends it as a bearer token.
-Card order and the dark/light theme survive a restart in the same local storage.
+page asks for it on its first screen, keeps it in the browser's local storage and sends it as a
+bearer token. Card order and the dark/light theme survive a restart in the same local storage.
 
 ### Models
 

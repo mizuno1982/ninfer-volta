@@ -265,7 +265,7 @@ start the server on it:
 ```bash
 docker run --rm -d --name ninfer-w16 --gpus all --network host \
   -v /data/build/ninfer-convert/output:/models:ro -v ninfer-cache:/cache \
-  ninfer-volta:sm70 run w16 v100 -- --monitor
+  ninfer-volta:sm70 run w16 v100
 ```
 
 The repository's compose file carries the same path in its `w16` profile (`NINFER_W16_DIR`

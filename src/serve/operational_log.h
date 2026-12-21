@@ -74,9 +74,9 @@ public:
     void server_ready(std::string_view host, int port, std::string_view model_id,
                       bool auth_enabled) const;
     // The URLs to open: a wildcard bind address is not a destination a browser accepts, so it is
-    // announced through loopback, followed by the WebUI when one is served, the monitor when
-    // --monitor serves it, and the API base.
-    void server_urls(std::string_view host, int port, bool webui, bool monitor) const;
+    // announced through loopback, followed by the WebUI when one is served, the monitor, and the
+    // API base.
+    void server_urls(std::string_view host, int port, bool webui) const;
     void server_stopped() const;
     void engine_failure() const;
     void server_failure(bool serving, std::string_view detail) const;
