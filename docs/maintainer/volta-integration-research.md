@@ -305,7 +305,9 @@ ninfer-all 基底与 v100xN 候选之间存在三处技术冲突，消解如下�
 
 每步完成后运行 `scripts/volta-bump-version.sh` 递增改动计数（VERSION 文件），构建号自动更新。
 
-> **2026-12-21 更新**：生产已切换到 ninfer-volta:sm70（v0.1.1）；新增发现与修订排序见第七节。
+> **2026-12-21 更新**：生产先切换到 ninfer-volta:sm70（v0.1.1），再切到合并上游 master 后的
+> ninfer-volta:sm70-merge（同一份代码，构建戳 2026-12-21-10）；v0.1.2 发布以这份代码构建。
+> 新增发现与修订排序见第七节。
 > 第六节第 3-5 项（W16 / fast-decode / long-attention）仍有效，但 MTP4 与评测框架插入为更优先项。
 
 ---
@@ -318,7 +320,7 @@ ninfer-all 基底与 v100xN 候选之间存在三处技术冲突，消解如下�
 
 ### 7.1 生产现状（已切换并验证）
 
-- 生产容器 `ninfer-all-Qwen4` 运行 `ninfer-volta:sm70`（v0.1.1，build 2026-12-21-10），
+- 生产容器 `ninfer-all-Qwen4` 运行 `ninfer-volta:sm70-merge`（v0.1.1，build 2026-12-21-10），
   `NINFER_IMAGE_ARCH=sm70`，回滚文件 `docker-compose.yml.volta-sm70-20261221.bak`。
 - 单请求解码 ≈132.6 tok/s（256 tokens / 1.93 s，中文回答连贯）；AGG8 ≈270-285 tok/s
   （A/B 报告 `reports/2026-12-21-v100-ab-vs-production.md`：与生产原镜像、旧精简镜像、
