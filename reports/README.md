@@ -33,6 +33,15 @@ so results stay comparable and nothing is lost between runs.
 | `2026-12-20-w16-tp2-port.md` | 2026-12-20 | What does porting the W16 hyper-connection profile involve, and what is missing besides the kernels |
 | `2026-12-21-v100-ab-vs-production.md` | 2026-12-21 | Does the fork's serving image match the production image, or beat it |
 | `2026-12-21-mtp-draft-window-ab.md` | 2026-12-21 | Does the reference's MTP4 draft window help the production artifact, and what is the measured optimum |
+| `2026-12-22-muse-glimmer-v100-trial.md` | 2026-12-22 | Does Muse Glimmer 1.5 30B (NVFP4) work on the 2x V100-16GB host, at what throughput, and what does it cost |
 
 The porting report is compile-only and says so; the other two carry measurements from the
-2x Tesla V100-SXM2-16GB reference host.
+2x Tesla V100-SXM2-16GB reference host. The Muse Glimmer report is the first full run of that
+model family on this host and carries measurements from the same pair.
+
+## Raw data
+
+A report may ship its raw artifacts beside it in `data/<report-name>/`, one directory per report,
+holding the collected responses, logs, resource snapshots and the scripts that produced them.
+`2026-12-22-muse-glimmer-v100-trial.md` is the first report that does; its directory is
+`data/2026-12-22-muse-glimmer-v100-trial/` and it explains how to regenerate the inputs.
