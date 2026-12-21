@@ -2092,8 +2092,8 @@ struct Executor::Impl {
         wide_exact_ready = wide_columns_exact();
         if (options.lookup_tokens > 15 && !wide_exact_ready) {
             throw std::invalid_argument(
-                "qwen4_exp: a context lookup of more than 15 drafts needs one device, "
-                "device-resident GGUF experts and no loop adapter");
+                "qwen4_exp: a context lookup of more than 15 drafts needs device-resident GGUF "
+                "experts, no tensor parallelism and no loop adapter");
         }
         // Its passes of more than kVectorTokens columns resolve kVectorTokens queries a call
         // (qsa_part_wide); a pool for them that would hold the whole context leaves it resident.
@@ -2293,13 +2293,14 @@ struct Executor::Impl {
     [[nodiscard]] bool loops() const noexcept { return config.loop && config.loop->looping(); }
 
     // Whether a pass of more than kVectorTokens columns, of one sequence or several, can give each
-    // column the bits a decode step gives it (exact_wide): on one device, without a loop adapter's
-    // visits, with every MoE layer's routed experts GGUF banks in device memory whose decode
-    // kernels take kVectorTokens columns. Its calls of the
+    // column the bits a decode step gives it (exact_wide): on one device or over pipeline stages
+    // (each stage runs whole layers, and a stage boundary exchanges the pass's own columns),
+    // without a loop adapter's visits, with every MoE layer's routed experts GGUF banks in device
+    // memory whose decode kernels take kVectorTokens columns. Its calls of the
     // routes that change with the width are then those of verifications of up to kVectorTokens
     // columns, and a GGUF projection takes every column on the vector kernel.
     [[nodiscard]] bool wide_columns_exact() const {
-        if (tensor() || device.size() != 1 || config.loop ||
+        if (tensor() || config.loop ||
             model.options().experts != ExpertResidency::Device) {
             return false;
         }
