@@ -1,0 +1,54 @@
+# Publish the Volta image that the release already carries to the GitHub Container Registry.
+# The release asset is the built image, so the workflow only loads it and pushes it; no build runs
+# here. The push uses this repository's own token, so the package is linked to the repository and
+# inherits its access permissions: a public repository publishes a package anyone can pull.
+name: Publish the Volta image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose Docker asset is published
+        required: true
+        default: v0.1.1
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Push the sm_70 image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - name: Download the release image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p image
+          gh release download "$TAG" --pattern 'ninfer-volta-sm70-*.tar.gz' --dir image
+          ls -l image
+      - name: Load the image
+        run: |
+          docker load --input image/ninfer-volta-sm70-"$TAG".tar.gz
+          # The asset keeps the name the build gave it; tag it with the registry name the push needs.
+          source=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^ninfer-volta:' | head -1)
+          test -n "$source"
+          docker tag "$source" "$IMAGE:$TAG"
+          docker tag "$source" "$IMAGE:sm70"
+          docker image ls "$IMAGE"
+      - name: Push both tags
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:sm70"
+      - name: Record the published digest
+        run: |
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG" || true)
+          echo "published $IMAGE:$TAG ${digest}" >> "$GITHUB_STEP_SUMMARY"
