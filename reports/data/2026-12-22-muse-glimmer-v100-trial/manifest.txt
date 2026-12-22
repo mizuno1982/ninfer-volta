@@ -1,0 +1,36 @@
+plan	ctx16384	0	
+plan	ctx65536	0	
+plan	ctx131072	0	
+plan	ctx262144	0	
+plan	ctx65536-sk4v4	0	
+plan	ctx65536-int8	0	
+plan	ctx16384-embedhost	0	
+http	models	200	13ms
+http	health	200	12ms
+http	completions	200	62879ms
+http	chat-en	200	1447ms
+http	chat-zh	200	12223ms
+http	chat-strict	200	2780ms
+http	chat-math	200	3149ms
+http	chat-date	200	7230ms
+http	chat-multi	200	13217ms
+http	chat-count	200	27397ms
+http	chat-stream	200	3596ms
+http	vision-dataurl	200	9193ms
+http	vision-url	502	834ms
+http	eff-none	200	5004ms
+http	eff-low	200	9772ms
+http	eff-high	200	15127ms
+http	max5	200	169ms
+http	badmodel	404	12ms
+http	empty-messages	400	11ms
+http	reuse-1	200	3879ms
+http	reuse-2	200	4946ms
+http	chat-longctx	200	36715ms
+conc	c4	4	29752ms
+conc	c8	8	35406ms
+oneshot	prefill-4k	0	15545ms
+oneshot	prefill-12k	0	18750ms
+oneshot	prefill-28k	0	25756ms
+oneshot	nodraft-4k	0	16626ms
+oneshot	nodraft-12k	0	19865ms

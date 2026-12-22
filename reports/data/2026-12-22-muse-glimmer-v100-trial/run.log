@@ -1,0 +1,50 @@
+===== 阶段 A: 内存计划 (不读权重) =====
+  [plan/ctx16384] done
+  [plan/ctx65536] done
+  [plan/ctx131072] done
+  [plan/ctx262144] done
+  [plan/ctx65536-sk4v4] done
+  [plan/ctx65536-int8] done
+  [plan/ctx16384-embedhost] done
+===== 阶段 B: serve (8081, --vision --media-urls) =====
+  model ready after 16s
+===== 阶段 B1: API 基础 =====
+  [models] http=200 13ms
+  [health] http=200 12ms
+  [completions] http=200 62879ms
+===== 阶段 B2: 问答质量 =====
+  [chat-en] http=200 1447ms
+  [chat-zh] http=200 12223ms
+  [chat-strict] http=200 2780ms
+  [chat-math] http=200 3149ms
+  [chat-date] http=200 7230ms
+  [chat-multi] http=200 13217ms
+  [chat-count] http=200 27397ms
+===== 阶段 B3: 流式 =====
+  [chat-stream] http=200 3596ms
+===== 阶段 B4: 视觉 =====
+  [vision-dataurl] http=200 9193ms
+  [vision-url] http=502 834ms
+===== 阶段 B5: 推理档位 =====
+  [eff-none] http=200 5004ms
+  [eff-low] http=200 9772ms
+  [eff-high] http=200 15127ms
+===== 阶段 B6: 边界与错误 =====
+  [max5] http=200 169ms
+  [badmodel] http=404 12ms
+  [empty-messages] http=400 11ms
+===== 阶段 B7: 提示复用 (同一请求两次) =====
+  [reuse-1] http=200 3879ms
+  [reuse-2] http=200 4946ms
+===== 阶段 B8: 长上下文 (chat, ~10k words) =====
+  [chat-longctx] http=200 36715ms
+===== 阶段 B9: 并发 =====
+  [conc-c4] n=4 wall=29752ms
+  [conc-c8] n=8 wall=35406ms
+===== 阶段 C: one-shot 长上下文标定 =====
+  [prefill-4k] rc=0 15545ms
+  [prefill-12k] rc=0 18750ms
+  [prefill-28k] rc=0 25756ms
+  [nodraft-4k] rc=0 16626ms
+  [nodraft-12k] rc=0 19865ms
+===== 完成 2026-12-21T23:19:17Z =====
