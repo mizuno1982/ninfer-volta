@@ -216,9 +216,10 @@ partial list therefore resets the options it leaves out; to keep a startup value
 Pass `--api-key VALUE` to require the same value as an OpenAI bearer token or Anthropic
 `x-api-key` header. `GET /health` and CORS preflight requests remain unauthenticated, and so does
 the static monitor page at `/monitor` (always served): it carries no data of its own, and the
-`/metrics` it reads remains gated (see
+`/metrics` and the `/monitor/requests` and `/monitor/log` feeds it reads remain gated (see
 [Web monitor](https://iamwavecut.github.io/ninfer-all/docs/server-endpoints.html#web-monitor)).
-`GET /v1/load`, `GET /stats` and `GET /metrics` require the key, on `--stats-port` too.
+`GET /v1/load`, `GET /stats`, `GET /metrics`, `GET /monitor/requests` and `GET /monitor/log`
+require the key, on `--stats-port` too.
 Registered, `POST /shutdown`
 requires the key like every API route, and its own `--admin-token` on top of it (see
 [Stop the server](#stop-the-server)).

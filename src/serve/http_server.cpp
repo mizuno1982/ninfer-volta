@@ -39,6 +39,7 @@ constexpr std::string_view kCorsAllowedHeaders =
 // router owns paths the server has no file for.
 bool is_api_path(std::string_view path) {
     return path == "/v1" || path.starts_with("/v1/") || path == "/health" || path == "/metrics" ||
+           path == "/monitor/requests" || path == "/monitor/log" ||
            path == "/stats" || path == "/slots" || path == "/props" || path == "/models" ||
            path.starts_with("/models/") || path == "/completion" || path == "/completions" ||
            path == "/tokenize" || path == "/detokenize" || path == "/apply-template" ||
@@ -387,6 +388,10 @@ HttpServer::HttpServer(ServeOptions options, std::shared_ptr<spdlog::logger> log
     if (options_.log_stats_panel && panel != nullptr && panel->enabled()) {
         console_stats_ = std::make_unique<ConsoleStatsPanel>(std::move(panel));
     }
+    // The monitor feed starts from the tail of the request log, so a restart shows the recent
+    // history in the Recent requests table and the Model log immediately instead of waiting
+    // for new requests. A missing or unreadable file seeds nothing.
+    monitor_feed_.seed_from_jsonl_tail(options_.request_log_jsonl);
     // cpp-httplib is thread-per-connection: a worker is held for a connection's whole
     // life, including the idle keep-alive window between requests. Sizing the pool to the
     // request-lifetime capacity alone lets idle pooled connections occupy every worker, at
@@ -440,6 +445,7 @@ void HttpServer::record_request_start(const RequestLogContext& context) {
 
 void HttpServer::record_request_rejected(const RequestRejectionLogContext& context) {
     request_jsonl_.write_request_rejected(context);
+    monitor_feed_.record_rejected(context);
     metrics_.record_rejection();
     operational_log_.request_rejected(context);
     if (console_stats_) {
@@ -451,6 +457,7 @@ void HttpServer::record_request_rejected(const RequestRejectionLogContext& conte
 void HttpServer::record_request_done(const RequestLogContext& context,
                                      const GenerationOutcome& outcome) {
     request_jsonl_.write_request_done(context, outcome);
+    monitor_feed_.record_done(context, outcome);
     metrics_.record_done(outcome);
     operational_log_.request_done(context, outcome);
     if (console_stats_) { console_stats_->request_done(outcome); }
@@ -459,6 +466,7 @@ void HttpServer::record_request_done(const RequestLogContext& context,
 void HttpServer::record_request_failure(const RequestLogContext& context,
                                         const RequestFailure& failure) {
     request_jsonl_.write_request_error(context, failure.machine_message);
+    monitor_feed_.record_error(context, failure.machine_message);
     metrics_.record_failure();
     operational_log_.request_failure(context, failure);
     if (console_stats_) { console_stats_->request_failure(failure); }
@@ -551,10 +559,15 @@ httplib::Server::HandlerResponse HttpServer::pre_route(const httplib::Request& r
     // The monitor page is a static document with no data of its own, so it answers during model
     // loading even though the WebUI shell does not: the startup log announces its URL the moment
     // the server listens, and the page should be reachable then to show the loading state. Its
-    // /metrics source stays behind the ready gate and the key check below.
-    const bool monitor_page = req.method == "GET" &&
-                              (req.path == "/monitor" || req.path == "/monitor/");
-    if (!ready_.load(std::memory_order_acquire) && !monitor_page) {
+    // two data feeds answer for the same reason -- what they hold is request history, not model
+    // state, and the startup seed makes that history available immediately. The /metrics source
+    // stays behind the ready gate, and all three stay behind the API-key check below (is_api_path
+    // names the two feeds).
+    const bool monitor_static = req.method == "GET" &&
+                                (req.path == "/monitor" || req.path == "/monitor/" ||
+                                 req.path == "/monitor/requests" ||
+                                 req.path == "/monitor/log");
+    if (!ready_.load(std::memory_order_acquire) && !monitor_static) {
         // Runs for every route, including /health and OPTIONS, so a caller cannot tell "not
         // ready" apart from "unauthenticated" -- and skips the API-key check below, since a
         // loading-status response carries nothing worth protecting.
@@ -943,8 +956,8 @@ void HttpServer::register_routes() {
         register_post(kMcpProxyPath, relay);
         register_delete(kMcpProxyPath, relay);
     }
-    // The built-in monitor: one static page whose every figure is parsed client-side from
-    // GET /metrics, so the route serves a constant document. It is always served: the path is
+    // The built-in monitor: a static page whose figures come from GET /metrics and the two data
+    // feeds below, so the route serves a constant document. It is always served: the path is
     // this fork's monitor, and a WebUI compiled in would otherwise claim it with a page that
     // shows no live figures. Registered before the WebUI catch-all below, which would otherwise
     // take the path when the WebUI is on.
@@ -954,6 +967,17 @@ void HttpServer::register_routes() {
     };
     server_.Get("/monitor", serve_monitor_page);
     server_.Get("/monitor/", serve_monitor_page);
+    // The page's two data feeds: the Recent requests table and the Model log. Plain reads of
+    // the in-memory feed, so they need no model lease; is_api_path gates them behind the API
+    // key, and pre_route lets them answer during model loading like the page itself.
+    server_.Get("/monitor/requests",
+                [this](const httplib::Request& req, httplib::Response& res) {
+                    handle_monitor_requests(req, res);
+                });
+    server_.Get("/monitor/log",
+                [this](const httplib::Request& req, httplib::Response& res) {
+                    handle_monitor_log(req, res);
+                });
     // Registered last: httplib tries routes in order, so every API route above wins its path.
     if (webui_enabled()) {
         server_.Get(R"(/.*)", [this](const httplib::Request& req, httplib::Response& res) {
@@ -1302,6 +1326,30 @@ void HttpServer::handle_metrics(const httplib::Request& req, httplib::Response& 
             metrics_.render(model_facts(lease).capacity, load_sample(lease.service()), gpus, host),
             "text/plain; version=0.0.4; charset=utf-8");
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
+}
+
+// The monitor page's two data feeds. Plain reads of the in-memory feed -- no model lease, no
+// telemetry -- so the only failure a caller can see is the gate's own (401 or the loading 503).
+void HttpServer::handle_monitor_requests(const httplib::Request& req,
+                                         httplib::Response& res) const {
+    res.set_header("Cache-Control", "no-store");
+    int limit = 20;
+    const std::string wanted = req.get_param_value("limit");
+    if (!wanted.empty()) {
+        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 20; }
+    }
+    res.set_content(monitor_feed_.requests_json(limit), "application/json; charset=utf-8");
+}
+
+void HttpServer::handle_monitor_log(const httplib::Request& req,
+                                    httplib::Response& res) const {
+    res.set_header("Cache-Control", "no-store");
+    int limit = 200;
+    const std::string wanted = req.get_param_value("limit");
+    if (!wanted.empty()) {
+        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 200; }
+    }
+    res.set_content(monitor_feed_.log_json(limit), "application/json; charset=utf-8");
 }
 
 // llama.cpp's GET /lora-adapters: each adapter loaded with --lora, by the id a request's `lora`

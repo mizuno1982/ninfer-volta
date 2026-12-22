@@ -12,6 +12,8 @@ Check readiness, inspect slots, monitor usage or suspend a model.
 | `GET /v1/load` | serving capacity, current load, and monotonic token counters (see [Load](#load)) |
 | `GET /metrics` | Prometheus text with llama.cpp's `--metrics` series plus NInfer's (see [Metrics](#metrics)) |
 | `GET /monitor` | the built-in web monitor page, always registered (see [Web monitor](#web-monitor)) |
+| `GET /monitor/requests` | recent request rows for the monitor page, key-gated (see [Web monitor](#web-monitor)) |
+| `GET /monitor/log` | recent request-log lines for the monitor page, key-gated (see [Web monitor](#web-monitor)) |
 | `GET /stats` | the `/v1/load` snapshot plus the ingress peak and every Engine counter since startup (see [Stats](#stats)) |
 | `GET /slots` | per-cell occupancy of the private context cache (see [Slots](#slots)) |
 | `POST /slots/{id}?action=save\|restore\|erase` | save a retained session to a file, restore one, or evict one (see [Slots](#slots)) |
@@ -501,10 +503,11 @@ assets. `GET /monitor/` answers the same. The route is always registered -- a We
 binary would otherwise claim `/monitor` -- and startup prints its URL after the listening line,
 through loopback for a wildcard bind like every other announced URL.
 
-The page adds no server-side route of its own: it polls `GET /metrics` every two seconds and parses
-the Prometheus text client-side, so every figure it shows is a series
-[Metrics](#metrics) already publishes. The layout and the metric set follow the NInfer frame of the
-llm-monitor dashboard, with `/metrics` as the only data source:
+The page polls three endpoints: `GET /metrics` every two seconds, parsed client-side, plus
+`GET /monitor/requests?limit=20` and `GET /monitor/log?limit=200` for the Recent requests and
+Model log cards. The figure cards still derive from the Prometheus text, so every figure they
+show is a series [Metrics](#metrics) already publishes. The layout and the metric set follow the
+NInfer frame of the llm-monitor dashboard:
 
 | Figure | Source |
 |---|---|
@@ -524,12 +527,26 @@ longer than ten seconds is discarded instead of averaged across. The state card 
 Generating, Queued or Error from `llamacpp:requests_processing` and the waiting count; the progress
 bar is the KV-cache usage.
 
+`GET /monitor/requests` answers the Recent requests card: the newest request rows -- time, request
+number, status chip, prompt and output tokens, cache hit, TTFT, decode and prefill rate and the MTP
+accept rate -- newest first, at most 200 of them (`limit`, capped at 200), beside the kept
+completion count. `GET /monitor/log` answers the Model log card: the newest request-log lines,
+oldest first, at most 1000 of them (`limit`, capped at 1000). Both read one in-memory ring (1000
+entries) that the server fills at the same chokepoints as the `--request-log-jsonl` file and the
+operational log, and seeds from that JSONL's tail at startup (the newest 2 MB), so the cards show
+history right after a restart. Rejections occupy ring entries but do not raise the kept count.
+
 The page itself needs no API key and answers while the model is still loading (showing the loading
-state); the `/metrics` it reads keeps the readiness and API-key rules. With a key configured the
+state); the `/metrics` and the two feeds it reads keep the readiness and API-key rules -- the feeds
+bypass the ready gate so the cards render with their seeded history during loading, and stay
+key-gated like the other API paths. With a key configured the
 page asks for it on its first screen, keeps it in the browser's local storage and sends it as a
 bearer token; the eye button at the right of the field shows the key in clear text and hides it
 again, and the gate closes once the server accepts the key. Card order and the dark/light theme
-survive a restart in the same local storage.
+survive a restart in the same local storage. The Chat tab is purely client-side: it lists
+`GET /v1/models`, then posts the typed prompt to `POST /v1/chat/completions` with the key the page
+already holds and renders the streamed answer and its usage in the browser; the server adds no
+chat-specific route.
 
 ### Models
 

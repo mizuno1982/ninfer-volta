@@ -78,24 +78,6 @@ std::string cuda_uuid_string(const cudaUUID_t& uuid) {
     return out.str();
 }
 
-const char* finish_reason_name(ninfer::FinishReason reason) {
-    switch (reason) {
-    case ninfer::FinishReason::None:
-        return "none";
-    case ninfer::FinishReason::OutputLimit:
-        return "output_limit";
-    case ninfer::FinishReason::ContextCapacity:
-        return "context_capacity";
-    case ninfer::FinishReason::StopToken:
-        return "stop_token";
-    case ninfer::FinishReason::StopString:
-        return "stop_string";
-    case ninfer::FinishReason::Cancelled:
-        return "cancelled";
-    }
-    return "unknown";
-}
-
 Json tool_call_parse_json(const ninfer::ToolCallParseDiagnostics& diagnostics) {
     return Json{{"marker_seen", diagnostics.marker_seen},
                 {"structured_call_count", diagnostics.structured_call_count},
@@ -562,6 +544,26 @@ std::string speculative_str(const GenerationMetrics& metrics) {
 }
 
 } // namespace
+
+// The finish reason the JSONL records name, one token per ninfer::FinishReason. Public so the
+// monitor feed renders the same word the log writes.
+const char* finish_reason_name(ninfer::FinishReason reason) {
+    switch (reason) {
+    case ninfer::FinishReason::None:
+        return "none";
+    case ninfer::FinishReason::OutputLimit:
+        return "output_limit";
+    case ninfer::FinishReason::ContextCapacity:
+        return "context_capacity";
+    case ninfer::FinishReason::StopToken:
+        return "stop_token";
+    case ninfer::FinishReason::StopString:
+        return "stop_string";
+    case ninfer::FinishReason::Cancelled:
+        return "cancelled";
+    }
+    return "unknown";
+}
 
 std::string format_request_start(const RequestLogContext& context) {
     std::ostringstream out;

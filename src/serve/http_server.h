@@ -7,6 +7,7 @@
 #include "serve/generation_service.h"
 #include "serve/load_report.h"
 #include "serve/model_registry.h"
+#include "serve/monitor_feed.h"
 #include "serve/openai_common.h"
 #include "serve/operational_log.h"
 #include "serve/openai_responses_store.h"
@@ -188,6 +189,8 @@ private:
     void handle_response_compact(const httplib::Request& req, httplib::Response& res);
     void handle_load(const httplib::Request& req, httplib::Response& res) const;
     void handle_metrics(const httplib::Request& req, httplib::Response& res) const;
+    void handle_monitor_requests(const httplib::Request& req, httplib::Response& res) const;
+    void handle_monitor_log(const httplib::Request& req, httplib::Response& res) const;
     void handle_stats(const httplib::Request& req, httplib::Response& res) const;
     void handle_health(httplib::Response& res) const;
     void handle_shutdown(const httplib::Request& req, httplib::Response& res);
@@ -301,6 +304,9 @@ private:
     OperationalLog operational_log_;
     // Mutable: a model's server_start record is written when a const handler first sees it.
     mutable JsonlRequestLog request_jsonl_;
+    // The monitor page's data feed: fed at the same request chokepoints as the JSONL and the
+    // operational log, seeded from the JSONL tail at startup.
+    MonitorFeed monitor_feed_;
     ServeMetrics metrics_;
     DecideStats decide_stats_;
     DecisionBudget decision_budget_;
