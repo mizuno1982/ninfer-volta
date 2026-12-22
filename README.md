@@ -724,10 +724,9 @@ Notes on scope:
 ## Docker
 
 **This fork publishes an `sm_70`-only Docker image** in two places: the GitHub Container Registry
-(`ghcr.io/mizuno1982/ninfer-volta:sm70` tracks the newest `sm_70` build; the dated
-`:sm70-2026-12-22-16` pins build 2026-12-22-16) and the release assets (the `v0.1.2` asset holds
-the 2026-12-21-14 build). The image is built from this repository's `Dockerfile` with CUDA 12.8.1
-and `sm_70` alone. The upstream
+(`ghcr.io/mizuno1982/ninfer-volta:sm70`, the rolling tag of the newest `sm_70` build) and the
+release assets (the `v0.1.2` asset holds the 2026-12-21-14 build). The image is built from this
+repository's `Dockerfile` with CUDA 12.8.1 and `sm_70` alone. The upstream
 `ghcr.io/iamwavecut/ninfer-all` images are multi-architecture releases of NInfer-all, not of this
 fork. Pull the registry image, load the release asset, or build it locally from this tree:
 
