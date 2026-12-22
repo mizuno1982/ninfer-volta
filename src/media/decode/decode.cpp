@@ -268,7 +268,8 @@ std::int64_t seek_packet(void* opaque, std::int64_t offset, int whence) {
 
 class Decoder {
 public:
-    Decoder(std::span<const std::uint8_t> input, std::uint64_t max_decoded_pixels)
+    Decoder(std::span<const std::uint8_t> input, std::uint64_t max_decoded_pixels,
+            bool still = false)
         : max_decoded_pixels_(max_decoded_pixels) {
         try {
             format_ = avformat_alloc_context();
@@ -288,10 +289,20 @@ public:
             int rc               = avformat_open_input(&raw, nullptr, nullptr, nullptr);
             format_              = raw;
             if (rc < 0) { throw_invalid_media("failed to open media: " + av_error(rc)); }
-            if ((rc = avformat_find_stream_info(format_, nullptr)) < 0) {
+            // A still PNG is already identified by its demuxer: the container header carries the
+            // dimensions and the codec, and probing would decode the same pixels a second time.
+            // (The v0.4.2 line gated this on an iformat name the linked FFmpeg does not ship,
+            // which left the fast path dead; the header fields below are the real guarantee.)
+            const bool png = still && format_->nb_streams == 1 &&
+                             format_->streams[0]->codecpar->codec_id == AV_CODEC_ID_PNG &&
+                             format_->streams[0]->codecpar->width > 0 &&
+                             format_->streams[0]->codecpar->height > 0;
+            if (!png && (rc = avformat_find_stream_info(format_, nullptr)) < 0) {
                 throw_invalid_media("failed to inspect media: " + av_error(rc));
             }
-            stream_index_ = av_find_best_stream(format_, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+            stream_index_ = png ? 0
+                                : av_find_best_stream(format_, AVMEDIA_TYPE_VIDEO, -1, -1,
+                                                      nullptr, 0);
             if (stream_index_ < 0) { throw_invalid_media("media has no decodable video stream"); }
             stream_              = format_->streams[stream_index_];
             const AVCodec* codec = avcodec_find_decoder(stream_->codecpar->codec_id);
@@ -390,6 +401,17 @@ public:
         const bool alpha = composite_alpha && descriptor != nullptr &&
                            (descriptor->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
         const AVPixelFormat destination_format = alpha ? AV_PIX_FMT_RGBA : AV_PIX_FMT_RGB24;
+        // RGB24 in, RGB24 out at the same size: swscale reproduces a row-for-row copy byte for
+        // byte, so copy the rows directly (at orientation 1 oriented() is the identity).
+        if (orientation == 1 && frame->format == AV_PIX_FMT_RGB24 && !alpha) {
+            const std::size_t stride = static_cast<std::size_t>(width) * 3;
+            out.rgb.resize(stride * static_cast<std::size_t>(height));
+            for (int y = 0; y < height; ++y) {
+                std::memcpy(out.rgb.data() + static_cast<std::size_t>(y) * stride,
+                            frame->data[0] + std::ptrdiff_t(y) * frame->linesize[0], stride);
+            }
+            return out;
+        }
         AvImageBuffer converted(width, height, destination_format);
         sws_ = sws_getCachedContext(sws_, width, height, static_cast<AVPixelFormat>(frame->format),
                                     width, height, destination_format, SWS_POINT, nullptr, nullptr,
@@ -741,7 +763,7 @@ ImageInfo inspect_image(std::span<const std::uint8_t> bytes, const Policy& polic
         return info;
     }
 #endif
-    Decoder decoder(bytes, policy.max_decoded_pixels);
+    Decoder decoder(bytes, policy.max_decoded_pixels, /*still=*/true);
     int orientation = exif_orientation(bytes);
     if (orientation == 1) {
         orientation = orientation_from_rotation(rotation_of(decoder.stream()));
@@ -798,7 +820,7 @@ Image decode_image(std::span<const std::uint8_t> bytes, const Policy& policy) {
         return oriented(decode_png(bytes, policy.max_decoded_pixels), exif_orientation(bytes));
     }
 #endif
-    Decoder decoder(bytes, policy.max_decoded_pixels);
+    Decoder decoder(bytes, policy.max_decoded_pixels, /*still=*/true);
     int orientation = exif_orientation(bytes);
     if (orientation == 1) {
         orientation = orientation_from_rotation(rotation_of(decoder.stream()));
