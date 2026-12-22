@@ -7,6 +7,7 @@
 
 #include "artifact/reader.h"
 #include "models/qwen3_5/config.h"
+#include "models/qwen3_5/load.h"
 #include "core/device.h"
 #include "core/device_buffer.h"
 #include "core/device_wait.h"
@@ -324,6 +325,16 @@ int head_compute_major(const EngineOptions& options) {
     return major;
 }
 
+// The head device's compute capability, ten times the major version plus the minor one.
+int head_compute_capability(const EngineOptions& options) {
+    int major = 0, minor = 0;
+    CUDA_CHECK(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor,
+                                      head_device(options)));
+    CUDA_CHECK(
+        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, head_device(options)));
+    return 10 * major + minor;
+}
+
 // Without --spec (SpeculativeOptions::automatic), a Flash-Next artifact with host experts, or a
 // Gemma 4 one with host or disk experts, drafts with the drafter it carries: a verification
 // window's routes share the layer's missing experts, which the CPU computes while the cached ones
@@ -403,7 +414,7 @@ EngineOptions with_family_speculation(EngineOptions options) {
         return options;
     }
     if (runtime::is_muse_glimmer_artifact(options.artifact_path)) {
-        // A single request already reserves seven lookup drafts. On Ampere and newer,
+        // A single request already reserves seven lookup drafts. On Volta and newer,
         // seven DFlash2 drafts plus the anchor fit the same eight-row verification tile.
         // Two requests share their prompt passes with the drafter and keep four drafts each. So
         // does a GGUF's text model, whose verification costs more a row. The IQ3_XXS build decoded
@@ -419,7 +430,7 @@ EngineOptions with_family_speculation(EngineOptions options) {
         const auto& components = reader.directory().components;
         if (const auto it = components.find("dflash2"); it != components.end()) {
             const bool wide  = options.max_concurrency == 1 && options.devices.size() <= 1 &&
-                               !options.tensor_parallel && head_compute_major(options) >= 8 &&
+                               !options.tensor_parallel && head_compute_capability(options) >= 70 &&
                                !models::muse_glimmer::has_gguf_text(reader);
             const auto width = wide ? SpeculativeOptions::kAutomaticMuseDFlash2Tokens
                                     : SpeculativeOptions::kAutomaticDFlash2Tokens;
@@ -547,35 +558,43 @@ EngineOptions with_family_speculation(EngineOptions options) {
         // text: four to seven drafts summed 528.8-548.1, three seeds 515.5-543.3 with five drafts
         // and 541.9-569.2 with six adapting (--adaptive-mtp), whose greedy sum was 585.1 against
         // 609.5; an adapting round's width follows its timing, so its sampled text also changes
-        // between runs. On Volta and Turing the dense model drafts with
-        // its MTP block: short chats on a Tesla V100 decoded 77.0 tok/s with three MTP drafts and
-        // 65.3 with five DFlash2 drafts, and the TITAN RTX 41.6 with three MTP drafts, 32.5 with
-        // three DFlash2 drafts and 34.8 without drafts (docs/performance-qwen.md). Qwen3.6-35B-A3B
+        // between runs. On a Tesla V100 a round of seven DFlash2 drafts takes 82 ms against 80 with
+        // four and 75 with three MTP drafts, and decoded 23% more than MTP in the geometric mean of
+        // six texts. A GGUF's verification costs more a row: the IQ3_S decoded short chats there at
+        // 77.0 tok/s with three MTP drafts and 65.3 with five DFlash2 drafts. On Turing the dense
+        // model drafts with its MTP block: the TITAN RTX decoded 41.6 tok/s with three MTP
+        // drafts, 32.5 with three DFlash2 drafts and 34.8 without drafts, and a Quadro RTX 6000 2%
+        // more in the geometric mean of four texts with three MTP drafts than with five DFlash2
+        // drafts, which won on code and reasoning (docs/performance-qwen.md). Qwen3.6-35B-A3B
         // drafts with its MTP block: the groupwise artifact decoded 377.2, 363.3, 398.0 and 473.6
         // greedy and 380.7, 378.8, 413.5 and 452.5 sampled with three drafts against 218.6-220.3
-        // without drafts and 327.4, 265.4, 443.4 and 439.3, then 342.2, 281.1, 404.5 and 439.7
-        // with seven DFlash drafts; with host experts 265.4, 313.0, 345.5 and 418.1 greedy and
-        // 266.9, 327.2, 358.6 and 399.1 sampled against 191.6-192.7; with disk experts, the file
-        // in the page cache, 184.2, 294.1, 334.6 and 401.7, then 182.2, 305.2, 346.0 and 386.4
-        // against 190.1-192.0.
-        const int major = options.max_concurrency == 1 && options.devices.size() <= 1
-                              ? head_compute_major(options)
-                              : 0;
-        if (major < 7) { return options; }
+        // without drafts and 327.4, 265.4, 443.4 and 439.3, then 342.2, 281.1, 404.5 and 439.7 with
+        // seven DFlash drafts; with host experts 265.4, 313.0, 345.5 and 418.1 greedy and 266.9,
+        // 327.2, 358.6 and 399.1 sampled against 191.6-192.7; with disk experts, the file in the
+        // page cache, 184.2, 294.1, 334.6 and 401.7, then 182.2, 305.2, 346.0 and 386.4 against
+        // 190.1-192.0.
+        const int capability = options.max_concurrency == 1 && options.devices.size() <= 1
+                                   ? head_compute_capability(options)
+                                   : 0;
+        if (capability < 70) { return options; }
         const artifact::Reader reader(options.artifact_path);
         const auto& components = reader.directory().components;
         const auto text        = components.find("text");
         if (text == components.end()) { return options; }
         const auto& config = text->second.config;
-        // The dense model drafts with its DFlash2 drafter on Ampere and newer, which predicts the
-        // official vocabulary's ids; with a condensed vocabulary, on Volta and Turing, and the MoE,
-        // with the MTP block.
+        // The dense model drafts with its DFlash2 drafter on Volta and on Ampere and newer, which
+        // predicts the official vocabulary's ids; with a condensed vocabulary, on Turing, a GGUF on
+        // Volta, and the MoE, with the MTP block.
         const bool dense = config.value("num_experts", std::uint64_t{0}) == 0;
         const bool official_vocabulary = config.value("vocab_size", std::uint64_t{0}) ==
                                          models::qwen3_5::kOfficialVocabularyRows;
-        if (dense && official_vocabulary && major >= 8 && components.contains("dflash2")) {
+        const bool volta =
+            capability < 75 && !models::qwen3_5::stored_as_gguf(reader, "text/layers/0/mlp/down");
+        if (dense && official_vocabulary && (volta || capability >= 80) &&
+            components.contains("dflash2")) {
             speculative.backend      = SpeculativeBackend::DFlash2;
-            speculative.draft_tokens = SpeculativeOptions::kAutomaticDenseDFlash2Tokens;
+            speculative.draft_tokens = volta ? SpeculativeOptions::kAutomaticVoltaDenseDFlash2Tokens
+                                             : SpeculativeOptions::kAutomaticDenseDFlash2Tokens;
         } else if (components.contains("mtp")) {
             speculative.backend      = SpeculativeBackend::Mtp;
             speculative.draft_tokens = SpeculativeOptions::kAutomaticDraftTokens;
