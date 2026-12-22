@@ -144,6 +144,11 @@ ninfer_add_test(ninfer_http_routes_test
   SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_http_routes.cpp"
   LIBRARIES ninfer_serve)
 
+# The launcher's control plane: POST /ninfer/model/defaults.
+ninfer_add_test(ninfer_model_defaults_test
+  SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_model_defaults.cpp"
+  LIBRARIES ninfer_serve)
+
 ninfer_add_test(ninfer_http_transport_test
   SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_http_transport.cpp"
   LIBRARIES ninfer_serve)

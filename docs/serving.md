@@ -181,6 +181,36 @@ stands still (a stop signal, a debugger, a paused container) does not count towa
 [`NINFER_DEVICE_STALL_SECONDS`](https://iamwavecut.github.io/ninfer-all/docs/memory.html#device-stall-watch) changes the limit or turns both watches
 off.
 
+## Runtime model defaults
+
+A launcher that manages a running server can change the serving defaults without restarting it.
+`POST /ninfer/model/defaults` takes a JSON array of serving options and replaces the mutable
+defaults of every later request: the token cap a request without `max_tokens` gets, the thinking
+budget and whether thinking is on at all, the prefix cache, and the sampling parameters. The
+options that shape the engine or the model (the context length, the devices, the draft backend)
+still need a restart and are refused.
+
+The route is registered only when the environment carries `NINFER_LAUNCHER_TOKEN`, and every
+request must carry that same token in an `X-NInfer-Launcher` header. The token is a credential of
+its own: with `--api-key` set, a request needs both.
+
+```bash
+curl http://127.0.0.1:8080/ninfer/model/defaults \
+  -H 'X-NInfer-Launcher: local-launcher-secret' \
+  -H 'Content-Type: application/json' \
+  -d '["--default-max-tokens","4096","--temperature","0.7"]'
+```
+
+The accepted options are `--default-max-tokens`, `--default-thinking-budget`, `--no-thinking`,
+`--preserve-thinking`, `--no-prefix-reuse`, `--greedy`, `--temperature`, `--top-p`, `--top-k`,
+`--min-p`, `--presence-penalty`, `--frequency-penalty` and `--seed`. A request without the
+header is answered 403. A body that is not an array, an argument that is not one of those
+options, an option without its value, or more than 24 options are answered 400.
+
+The list names the whole mutable set: an option the list does not name falls back to the
+serving parser's default, not to the value the server started with. A launcher that posts a
+partial list therefore resets the options it leaves out; to keep a startup value, post it.
+
 ## Authentication and CORS
 
 Pass `--api-key VALUE` to require the same value as an OpenAI bearer token or Anthropic

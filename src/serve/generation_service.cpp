@@ -493,10 +493,11 @@ PreparedRequest GenerationService::prepare(const GenerationRequest& request,
                                            GenerationConsumerMode consumer_mode,
                                            ninfer::GenerationObservationOptions observation,
                                            std::function<bool()> is_cancelled,
-                                           ContextCacheHints context_cache) const {
+                                           ContextCacheHints context_cache,
+                                           const ServeOptions* defaults) const {
     std::vector<StagedRequest> one;
     one.push_back(stage(request, consumer_mode, observation, std::move(is_cancelled),
-                        std::move(context_cache)));
+                        std::move(context_cache), defaults));
     if (prefix_trace_) {
         const auto ids = one.front().submission.prompt.token_ids();
         one.front().prepared.trace_prompt.assign(ids.begin(), ids.end());
@@ -508,11 +509,13 @@ StagedRequest GenerationService::stage(const GenerationRequest& request,
                                        GenerationConsumerMode consumer_mode,
                                        ninfer::GenerationObservationOptions observation,
                                        std::function<bool()> is_cancelled,
-                                       ContextCacheHints context_cache) const {
+                                       ContextCacheHints context_cache,
+                                       const ServeOptions* defaults) const {
+    const ServeOptions& settings = defaults ? *defaults : options_;
     return stage_impl(
         request, consumer_mode, observation, std::move(is_cancelled), std::move(context_cache),
-        options_.allow_prefix_reuse ? CacheParticipation::ReadWrite : CacheParticipation::Disabled,
-        DeadlinePolicy::ClientPendingTimeout);
+        settings.allow_prefix_reuse ? CacheParticipation::ReadWrite : CacheParticipation::Disabled,
+        DeadlinePolicy::ClientPendingTimeout, defaults);
 }
 
 std::vector<PreparedRequest>
@@ -570,9 +573,10 @@ void GenerationService::acquire_read_media(std::span<ContentPart*> media, std::s
 StagedRequest GenerationService::stage_read(const BranchRead& read,
                                             ninfer::GenerationObservationOptions observation,
                                             std::function<bool()> is_cancelled,
-                                            const ContextCacheHints& context_cache) const {
+                                            const ContextCacheHints& context_cache,
+                                            const ServeOptions* defaults) const {
     StagedRequest staged = stage(*read.request, GenerationConsumerMode::Aggregate, observation,
-                                 std::move(is_cancelled), context_cache);
+                                 std::move(is_cancelled), context_cache, defaults);
     if (!read.continuation.empty()) {
         try {
             staged.submission.prompt =
@@ -597,10 +601,11 @@ StagedRequest GenerationService::stage_read(const BranchRead& read,
 PreparedRequest GenerationService::submit_branches(std::span<const BranchRead> reads,
                                                    ninfer::GenerationObservationOptions observation,
                                                    std::function<bool()> is_cancelled,
-                                                   const ContextCacheHints& context_cache) const {
+                                                   const ContextCacheHints& context_cache,
+                                                   const ServeOptions* defaults) const {
     if (reads.empty()) { throw std::invalid_argument("submit_branches needs one read or more"); }
     StagedRequest first = stage_read(BranchRead{.request = reads.front().request}, observation,
-                                     is_cancelled, context_cache);
+                                     is_cancelled, context_cache, defaults);
     ninfer::RequestOptions options = std::move(first.submission.options);
     options.execution.readout_tokens.clear();
     // The prompt of the request whose reads come next, without any read's continuation.
@@ -628,7 +633,7 @@ PreparedRequest GenerationService::submit_branches(std::span<const BranchRead> r
         const BranchRead& read = reads[index];
         if (read.request != base_request) {
             StagedRequest next = stage(*read.request, GenerationConsumerMode::Aggregate,
-                                       observation, is_cancelled, context_cache);
+                                       observation, is_cancelled, context_cache, defaults);
             const std::span<const ninfer::TokenId> tokens = next.submission.prompt.token_ids();
             base_tokens.assign(tokens.begin(), tokens.end());
             base_request = read.request;
@@ -686,16 +691,18 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
                                             std::function<bool()> is_cancelled,
                                             ContextCacheHints context_cache,
                                             CacheParticipation cache_participation,
-                                            DeadlinePolicy deadline_policy) const {
+                                            DeadlinePolicy deadline_policy,
+                                            const ServeOptions* defaults) const {
+    const ServeOptions& settings           = defaults ? *defaults : options_;
     const std::optional<GenerationRequest> unconstrained = drop_unavailable_constraints(
-        incoming, options_.structured_output, options_.unconstrained_response_format);
+        incoming, settings.structured_output, settings.unconstrained_response_format);
     const GenerationRequest& request = unconstrained ? *unconstrained : incoming;
     if (!request.cache_prompt) { cache_participation = CacheParticipation::Disabled; }
     StagedRequest staged;
     PreparedRequest& prepared               = staged.prepared;
-    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, options_);
+    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, settings);
     ninfer::RequestOptions request_options  = to_request_options(
-        request, options_, semantics, cache_participation == CacheParticipation::ReadWrite);
+        request, settings, semantics, cache_participation == CacheParticipation::ReadWrite);
     request_options.ngram_session        = request.ngram_session;
     prepared.thinking_budget             = request_options.execution.thinking.budget;
     prepared.reasoning_effort            = semantics.reasoning_effort;
@@ -704,7 +711,7 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
     prepared.requested_preserve_thinking = semantics.requested_preserve_thinking;
     prepared.parallel_tool_calls         = request.parallel_tool_calls;
     const bool request_has_media         = request.media_item_count() != 0;
-    if (request_has_media && !options_.enable_vision) {
+    if (request_has_media && !settings.enable_vision) {
         const std::invalid_argument error("Vision is disabled for this server");
         throw_invalid_input(error, "vision_disabled");
     }
@@ -745,11 +752,11 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
                 std::chrono::duration<double>(Clock::now() - acquisition_started).count();
         } else {
             std::size_t remaining_media_bytes =
-                std::min(options_.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
+                std::min(settings.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
             ninfer::PromptInput input =
                 to_prompt_input(request, semantics, [&](const ContentPart& part) {
                     return acquire_media(part, prepared.lifetime->deadline, is_cancelled,
-                                         remaining_media_bytes, options_.media_url_max_bytes);
+                                         remaining_media_bytes, settings.media_url_max_bytes);
                 });
             std::vector<PromptCacheMarker> protocol_markers =
                 std::move(input.context_cache.markers);
@@ -763,8 +770,8 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
                 input.context_cache.allow_engine_automatic_shared_prefixes &&
                 protocol_allows_engine_automatic;
             input.context_cache.allow_engine_prefix_grid =
-                input.context_cache.allow_engine_prefix_grid || options_.auto_prefix_grid;
-            if (options_.derive_session_keys && !input.context_cache.session_key &&
+                input.context_cache.allow_engine_prefix_grid || settings.auto_prefix_grid;
+            if (settings.derive_session_keys && !input.context_cache.session_key &&
                 cache_participation == CacheParticipation::ReadWrite) {
                 input.context_cache.session_key = derived_session_key(request);
             }
@@ -791,9 +798,9 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
             // still open a thinking block: the budget and the loop guard hold for it as well.
             request_options.execution.thinking.budget = request.thinking_budget
                                                             ? request.thinking_budget
-                                                            : options_.default_thinking_budget;
-            request_options.execution.thinking.answer_reserve = options_.thinking_answer_reserve;
-            request_options.execution.thinking.loop = options_.reasoning_loop;
+                                                            : settings.default_thinking_budget;
+            request_options.execution.thinking.answer_reserve = settings.thinking_answer_reserve;
+            request_options.execution.thinking.loop = settings.reasoning_loop;
             prepared.thinking_budget                = request_options.execution.thinking.budget;
         }
         if (!prepared.enable_thinking) {
@@ -833,23 +840,25 @@ StagedRequest GenerationService::stage_impl(const GenerationRequest& incoming,
 }
 
 int GenerationService::count_prompt_tokens(const GenerationRequest& request,
-                                           std::function<bool()> is_cancelled) const {
+                                           std::function<bool()> is_cancelled,
+                                           const ServeOptions* defaults) const {
+    const ServeOptions& settings = defaults ? *defaults : options_;
     const bool request_has_media = request.media_item_count() != 0;
-    if (request_has_media && !options_.enable_vision) {
+    if (request_has_media && !settings.enable_vision) {
         const std::invalid_argument error("Vision is disabled for this server");
         throw_invalid_input(error, "vision_disabled");
     }
     const std::shared_ptr<RequestLifetime> lifetime = acquire_lifetime(
         count_capacity_, DeadlinePolicy::ClientPendingTimeout, "token count queue is full");
     const Clock::time_point deadline        = lifetime->deadline;
-    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, options_);
+    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, settings);
     try {
         std::size_t remaining_media_bytes =
-            std::min(options_.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
+            std::min(settings.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
         ninfer::PromptInput input =
             to_prompt_input(request, semantics, [&](const ContentPart& part) {
                 return acquire_media(part, deadline, is_cancelled, remaining_media_bytes,
-                                     options_.media_url_max_bytes);
+                                     settings.media_url_max_bytes);
             });
         check_preparation_control(deadline, is_cancelled);
         const PreparationControl control{
@@ -868,23 +877,25 @@ int GenerationService::count_prompt_tokens(const GenerationRequest& request,
 }
 
 std::string GenerationService::render_prompt(const GenerationRequest& request,
-                                             std::function<bool()> is_cancelled) const {
+                                             std::function<bool()> is_cancelled,
+                                             const ServeOptions* defaults) const {
+    const ServeOptions& settings = defaults ? *defaults : options_;
     const bool request_has_media = request.media_item_count() != 0;
-    if (request_has_media && !options_.enable_vision) {
+    if (request_has_media && !settings.enable_vision) {
         const std::invalid_argument error("Vision is disabled for this server");
         throw_invalid_input(error, "vision_disabled");
     }
     const std::shared_ptr<RequestLifetime> lifetime = acquire_lifetime(
         count_capacity_, DeadlinePolicy::ClientPendingTimeout, "token count queue is full");
     const Clock::time_point deadline        = lifetime->deadline;
-    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, options_);
+    const ResolvedPromptSemantics semantics = resolve_prompt_semantics(request, settings);
     try {
         std::size_t remaining_media_bytes =
-            std::min(options_.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
+            std::min(settings.max_request_bytes, ninfer::kMaximumPromptMediaBytes);
         ninfer::PromptInput input =
             to_prompt_input(request, semantics, [&](const ContentPart& part) {
                 return acquire_media(part, deadline, is_cancelled, remaining_media_bytes,
-                                     options_.media_url_max_bytes);
+                                     settings.media_url_max_bytes);
             });
         const PreparationControl control{
             .deadline     = deadline,

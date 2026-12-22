@@ -244,8 +244,9 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
     OpenAIResponsesResolvedPrompt resolved;
     ModelRegistry::Lease lease;
     const std::string id = new_openai_response_id();
+    const auto defaults   = defaults_.load();
     try {
-        const RequestLimits limits = request_limits(options_);
+        const RequestLimits limits = request_limits(*defaults);
         const auto body            = parse_json_body(req);
         request                    = parse_openai_responses_create_request(body, limits);
         resolved = resolve_openai_responses_prompt(request.prompt, openai_responses_store_, id,
@@ -278,7 +279,8 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         prepared = service->prepare(
             resolved.generation,
             request.stream ? GenerationConsumerMode::Streaming : GenerationConsumerMode::Aggregate,
-            {}, [&req] { return client_disconnected(req); }, std::move(resolved.cache_hints));
+            {}, [&req] { return client_disconnected(req); }, std::move(resolved.cache_hints),
+            defaults.get());
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         enroll_answer_now(prepared, resolved.generation, res);
     } catch (const ApiException& exception) {
@@ -525,15 +527,16 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
 }
 
 void HttpServer::handle_response_input_tokens(const httplib::Request& req, httplib::Response& res) {
+    const auto defaults = defaults_.load();
     try {
-        const RequestLimits limits = request_limits(options_);
+        const RequestLimits limits = request_limits(*defaults);
         OpenAIResponsesPromptRequest request =
             parse_openai_responses_input_tokens_request(parse_json_body(req), limits);
         const ModelRegistry::Lease lease = lease_model(request.model, req);
         OpenAIResponsesResolvedPrompt resolved =
             resolve_openai_responses_prompt(request, openai_responses_store_, std::nullopt, false);
         const int tokens = lease.service().count_prompt_tokens(
-            resolved.generation, [&req] { return client_disconnected(req); });
+            resolved.generation, [&req] { return client_disconnected(req); }, defaults.get());
         res.set_content(make_openai_response_input_tokens_body(tokens), "application/json");
     } catch (const ApiException& exception) {
         write_openai_error(res, responses_error(exception.error()));

@@ -54,6 +54,16 @@ httplib::Server::HandlerResponse handle_unrendered_http_error(const ServeOptions
 [[nodiscard]] bool matches_bearer_credential(std::string_view authorization,
                                              std::string_view api_key) noexcept;
 
+// The launcher's control plane: POST /ninfer/model/defaults replaces the mutable ServeOptions
+// fields of every later request, without a restart. The body is a JSON array of serving
+// options; the request must carry the launcher token in X-NInfer-Launcher, and the route is
+// registered only when NINFER_LAUNCHER_TOKEN is set. The options outside the mutable set still
+// need a restart and are refused. Returns the new defaults, or null when the request was
+// refused, in which case the response carries the refusal.
+[[nodiscard]] std::shared_ptr<const ServeOptions>
+model_defaults_update(const ServeOptions& base, const std::string& token,
+                      const httplib::Request& req, httplib::Response& res);
+
 // Anthropic SDKs append /v1/<endpoint> to their base URL, so a client given the OpenAI-style base
 // URL that already ends in /v1 requests /v1/v1/<endpoint>. Every /v1 API route also answers there:
 // api_route_pattern("/messages") matches /v1/messages and /v1/v1/messages without adding a capture
@@ -274,6 +284,11 @@ private:
     std::thread startup_listener_;
     std::atomic<bool> startup_listener_result_{false};
     ServeOptions options_;
+    // Runtime defaults for later requests, replaced by POST /ninfer/model/defaults (registered
+    // only when NINFER_LAUNCHER_TOKEN is set). Handlers load one snapshot per request and pass it
+    // to the service, so the mutable ServeOptions fields change without a restart.
+    std::atomic<std::shared_ptr<const ServeOptions>> defaults_{
+        std::make_shared<const ServeOptions>(options_)};
     // The graceful-stop hook for POST /shutdown; null when --admin-token is unset, in which
     // case the route is not registered at all.
     std::function<void()> shutdown_handler_;

@@ -16,8 +16,11 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/logger.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <exception>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -612,6 +615,60 @@ void HttpServer::register_delete(const std::string& pattern, httplib::Server::Ha
     });
 }
 
+std::shared_ptr<const ServeOptions>
+model_defaults_update(const ServeOptions& base, const std::string& token,
+                      const httplib::Request& req, httplib::Response& res) {
+    if (req.get_header_value("X-NInfer-Launcher") != token) {
+        res.status = 403;
+        return {};
+    }
+    try {
+        auto args = nlohmann::json::parse(req.body).get<std::vector<std::string>>();
+        if (args.size() > 24) { throw std::invalid_argument("Too many default options"); }
+        for (const auto& arg : args) {
+            if (arg.find('\0') != std::string::npos) {
+                throw std::invalid_argument("Invalid option");
+            }
+            if (!arg.starts_with("--")) { continue; }
+            // The mutable serving defaults. Every other option shapes the engine or the
+            // model and needs a restart.
+            static constexpr std::string_view allowed[] = {
+                "--default-max-tokens", "--default-thinking-budget", "--no-thinking",
+                "--preserve-thinking",  "--no-prefix-reuse",         "--greedy",
+                "--temperature",        "--top-p",                   "--top-k",
+                "--min-p",              "--presence-penalty",       "--frequency-penalty",
+                "--seed",
+            };
+            const std::string_view option(arg);
+            if (std::find(allowed, allowed + std::size(allowed), option) ==
+                allowed + std::size(allowed)) {
+                throw std::invalid_argument("Option requires restart");
+            }
+        }
+        // The options are parsed by the serving parser, which reads them from an argv; the
+        // artifact is a placeholder the parser does not open.
+        args.insert(args.begin(), {"ninfer-serve", "model.ninfer"});
+        std::vector<char*> argv;
+        for (auto& arg : args) { argv.push_back(arg.data()); }
+        const ServeOptions values =
+            parse_serve_options(static_cast<int>(argv.size()), argv.data());
+        auto next         = std::make_shared<ServeOptions>(base);
+        next->default_max_tokens       = values.default_max_tokens;
+        next->default_thinking_budget = values.default_thinking_budget;
+        next->enable_thinking         = values.enable_thinking;
+        next->preserve_thinking       = values.preserve_thinking;
+        next->allow_prefix_reuse      = values.allow_prefix_reuse;
+        next->greedy                  = values.greedy;
+        next->sampling_overrides      = values.sampling_overrides;
+        res.set_content("{}", "application/json");
+        return next;
+    } catch (const std::exception& exception) {
+        res.status = 400;
+        res.set_content(nlohmann::json({{"error", exception.what()}}).dump(), "application/json");
+        return {};
+    }
+}
+
 void HttpServer::register_routes() {
     server_.set_error_handler([this](const httplib::Request& request, httplib::Response& response) {
         return handle_unrendered_http_error(options_, request, response);
@@ -690,6 +747,20 @@ void HttpServer::register_routes() {
 
     server_.Get("/health",
                 [this](const httplib::Request&, httplib::Response& res) { handle_health(res); });
+    // Runtime model defaults: POST /ninfer/model/defaults replaces the mutable ServeOptions
+    // fields of every later request, without a restart. Registered only when
+    // NINFER_LAUNCHER_TOKEN is set; each request must carry that token in X-NInfer-Launcher.
+    // The allowed options are the mutable serving defaults; everything else still needs a
+    // restart.
+    if (const char* key = std::getenv("NINFER_LAUNCHER_TOKEN"); key && *key) {
+        register_post("/ninfer/model/defaults",
+                      [this, token = std::string(key)](const httplib::Request& req,
+                                                       httplib::Response& res) {
+                          if (auto next = model_defaults_update(options_, token, req, res)) {
+                              defaults_.store(std::move(next));
+                          }
+                      });
+    }
     server_.Get(api_route_pattern("/load"),
                 [this](const httplib::Request& req, httplib::Response& res) {
                     handle_load(req, res);
@@ -1262,20 +1333,24 @@ void HttpServer::handle_props(const httplib::Request& req, httplib::Response& re
         write_openai_error(res, exception.error());
         return;
     }
-    GenerationService& service          = lease.service();
-    const ServeOptions& options         = service.options();
+    GenerationService& service = lease.service();
+    // The mutable defaults are the server's live ones, which a launcher may have replaced since
+    // the model was loaded; the model's own settings (its path, its modalities) are its own.
+    const auto defaults                 = defaults_.load();
+    const ServeOptions& model_options   = service.options();
     const ModelFacts facts              = model_facts(lease);
     const ninfer::SamplingPreset preset = service.sampling_defaults().for_mode(
-        options.enable_thinking == false ? ninfer::SamplingMode::NonThinking
-                                         : ninfer::SamplingMode::Thinking);
-    const ninfer::SamplingOverrides& overrides = options.sampling_overrides;
+        defaults->enable_thinking == false ? ninfer::SamplingMode::NonThinking
+                                            : ninfer::SamplingMode::Thinking);
+    const ninfer::SamplingOverrides& overrides = defaults->sampling_overrides;
     // llama.cpp's -1 means "no fixed cap": without --default-max-tokens each request's budget is
     // derived from its prompt and the lane share, so no single number applies.
-    const int n_predict   = options.default_max_tokens.value_or(-1);
+    const int n_predict   = defaults->default_max_tokens.value_or(-1);
     nlohmann::json params = {
         {"n_predict", n_predict},
         {"max_tokens", n_predict},
-        {"temperature", options.greedy ? 0.0F : overrides.temperature.value_or(preset.temperature)},
+        {"temperature",
+         defaults->greedy ? 0.0F : overrides.temperature.value_or(preset.temperature)},
         {"top_k", overrides.top_k.value_or(preset.top_k)},
         {"top_p", overrides.top_p.value_or(preset.top_p)},
         {"min_p", overrides.min_p.value_or(preset.min_p)},
@@ -1291,8 +1366,8 @@ void HttpServer::handle_props(const httplib::Request& req, httplib::Response& re
           {"params", std::move(params)}}},
         {"total_slots", facts.capacity.max_concurrency},
         {"model_alias", lease.model()},
-        {"model_path", options.artifact_path},
-        {"modalities", {{"vision", options.enable_vision}, {"audio", false}}},
+        {"model_path", model_options.artifact_path},
+        {"modalities", {{"vision", model_options.enable_vision}, {"audio", false}}},
         {"build_info",
          "ninfer " + options_.build_version +
              (options_.build_toolchain.empty() ? "" : " (" + options_.build_toolchain + ")")},

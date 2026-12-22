@@ -234,8 +234,11 @@ public:
     }
 
     // The prompt a chat request renders to, as text (/apply-template); generation does not run.
+    // `defaults` is the runtime default snapshot of POST /ninfer/model/defaults; null reads the
+    // startup options_.
     [[nodiscard]] std::string render_prompt(const GenerationRequest& request,
-                                            std::function<bool()> is_cancelled) const;
+                                            std::function<bool()> is_cancelled,
+                                            const ServeOptions* defaults = nullptr) const;
 
     // Model residency (--model-suspend).
     ninfer::ResidencyStatus suspend(std::optional<bool> auto_resume) {
@@ -283,13 +286,15 @@ public:
                                           GenerationConsumerMode consumer_mode,
                                           ninfer::GenerationObservationOptions observation = {},
                                           std::function<bool()> is_cancelled               = {},
-                                          ContextCacheHints context_cache = {}) const;
+                                          ContextCacheHints context_cache                  = {},
+                                          const ServeOptions* defaults                     = nullptr) const;
     // prepare() up to the Engine submission, which submit_group() makes.
     [[nodiscard]] StagedRequest stage(const GenerationRequest& req,
                                       GenerationConsumerMode consumer_mode,
                                       ninfer::GenerationObservationOptions observation = {},
                                       std::function<bool()> is_cancelled               = {},
-                                      ContextCacheHints context_cache                  = {}) const;
+                                      ContextCacheHints context_cache                  = {},
+                                      const ServeOptions* defaults                     = nullptr) const;
     // Submits staged requests at once, in order: they enter the Engine's queue together, so a
     // Qwen3.5-core Engine runs the last prompt chunks of short ones in one shared prefill pass.
     [[nodiscard]] std::vector<PreparedRequest> submit_group(std::vector<StagedRequest> staged) const;
@@ -300,7 +305,8 @@ public:
     [[nodiscard]] StagedRequest stage_read(const BranchRead& read,
                                            ninfer::GenerationObservationOptions observation,
                                            std::function<bool()> is_cancelled,
-                                           const ContextCacheHints& context_cache) const;
+                                           const ContextCacheHints& context_cache,
+                                           const ServeOptions* defaults = nullptr) const;
     // Reads the first token of several one-token reads that share a prefix as one Engine request
     // (ninfer::Engine::submit_branches): the prefix runs once and each read's own tokens run as a
     // block over it. The first read is staged as stage_read() does and holds the request's ingress
@@ -312,7 +318,8 @@ public:
     [[nodiscard]] PreparedRequest submit_branches(std::span<const BranchRead> reads,
                                                   ninfer::GenerationObservationOptions observation,
                                                   std::function<bool()> is_cancelled,
-                                                  const ContextCacheHints& context_cache) const;
+                                                  const ContextCacheHints& context_cache,
+                                                  const ServeOptions* defaults = nullptr) const;
 
     [[nodiscard]] bool runs_branches() const { return engine_->runs_branches(); }
     // ninfer::Engine::scores_prompts: whether a request may set prompt_logprobs.
@@ -326,7 +333,8 @@ public:
     void acquire_read_media(std::span<ContentPart*> media, std::size_t maximum_bytes,
                             std::function<bool()> is_cancelled) const;
     [[nodiscard]] int count_prompt_tokens(const GenerationRequest& req,
-                                          std::function<bool()> is_cancelled = {}) const;
+                                          std::function<bool()> is_cancelled = {},
+                                          const ServeOptions* defaults       = nullptr) const;
 
     // Consumes prepared.generation. A PreparedRequest is single-use.
     GenerationOutcome run(PreparedRequest& prepared, const StreamSink* sink,
@@ -355,7 +363,8 @@ private:
     stage_impl(const GenerationRequest& req, GenerationConsumerMode consumer_mode,
                  ninfer::GenerationObservationOptions observation,
                  std::function<bool()> is_cancelled, ContextCacheHints context_cache,
-                 CacheParticipation cache_participation, DeadlinePolicy deadline_policy) const;
+                 CacheParticipation cache_participation, DeadlinePolicy deadline_policy,
+                 const ServeOptions* defaults = nullptr) const;
     [[nodiscard]] std::shared_ptr<RequestLifetime>
     acquire_request_lifetime(DeadlinePolicy deadline_policy) const;
     [[nodiscard]] std::shared_ptr<RequestLifetime>

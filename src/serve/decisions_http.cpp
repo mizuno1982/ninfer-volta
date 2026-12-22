@@ -28,6 +28,7 @@ HttpServer::DecisionExecutionResult HttpServer::execute_decisions(
     DecisionRequest& request, GenerationRequest* conversation, ModelRegistry::Lease& lease,
     const httplib::Request& req, const char* protocol,
     std::function<bool(std::size_t, const DecisionAnswer&)> should_escalate) {
+    const auto defaults = defaults_.load();
     std::vector<DecisionLabels> labels;
     // Each question's reads (decision_read_nodes): its label characters as the model's tokens,
     // each one token.
@@ -135,8 +136,8 @@ HttpServer::DecisionExecutionResult HttpServer::execute_decisions(
         std::optional<PreparedRequest> branched;
         if (service.runs_branches() && text_only_reads(reads)) {
             try {
-                branched.emplace(
-                    service.submit_branches(reads, {.phase_timings = true}, cancelled, read_cache));
+                branched.emplace(service.submit_branches(reads, {.phase_timings = true}, cancelled,
+                                                         read_cache, defaults.get()));
             } catch (const std::length_error&) {
                 // A read longer past the state than one shared pass holds: the windows read them.
             }
@@ -173,7 +174,7 @@ HttpServer::DecisionExecutionResult HttpServer::execute_decisions(
             std::vector<StagedRequest> staged;
             for (std::size_t index = begin; index < end; ++index) {
                 staged.push_back(service.stage_read(reads[index], {.phase_timings = true},
-                                                    cancelled, read_cache));
+                                                    cancelled, read_cache, defaults.get()));
             }
             std::vector<PreparedRequest> batch = service.submit_group(std::move(staged));
             std::vector<std::shared_ptr<RequestLifecycle>> lifecycles;
@@ -226,7 +227,8 @@ HttpServer::DecisionExecutionResult HttpServer::execute_decisions(
             std::vector<StagedRequest> staged;
             for (std::size_t index = begin; index < end; ++index) {
                 staged.push_back(service.stage(requests[index], GenerationConsumerMode::Aggregate,
-                                               {.phase_timings = true}, cancelled, read_cache));
+                                               {.phase_timings = true}, cancelled, read_cache,
+                                               defaults.get()));
             }
             std::vector<PreparedRequest> batch = service.submit_group(std::move(staged));
             std::vector<std::shared_ptr<RequestLifecycle>> lifecycles;
@@ -558,6 +560,7 @@ void HttpServer::handle_decisions(const httplib::Request& req, httplib::Response
                                   DecisionDialect dialect) {
     const bool system_one = dialect == DecisionDialect::SystemOne;
     const char* protocol  = system_one ? "systemone" : "openai_decisions";
+    const auto defaults   = defaults_.load();
     try {
         const RequestJson body = parse_json_body(req);
         DecisionRequest request =
@@ -568,7 +571,7 @@ void HttpServer::handle_decisions(const httplib::Request& req, httplib::Response
         if (request.conversation) {
             try {
                 conversation =
-                    parse_chat_completion_request(*request.conversation, request_limits(options_))
+                    parse_chat_completion_request(*request.conversation, request_limits(*defaults))
                         .generation;
             } catch (ApiException& exception) {
                 ApiError error = exception.error();

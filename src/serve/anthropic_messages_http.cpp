@@ -17,12 +17,13 @@ namespace ninfer::serve {
 void HttpServer::handle_count_tokens(const httplib::Request& req, httplib::Response& res) {
     const std::string request_id = new_anthropic_request_id();
     res.set_header("request-id", request_id);
+    const auto defaults = defaults_.load();
     try {
         const AnthropicCountTokensRequest request =
             parse_anthropic_count_tokens_request(parse_json_body(req));
         const ModelRegistry::Lease lease = lease_model(anthropic_model(request.model), req);
         const int input_tokens           = lease.service().count_prompt_tokens(
-            request.generation, [&req] { return client_disconnected(req); });
+            request.generation, [&req] { return client_disconnected(req); }, defaults.get());
         res.set_content(make_anthropic_count_tokens_response(input_tokens), "application/json");
     } catch (const ApiException& exception) {
         write_anthropic_error(res, exception.error(), request_id);
@@ -42,8 +43,9 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
     res.set_header("request-id", request_id);
 
     AnthropicMessagesRequest request;
+    const auto defaults = defaults_.load();
     try {
-        const RequestLimits limits       = request_limits(options_);
+        const RequestLimits limits       = request_limits(*defaults);
         const auto body                  = parse_json_body(req);
         request                          = parse_anthropic_messages_request(body, limits);
         request.generation.ngram_session = resolve_ngram_session(req, body, options_);
@@ -79,7 +81,8 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
         prepared            = service->prepare(request.generation,
                                                request.stream ? GenerationConsumerMode::Streaming
                                                               : GenerationConsumerMode::Aggregate,
-                                               {}, [&req] { return client_disconnected(req); });
+                                               {}, [&req] { return client_disconnected(req); }, {},
+                                               defaults.get());
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         enroll_answer_now(prepared, request.generation, res);
     } catch (const ApiException& exception) {
