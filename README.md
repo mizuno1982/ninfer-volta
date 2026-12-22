@@ -37,17 +37,24 @@ upstream fork. This fork's own history starts 2026-12-20.
 > [scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) advances it.
 
 The built-in [web monitor](docs/server-endpoints.md#web-monitor) is served at `/monitor`: one static
-page whose every figure is parsed client-side from `GET /metrics`, with no sidecar. Idle and
-mid-generation on the two-card reference host:
+page, no sidecar. Its gauge cards are parsed client-side from `GET /metrics`; its Recent requests
+and Model log cards are served by the engine from the request history (`GET /monitor/requests` and
+`GET /monitor/log`, key-gated, seeded from `--request-log-jsonl` at startup); and the Chat tab posts
+a typed prompt to `POST /v1/chat/completions` from the browser with the key the page holds. Cards
+drag to rearrange, remembered in the browser. Generating, and the Chat tab, on the two-card
+reference host:
 
-![NInfer-volta web monitor, idle: 142 t/s decode, 95% MTP draft acceptance, GPUs idle](docs/assets/monitor-idle.png)
+![NInfer-volta web monitor while generating: 141.8 t/s decode, 75.5% MTP draft acceptance, 100% prefix-cache hit, Recent requests rows served from the engine's history](docs/assets/monitor-dashboard.png)
 
-![NInfer-volta web monitor, generating: 4,319 t/s prefill, GPU 0 at 43%, 89% MTP draft acceptance](docs/assets/monitor-generating.png)
+![NInfer-volta web monitor Chat tab: a typed prompt answered in the browser with the page's API key](docs/assets/monitor-chat.png)
 
 ## What's New
 
 <!-- Novelties only: a new model, family, artifact, platform, option, endpoint, format or mode, or a measured speedup of a path that worked. No fixes of any kind (crashes, wrong output, failed starts, missed cases, regressions and the speedups that win them back, the options and defaults they bring), no guards, diagnostics, internal, CI, build, test or documentation changes, and no chronicle: a date without a novelty gets no line. One line per date, a few words per item, each linked to the document with its details; the item explains nothing: no descriptions, mechanisms, conditions, option values, model lists, measurements or hardware. Full rule: CONTRIBUTING.md, "Documentation describes the current state". -->
 
+- **2026-12-22:** the [runtime model defaults](docs/serving.md#runtime-model-defaults) endpoint;
+  the monitor's [request-history feeds and Chat tab](docs/server-endpoints.md#web-monitor); the
+  [still-image decode fast paths](docs/maintainer/volta-v042-porting.md).
 - **2026-12-21:** the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`; the
   [`sm_70` image](#docker) in the GitHub Container Registry and in the release assets; [Linux
   weight uploads](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache) reuse
@@ -91,8 +98,6 @@ mid-generation on the two-card reference host:
   available with its own Engram table.
 - **2026-12-13:** Qwen4 and Flash-Next can [reuse image
   embeddings](docs/media.md#vision-embedding-cache) across requests.
-- **2026-12-12:** [Qwen4](docs/qwen4-performance.md#long-contexts-with-device-experts) generates
-  tokens faster in long conversations.
 - [Full changelog](./CHANGELOG)
 
 The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-21)
@@ -643,9 +648,9 @@ architecture are marked.
   ([LoRA adapters and control vectors](docs/serving.md#lora-adapters-and-control-vectors)).
 - `GET /stats` and a [monitoring dashboard](tools/monitor/README.md), request logs with rotation,
   and llama.cpp's WebUI, built into the Linux packages and the Docker images.
-- **Built-in web monitor.** `GET /monitor` serves one static page whose every figure is
-  parsed client-side from `GET /metrics` -- live throughput, KV gauge, per-device GPU stats,
-  request counters -- with no sidecar and no endpoint of its own
+- **Built-in web monitor.** `GET /monitor` serves one static page -- live throughput, KV gauge,
+  per-device GPU stats, request counters -- with no sidecar; its Recent requests and Model log
+  cards come from the engine's request history over two key-gated routes
   ([Web monitor](docs/server-endpoints.md#web-monitor)).
 
 </details>
@@ -719,8 +724,10 @@ Notes on scope:
 ## Docker
 
 **This fork publishes an `sm_70`-only Docker image** in two places: the GitHub Container Registry
-(`ghcr.io/mizuno1982/ninfer-volta:sm70`) and the release assets. The image is built from this
-repository's `Dockerfile` with CUDA 12.8.1 and `sm_70` alone. The upstream
+(`ghcr.io/mizuno1982/ninfer-volta:sm70` tracks the newest `sm_70` build; the dated
+`:sm70-2026-12-22-16` pins build 2026-12-22-16) and the release assets (the `v0.1.2` asset holds
+the 2026-12-21-14 build). The image is built from this repository's `Dockerfile` with CUDA 12.8.1
+and `sm_70` alone. The upstream
 `ghcr.io/iamwavecut/ninfer-all` images are multi-architecture releases of NInfer-all, not of this
 fork. Pull the registry image, load the release asset, or build it locally from this tree:
 
@@ -773,8 +780,10 @@ The build keeps its object files in a BuildKit cache mount and deletes the build
 configurations, so a rebuild does not pile them up.
 
 The image serves the [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`: one static
-page whose every figure is parsed client-side from the engine's own `/metrics`. It asks for the
-API key on its first screen, because `/metrics` is behind the same bearer key the API uses.
+page whose gauge cards are parsed client-side from the engine's own `/metrics` and whose Recent
+requests and Model log cards the engine serves from its request history. It asks for the API key on
+its first screen, because `/metrics` and the history routes are behind the same bearer key the API
+uses.
 
 The host needs a compatible NVIDIA driver and the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).

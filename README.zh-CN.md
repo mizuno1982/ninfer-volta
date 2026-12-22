@@ -23,16 +23,19 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 > **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。已在 V100 主机上运行：在两块 Tesla V100-SXM2-16GB 上，它与同一引擎的生产 `ninfer-all` 镜像表现一致（[性能](#性能)）。继承自上游的每一个性能数字都在其他 GPU 上测得，并已如此标注。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
 > 构建标识为 `Ninfer-volta v0.1.2 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
 
-内置的 [Web 监控面板](docs/server-endpoints.md#web-monitor) 在 `/monitor` 提供服务：一个静态页面，其每一张图表都在浏览器端由 `GET /metrics` 解析而来，没有 sidecar。双卡参考主机上，空闲与生成中：
+内置的 [Web 监控面板](docs/server-endpoints.md#web-monitor) 在 `/monitor` 提供服务：一个静态页面，没有 sidecar。仪表盘卡片在浏览器端由 `GET /metrics` 解析；Recent requests 与 Model log 卡片由引擎从请求历史服务（`GET /monitor/requests` 与 `GET /monitor/log`，受 key 保护，启动时从 `--request-log-jsonl` 种子化）；Chat 标签页在浏览器里把输入的提示词用页面持有的 key 发到 `POST /v1/chat/completions`。卡片可拖动排序，浏览器记住布局。双卡参考主机上，生成中与 Chat 标签页：
 
-![NInfer-volta Web 监控面板，空闲：解码 142 t/s，MTP 草稿接受率 95%，GPU 空闲](docs/assets/monitor-idle.png)
+![NInfer-volta Web 监控面板，生成中：解码 141.8 t/s，MTP 草稿接受率 75.5%，前缀缓存命中 100%，Recent requests 由引擎的请求历史服务](docs/assets/monitor-dashboard.png)
 
-![NInfer-volta Web 监控面板，生成中：预填充 4,319 t/s，GPU 0 负载 43%，MTP 草稿接受率 89%](docs/assets/monitor-generating.png)
+![NInfer-volta Web 监控面板 Chat 标签页：在浏览器里用页面的 API key 提问并得到回答](docs/assets/monitor-chat.png)
 
 ## 更新内容
 
 <!-- 仅记录新颖性：新模型、家族、工件、平台、选项、端点、格式或模式，或某条已打通路径的实测加速。不记录任何修复（崩溃、错误输出、启动失败、漏判情形、回归及其挽回速度的加速、随之而来的选项与默认值），不记录 guards、诊断、内部、CI、构建、测试或文档变更，也不记年表：没有新颖性的日期不占一行。每个日期一行，每项数词，各链接到载有细节的文档；条目不作解释：无描述、机制、条件、选项值、模型列表、测量或硬件。完整规则见 CONTRIBUTING.md "Documentation describes the current state"。 -->
 
+- **2026-12-22：** [运行时模型默认值](docs/serving.md#runtime-model-defaults)端点；监控面板的
+  [请求历史馈送与 Chat 标签页](docs/server-endpoints.md#web-monitor)；
+  [静帧图解码快速路径](docs/maintainer/volta-v042-porting.md)。
 - **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)；[Linux 权重上传](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache)复用文件缓存中的块。
 - **2026-12-20：** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#版本与构建标识) `Ninfer-volta v0.1.2 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)；[AnyJev 决策、选项标定与共享推理上限](docs/decisions.md#anyjev-compatibility)；更多分词器上[最多 255 个选项](docs/decisions.md#typed-decisions)；[AVX 专家计算](docs/flash-experts.md#the-cpu-share)；[PTQ1_0 矩阵乘积](docs/gguf.md#ptq1_0-matrix-products)；PLE 与 Engram 的 [RAM 读取更快](docs/flash-tables.md#reads-from-ram)。
 - **2026-12-19：** 放不下的主机专家[留在 RAM 中](docs/flash-experts.md#host-experts-that-do-not-all-fit)；Qwen3.8-27B、Qwen3.6-35B-A3B 与 DeepSeek-V4.1 [默认起草](docs/options.md#--spec)；[Inkling 2](docs/inkling2.md#what-runs)与 [DeepSeek-V4.1](docs/deepseek-v41.md#images) 的图像编码更快；Flint 与 Inkling 2 [多出六种 KV 格式](docs/memory.md#sealed-kv)；Flint、Gemma 4、DeepSeek-V4.1-Flash 与 Inkling 2 的序列[共享注意力缓存](docs/memory.md#shared-growing-caches)；`/v1/completions` 配合 `echo` 可取[提示词 log 概率](docs/server-options.md#--prompt-logprobs)；[流水线阶段在有空闲请求槽时继续读取单一提示词](docs/maintainer/pipeline-stages.md#overlapped-prompt-chunks)；[Flash-Next 磁盘专家](docs/flash-experts.md#long-prompts-with-disk-experts)可共享提示词调用并重放解码图。
@@ -42,7 +45,6 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 - **2026-12-15：** [聊天设置](docs/maintainer/launcher-profiles.md)推荐适合你的 GPU 的模型。
 - **2026-12-14：** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) 已提供，并带自己的 Engram 表。
 - **2026-12-13：** Qwen4 与 Flash-Next 可跨请求[复用图像嵌入](docs/media.md#vision-embedding-cache)。
-- **2026-12-12：** [Qwen4](docs/qwen4-performance.md#long-contexts-with-device-experts)在长对话中生成 token 更快。
 - [完整变更日志](./CHANGELOG)
 
 基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；上表条目列出的是该分支新增的内容与随基座一同继承的内容，完整记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库。
@@ -346,7 +348,7 @@ DeepSeek-V4.1-Flash 模型读取 Engram 表，即发布的 IQ4_NL 行配热行 p
 - **一个服务器后多个模型。** 用 `--models-dir` 或 llama.cpp 风格的 `--models-preset`，`ninfer-serve` 是一个带 llama.cpp 模型 API 的路由器；`--model-suspend` 时模型休眠而非卸载：一块 24 GB RTX 3090 上两个 27B 模型以 1.8 s 换入，而非 11.6 s 冷加载（[多模型](docs/serving.md#several-models-router)）。
 - **控制向量与方向 LoRA adapter。** Qwen3.5 核心模型加载 llama.cpp 控制向量与消融工具写出的秩一 LoRA adapter（如 AtomicChat 为 Ternary Bonsai 2 27B 的）；请求经 llama.cpp 的 `lora` 字段设置 adapter 缩放（[LoRA adapter 与控制向量](docs/serving.md#lora-adapters-and-control-vectors)）。
 - `GET /stats` 与[监控面板](tools/monitor/README.md)、带轮转的请求日志、llama.cpp 的 WebUI，内置于 Linux 包与 Docker 镜像。
-- **内置 Web 监控面板。** `GET /monitor` 提供一个静态页面，其每一张图表都在浏览器端由 `GET /metrics` 解析而来——实时吞吐、KV 占用、每卡 GPU 状态、请求计数——没有 sidecar，也没有自己的端点（[Web 监控面板](docs/server-endpoints.md#web-monitor)）。
+- **内置 Web 监控面板。** `GET /monitor` 提供一个静态页面——实时吞吐、KV 占用、每卡 GPU 状态、请求计数——没有 sidecar；其 Recent requests 与 Model log 卡片来自引擎的请求历史，经两条受 key 保护的路由（[Web 监控面板](docs/server-endpoints.md#web-monitor)）。
 
 </details>
 
@@ -421,7 +423,7 @@ docker build -t ninfer-volta . --build-arg ARCHS=70
 
 构建把目标文件放在 BuildKit 缓存挂载里，并删除更早配置留下的构建树，因此重建不会堆积它们。
 
-镜像在 `/monitor` 提供 [Web 监控面板](docs/server-endpoints.md#web-monitor)：一个静态页面，其每一张图表都在浏览器端由引擎自身的 `/metrics` 解析而来。它在首屏询问 API key，因为 `/metrics` 与 API 一样受同一 bearer key 保护。
+镜像在 `/monitor` 提供 [Web 监控面板](docs/server-endpoints.md#web-monitor)：一个静态页面，其仪表盘卡片在浏览器端由引擎自身的 `/metrics` 解析，Recent requests 与 Model log 卡片由引擎从请求历史服务。它在首屏询问 API key，因为 `/metrics` 与历史路由一样受同一 bearer key 保护。
 
 主机需要兼容的 NVIDIA 驱动与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷及其 `/opt/ninfer/configs` 文件与上游镜像指南相同；只有嵌入的架构集不同（仅 `sm_70`）。继承的 `compose.yaml` 与 launcher profile 面向上游多架构镜像，未为本分支接线。
 
