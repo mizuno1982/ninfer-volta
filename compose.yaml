@@ -1,8 +1,9 @@
 # NInfer on Tesla V100 -- the Volta-only fork (sm_70, CUDA 12.x). The host needs the NVIDIA
-# Container Toolkit and a CUDA 12.x driver. The fork publishes an sm_70-only image (the
-# mizuno1982/ninfer-volta release v0.1.0, tag ninfer-volta:sm70); compose uses the local tag
-# ${NINFER_IMAGE:-ninfer-volta:sm70} and builds it from this directory when it is missing
-# (`docker compose build`, or `up --build`, compiles the single sm_70 backend first).
+# Container Toolkit and a CUDA 12.x driver. The fork publishes an sm_70-only image at
+# ghcr.io/mizuno1982/ninfer-volta:sm70 (the rolling tag of the newest build); compose uses
+# ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}, `docker compose pull` fetches the
+# registry image, and when it is missing `docker compose build` (or `up --build`) compiles the
+# single sm_70 backend and tags it with that name.
 #
 #   docker compose run --rm ninfer download qwen38-27b    fetch the model into ./models
 #   docker compose up -d --wait                           serve it on http://localhost:8080/v1
@@ -29,7 +30,7 @@ services:
   ninfer:
     build:
       context: .
-    image: ${NINFER_IMAGE:-ninfer-volta:sm70}
+    image: ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}
     # The web monitor answers at /monitor on the same port, its URL printed at startup.
     command: ["run", "qwen38-27b", "v100"]
     ports:
@@ -73,7 +74,7 @@ services:
   ninfer-w16:
     build:
       context: .
-    image: ${NINFER_IMAGE:-ninfer-volta:sm70}
+    image: ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}
     profiles: ["w16"]
     command: ["run", "w16", "v100"]
     ports:

@@ -789,8 +789,8 @@ The host needs a compatible NVIDIA driver and the
 The container's `serve`, `run`, `perplexity` and `calibrate` commands, its `/models`, `/cache` and
 `/grafts` volumes and its `/opt/ninfer/configs` files are as in the upstream image guide; only the
 embedded architecture set differs (`sm_70` alone). This repository's `compose.yaml` starts the
-release image (`NINFER_IMAGE` overrides its name), and its `w16` profile serves the W16 artifact
-([guide](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)).
+registry `sm_70` image (`NINFER_IMAGE` overrides its name), and its `w16` profile serves the W16
+artifact ([guide](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)).
 
 ## Building
 

@@ -425,7 +425,7 @@ docker build -t ninfer-volta . --build-arg ARCHS=70
 
 镜像在 `/monitor` 提供 [Web 监控面板](docs/server-endpoints.md#web-monitor)：一个静态页面，其仪表盘卡片在浏览器端由引擎自身的 `/metrics` 解析，Recent requests 与 Model log 卡片由引擎从请求历史服务。它在首屏询问 API key，因为 `/metrics` 与历史路由一样受同一 bearer key 保护。
 
-主机需要兼容的 NVIDIA 驱动与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷及其 `/opt/ninfer/configs` 文件与上游镜像指南相同；只有嵌入的架构集不同（仅 `sm_70`）。继承的 `compose.yaml` 与 launcher profile 面向上游多架构镜像，未为本分支接线。
+主机需要兼容的 NVIDIA 驱动与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷及其 `/opt/ninfer/configs` 文件与上游镜像指南相同；只有嵌入的架构集不同（仅 `sm_70`）。本仓库的 `compose.yaml` 默认启动注册表的 `sm_70` 镜像（`NINFER_IMAGE` 可覆盖其名称），其 `w16` profile 服务 W16 工件（[指南](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)）。
 
 ## 构建
 
