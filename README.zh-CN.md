@@ -38,227 +38,329 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
   [静帧图解码快速路径](docs/maintainer/volta-v042-porting.md)。
 - **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)；[Linux 权重上传](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache)复用文件缓存中的块。
 - **2026-12-20：** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#版本与构建标识) `Ninfer-volta v0.1.3 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)；[AnyJev 决策、选项标定与共享推理上限](docs/decisions.md#anyjev-compatibility)；更多分词器上[最多 255 个选项](docs/decisions.md#typed-decisions)；[AVX 专家计算](docs/flash-experts.md#the-cpu-share)；[PTQ1_0 矩阵乘积](docs/gguf.md#ptq1_0-matrix-products)；PLE 与 Engram 的 [RAM 读取更快](docs/flash-tables.md#reads-from-ram)。
-- **2026-12-19：** 放不下的主机专家[留在 RAM 中](docs/flash-experts.md#host-experts-that-do-not-all-fit)；Qwen3.8-27B、Qwen3.6-35B-A3B 与 DeepSeek-V4.1 [默认起草](docs/options.md#--spec)；[Inkling 2](docs/inkling2.md#what-runs)与 [DeepSeek-V4.1](docs/deepseek-v41.md#images) 的图像编码更快；Flint 与 Inkling 2 [多出六种 KV 格式](docs/memory.md#sealed-kv)；Flint、Gemma 4、DeepSeek-V4.1-Flash 与 Inkling 2 的序列[共享注意力缓存](docs/memory.md#shared-growing-caches)；`/v1/completions` 配合 `echo` 可取[提示词 log 概率](docs/server-options.md#--prompt-logp)；[MTP 前缀复用研究](docs/maintainer/volta-integration-research.md)。
-- **2026-12-18：** [Qwen3.8-Flash-Next 家族](docs/qwen38-flash-next.md) —— `Qwen4ExpForCausalLM`，从 GSQ-RCO GGUF 转换而来，专家在 GPU、固定主机内存带设备缓存、或在工件文件中读取；同几何的 [Flash-Next 稠密工件](docs/qwen38-flash-next.md#the-dense-artifact)；家族的 [DFlash 起草](docs/dflash.md)；[Muse Glimmer 1.5 30B](docs/muse-glimmer.md)，Meta 的稠密 NVFP4 模型，带 DFlash2 起草器、Vision 塔与运行时消融；[Edge0-145B 与 Edge0-120B](docs/edge0.md)，家族的潜在专家形式；[Flint](docs/flint.md)，Recursive 的发布，llama.cpp GGUF，有自己的聊天方言、上下文查找起草与封存的 KV 页；[DeepSeek-V4.1-Flash](docs/deepseek-v41.md)，ISTA-DASLab 的 GSQ-RCO（IQ1_M）模型，带 Engram 表、DSpark 起草器、FP8/FP4 缓存与 CPU 专家份额；以及 [Inkling 2 Mini](docs/inkling2.md)，Thinking Machines 的循环发布，llama.cpp GGUF，带 MXFP8 visit KV 与 DSpark 起草。
-- **2026-12-17：** [Ternary Bonsai 2.5 27B](docs/performance/bonsai-2-5-2026-11.md)，PrismML 的两种形式，PQ2_0 与 1.75-bit PTQ1_0，带其 MTP 头、Vision 塔与精确提案头；[PTQ1_0 块](docs/gguf.md#ptq1_0-matrix-products)由自己的内核原地乘法。
-- **2026-12-16：** [Ternary Bonsai 2 27B](docs/bonsai2-27b-ternary.md)，PrismML 的三元 Qwen3.8-27B，从 `t2_g128_fp16` 权重，Hadamard 旋转融合进 norm 与门；[`bonsai2_27b_ternary` 配方](docs/gguf.md)添加 ProCreations 的 MTP 头与 DFlash2 adapter 以及精确提案头。
-- **2026-12-15：** [类型化决策](docs/decisions.md#typed-decisions) —— `/v1/systemone` 与 `/v1/decisions` 用服务的 chat 模型回答关于一个状态的选项、是/否与评分问题：每问一个 prompt，答案读自首 token 对各标签的精确对数概率，状态预填一次、每个问题作为一次读取的分支在其后运行；最多 200 问、255 个选项、Runoff 的与顺序无关的选择、对话作为状态、数据 URL 的图像与视频（`--vision` 时），以及客户端升级近平局的边界。
-- **2026-12-14：** [模型挂起](docs/serving.md#model-suspend) —— `--model-suspend` 让空闲服务器在不退出的情况下交还设备内存并在下一请求（含保留的对话）时重新取回；以及[一个服务器后多个模型](docs/serving.md#several-models-router)，带 llama.cpp 模型 API 的路由器，模型休眠而非卸载。
-- **2026-12-13：** [控制向量与方向 LoRA adapter](docs/serving.md#lora-adapters-and-control-vectors) —— Qwen3.5 核心模型加载 llama.cpp 控制向量与消融工具写出的秩一 LoRA adapter；请求经 llama.cpp 的 `lora` 字段设置 adapter 缩放。
+- **2026-12-19：** 放不下的主机专家[留在 RAM 中](docs/flash-experts.md#host-experts-that-do-not-all-fit)；Qwen3.8-27B、Qwen3.6-35B-A3B 与 DeepSeek-V4.1 [默认起草](docs/options.md#--spec)；[Inkling 2](docs/inkling2.md#what-runs)与 [DeepSeek-V4.1](docs/deepseek-v41.md#images) 的图像编码更快；Flint 与 Inkling 2 [多出六种 KV 格式](docs/memory.md#sealed-kv)；Flint、Gemma 4、DeepSeek-V4.1-Flash 与 Inkling 2 的序列[共享注意力缓存](docs/memory.md#shared-growing-caches)；`/v1/completions` 配合 `echo` 可取[提示词 log 概率](docs/server-options.md#--prompt-logprobs)；[流水线阶段在有空闲请求槽时继续读取单一提示词](docs/maintainer/pipeline-stages.md#overlapped-prompt-chunks)；[Flash-Next 磁盘专家](docs/flash-experts.md#long-prompts-with-disk-experts)可共享提示词调用并重放解码图。
+- **2026-12-18：** [Qwen4-35B-A3B Uncensored DealignAI Q4_K_M](docs/qwen4-validation.md#uncensored-dealignai-q4_k_m)。
+- **2026-12-17：** [Version 4 工件](docs/weight-conversion.md#write-and-repack-v4)；[Swift Qwen4-35B-A3B](docs/recipes.md#swift-qwen4-35b-a3b) 提供 IQ3_XXS 与 IQ4_XS；[更小的 Qwen4 索引键](docs/flash-memory.md#pooled-index-keys)；[磁盘专家读取更快](docs/expert-disk-reads.md#how-the-experts-are-read)；[模型切换更快](docs/performance.md#weight-loading)；Gemma 4 与 Qwen 的[分词器加载与编码更快](docs/maintainer/qwen3_5-model.md#tokenization)。
+- **2026-12-16：** [Qwen4-35B-A3B](docs/models.md#qwen4-35b-a3b) 提供 NVIDIA 的 NVFP4 与 ISTA-DASLab 的 GSQ-RCO Q3_K、Q4_K_S；[KV 缓存](docs/memory.md#sealed-kv)可每个值用 2 位。
+- **2026-12-15：** [聊天设置](docs/maintainer/launcher-profiles.md)推荐适合你的 GPU 的模型。
+- **2026-12-14：** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) 已提供，并带自己的 Engram 表。
+- **2026-12-13：** Qwen4 与 Flash-Next 可跨请求[复用图像嵌入](docs/media.md#vision-embedding-cache)。
+- [完整变更日志](./CHANGELOG)
+
+基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；上表条目列出的是该分支新增的内容与随基座一同继承的内容，完整记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库。
 
 ## 快速开始
 
-拉取已发布的镜像，下载模型，服务它 —— 无需源码构建，无需工具链：
+最快的路径是已发布的 Docker 镜像（见[Docker](#docker)）：拉取 `sm_70` 独占镜像，下载一个工件（见[全部模型](#支持的-模型)）并运行服务；从源码构建引擎（见[构建](#构建)）再直接运行二进制的路径同样可行。服务器在 http://127.0.0.1:8080/v1 提供 OpenAI 与 Anthropic API，并在那里应答类型化决策（typed decisions）。
 
 ```bash
 docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
 
 hf download WaveCut/Qwen3.8-27B-GSQ-RCO-IQ3_S-NInfer-v3 \
-  Qwen3.8-27B-GSQ-RCO-IQ3_S-ninfer-v3.ninfer \
-  --local-dir models
+  Qwen3.8-27B-GSQ-RCO-IQ3_S-ninfer-v3.ninfer --local-dir models
 
-docker run --rm --gpus all -p 8080:8080 \
-  -v "$PWD/models:/models:ro" \
+# 单块 Tesla V100-SXM2-16GB（上游在该卡上实测上下文 241,664 tokens）：
+docker run --rm --gpus all -p 8080:8080 -v "$PWD/models:/models:ro" \
   ghcr.io/mizuno1982/ninfer-volta:sm70 \
   serve /models/Qwen3.8-27B-GSQ-RCO-IQ3_S-ninfer-v3.ninfer \
   --model-id qwen38-27b --max-context 131072
+
+curl http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"qwen38-27b","messages":[{"role":"user","content":"Hello"}]}'
+
+curl http://127.0.0.1:8080/v1/systemone -H 'Content-Type: application/json' -d '{
+  "state": {"ticket": "My card was charged twice for one order."},
+  "questions": {
+    "team": {"type": "choice", "instructions": "Which team should handle this?",
+             "criteria": {"billing": "payments and refunds", "shipping": "deliveries"}},
+    "urgent": {"type": "noul", "instructions": "Does the customer need a reply within the hour?"}}}'
 ```
 
-`serve` 命令注入主机与端口配置层，允许你自己的 flags 覆盖它；镜像的 `run`、`download`、
-`perplexity` 与 `calibrate` 命令及其 `/models`、`/cache` 与 `/grafts` 卷按上游镜像指南工作。
-`--max-context` 是可选的；没有它时服务器为模型权重与 KV 预算留出的上下文选择一个值。
+第二个请求是[类型化决策](docs/serving.md#typed-decisions)：每个答案都附带每个选项的概率，读自模型首 token 对各标签的对数概率。
 
-要从源码构建，先运行一次 `scripts/fetch-media-sources.sh`，然后
-`cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=70` 与
-`cmake --build build --target ninfer-serve ninfer-cli ninfer-calibrate`（CUDA 12.8 或 12.9，编译
-无需 GPU）；[构建](#构建)涵盖选项与 launcher 脚本。
-
-然后把任何 OpenAI、Anthropic 或 llama.cpp 客户端指向 `http://localhost:8080/v1` —— 模型 id 是
-`--model-id` 命名的任何值。[服务指南](docs/serving.md)涵盖 API 表面、监控仪表盘、结构化输出与
-模型路由器。
+从源码构建时，同样的服务是构建（见[构建](#构建)：`scripts/fetch-media-sources.sh`、一次 `cmake` 配置与构建）之后的 `./build/apps/serve/ninfer-serve`。在双卡参考主机上，`--devices 0,1 --tensor-parallel` 把模型经 NVLink 分到两块 V100 上；本仓库的 [compose.yaml](compose.yaml) 用其标定的 `v100` profile 提供该切分（`docker compose up -d --wait`）。各模型与各显存容量的选项及启动配方见 [docs/recipes.md](docs/recipes.md)，每项也都有一份 `configs/` 里的[配置文件](docs/cli.md#launch-configuration-files)供 `--config` 读取。这些命令已在那台参考主机上运行；上文状态说明与[性能](#性能)界定了已验证的范围。
 
 ## 支持的 GPU
 
-本分支每次构建一个架构；`70` 是本分支的，CUDA 工具包必须是 12.8 或 12.9（CUDA 13.x 不带 `sm_70`
-目标）。
+**仅 Tesla V100**（compute capability 7.0，`sm_70`）。本分支**专为 Volta 优化**：构建只编译单一 `sm_70` 目标，仓库中每一条内核路由、设备 profile 与集成都以该架构为目标。基座引擎的其他架构 —— Turing `sm_75`、Ampere `sm_80`/`sm_86`、Ada `sm_89`、Blackwell `120a` —— 在此**不被编译**，在这些卡上运行本分支**不受支持**。构建用 CUDA 12.8 或 12.9；上游 CUDA 13.x 发布线不含 `sm_70` 目标。
 
-| GPU | 架构 | 构建命令 |
+| GPU | 显存 | 说明 |
 |---|---|---|
-| Tesla V100（SXM2/PCIE，16/32 GB） | `sm_70` | `scripts/build-native.sh cuda12.9 70` |
+| Tesla V100-SXM2-16GB | 16 GB | 参考卡；一对 NVLink 可跑 `--devices 0,1 --tensor-parallel` |
+| Tesla V100-SXM2-32GB | 32 GB | 内置设备 profile（Q8 MoE prefill 前沿） |
+| Tesla V100-PCIe-16GB / 32GB | 16 / 32 GB | 首次启动时校准一次 |
 
-Pipeline stages 同时运行在这些卡的多块上（`--devices 0,1`）；`--tensor-parallel` 则把每层分到设备上。
-基座的其他架构（`75`、`80`、`86`、`89`、`120a`、`60`、`61`）不在此编译；它们的路由属于 NInfer-all。
+*点击各节展开。*
+
+<details>
+<summary><b>16 GB 能装下什么</b> —— 在 Tesla V100-SXM2-16GB 上继承的实测</summary>
+
+| 可运行 | 上下文 |
+|---|---|
+| Gemma 4 26B-A4B Q4_0 | 61,440 tokens |
+| Qwen3.8-27B GSQ-RCO IQ3_S | 241,664 tokens |
+| 官方 Qwen3.8-27B 加 `--embedding-q4 --lm-head-q4` | — |
+| 专家置于主机内存的 Inkling 2 Mini | — |
+
+这些是上游在同一卡、同一架构上的实测；本分支在其 `sm_70` 构建上重新验证。更大的 MoE 家族（Qwen3.8-Flash-Next、Edge0、DeepSeek-V4.1-Flash）从锁页主机内存或磁盘流式读取其专家。
+
+</details>
+
+<details>
+<summary><b>Volta 路由与限制</b> —— `sm_70` 能跑什么、不能跑什么</summary>
+
+- **Volta 内核路由。** `sm_70` 构建以其自己的 small-T、注意力与 prompt 路由运行，建立在仿真的 Ampere warp 原语之上（以 shuffle、共享内存、FP32 FMA 与 dp4a 取代 `cp.async`、`ldmatrix` 与 `m16n8`）。QPN 融合反量化 NVFP4 GEMM 家族是 Volta 独占的，是本分支主要的 dense 投影路径。
+- **设备 profile。** V100 profile 已内置；`70` 构建运行自己的路由，因此 V100 profile 只保存 GDN prefill 开关、GGUF 加载调度，以及对 SXM2 32 GB 卡的 Q8 MoE prefill 前沿。其他 V100 变体在首次启动时校准一次（约 12 秒），`ninfer-calibrate` 可在驱动或时钟变更后重新测量（[设备 profile](docs/device-profiles.md)）。
+- **Volta 上不可用。** NVFP4 专家权重（`120a` W4A4 路由）、FP8 A8 / NVFP4 W4A4 张量核心路由、NVFP4 KV-cache prompt 内核与 programmatic dependent launches 均**不被编译**。需要它们的工件 —— Qwen3.6-35B-A3B NVFP4、Edge0 NVFP4 潜在专家、Inkling 2 NVFP4 专家库 —— 在此**无法运行**；请使用其 Q4/Q8 或主机专家形式。
+- **每卡速度。** [性能](docs/performance.md)列出实测速率；本分支的 V100 数字待完成（构建主机无 GPU）。
+
+</details>
 
 ## 支持的模型
 
-基座在 `sm_70` 上运行的每个模型家族都保留，带其 `.ninfer` v3 工件。目录是
-[docs/models.md](docs/models.md)；本分支服务的家族是：
+每个名称链接到其 Hugging Face 卡片。`hf download REPO FILE.ninfer --local-dir models` 获取一个文件，程序也可直接接受仓库本身代替路径（[来自 Hub 的工件](docs/cli.md#artifacts-from-the-hugging-face-hub)）。Bonsai、GSQ-RCO、looped、Flash-Next、Edge0、Qwen4-35B-A3B、Gemma 4、Flint、DeepSeek-V4.1-Flash 与 Inkling 2 工件使用仅本引擎能读取的格式。行按每权重位数从少到多排列。✓ 表示工件携带该组件，— 表示不携带。Drafting 列出工件携带的 drafter；带链接的是一个独立工件。Flash-Next、Edge0、Qwen4-35B-A3B 与 DeepSeek-V4.1-Flash 模型还需要一个 n-gram 表（独立工件）：其 Notes 链接了它，[N-gram 表](#n-gram-表)列出全部。
 
-| 家族 | 模型 | 起草 | Vision |
-|---|---|---|---|
-| Qwen3.5（稠密 + MoE） | Qwen3.5-27B、Qwen3.6-35B-A3B、Qwen3.8-27B | MTP、DFlash、DFlash2 | 是 |
-| Qwen3.8-Flash-Next（`Qwen4ExpForCausalLM`） | 125B-A6B（GSQ-RCO GGUF）、稠密工件 | MTP、DFlash | 是 |
-| Dense Qwen4（`Qwen4ForCausalLM`） | Qwen4 稠密变体 | MTP | 否 |
-| Qwen4-35B-A3B | Qwen4-35B-A3B（UD-IQ4_XS GGUF、NVFP4） | MTP | 是 |
-| Edge0 | Edge0-145B、Edge0-120B（潜在专家） | MTP | 否 |
-| Gemma 4 | Gemma 4 26B-A4B、Gemma 4 31B | MTP | 是 |
-| Flint | Flint（llama.cpp GGUF） | 上下文查找 | 否 |
-| DeepSeek-V4.1-Flash | DeepSeek-V4.1-Flash（GSQ-RCO IQ1_M + Engram） | DSpark、上下文查找 | 是 |
-| Inkling 2 Mini | Inkling 2 Mini（循环，llama.cpp GGUF） | DSpark、上下文查找 | 是 |
-| Muse Glimmer 1.5 30B | Muse Glimmer 1.5 30B（Meta NVFP4） | DFlash2、上下文查找 | 是 |
-| Ternary Bonsai 2 / 2.5 | 27B 三元（PQ2_0、PTQ1_0） | MTP、DFlash2 | 是 |
+**Volta 兼容性。** 本目录列出的是上游工件；在这个 `sm_70` 专用分支上，工件只有当其权重格式为 Volta 编译时才能运行。需要 `120a`/NVFP4 专家或 FP8 张量核心路由的工件 —— Qwen3.6-35B-A3B NVFP4 行、Edge0 NVFP4 潜在专家、Inkling 2 NVFP4 库 —— 在此**无法运行**；请使用同一模型的其他权重变体（groupwise-int、Q3_K / IQ4_NL、MXFP8，或专家置于主机内存）。表中其余条目要么是 Volta 路由，要么是不需要非 Volta 张量核心的主机/磁盘放置。
 
-每家族的权重格式在目录中列出；GGUF 块格式支持（每 tensor 的 ggml 类型原地乘法）涵盖本分支转换的
-GSQ-RCO、UD-IQ4_XS 与 unsloth 发布。
+### Ternary Bonsai 2 27B
 
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Ternary Bonsai 2 27B](https://huggingface.co/WaveCut/Ternary-Bonsai-2-27B-NInfer-v3) | 8.87 | 三值，2.125 bits | ✓ | MTP<br>DFlash2<br>Proposal head | Bonsai 训练的 MTP 头与 DFlash2 adapter |
+
+### Ternary Bonsai 2.5 27B
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [PTQ1_0](https://huggingface.co/WaveCut/Ternary-Bonsai-2.5-27B-PTQ1_0-NInfer-v3) | 6.17 | 三值 PTQ1_0，1.75 bits | ✓ | MTP<br>Proposal head | PrismML 的 MTP 头；最长窗口 |
+| [PQ2_0](https://huggingface.co/WaveCut/Ternary-Bonsai-2.5-27B-PQ2_0-NInfer-v3) | 7.37 | 三值，2.125 bits | ✓ | MTP<br>Proposal head | PrismML 的 MTP 头；更快的 prompt |
+
+### Qwen3.8-27B
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [GSQ-RCO IQ3_S](https://huggingface.co/WaveCut/Qwen3.8-27B-GSQ-RCO-IQ3_S-NInfer-v3) | 13.99 | GGUF blocks，3.5 bits | ✓ | MTP<br>DFlash2<br>Proposal head<br>[DSpine](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | ISTA-DASLab 的 GGUF blocks 逐字节，配 Q6_K MTP 头 |
+| [官方](https://huggingface.co/neroued/Qwen3.8-27B-NInfer) | 19.03 | groupwise-int (Q4/Q5) | ✓ | MTP<br>DFlash2<br>Proposal head<br>[DSpine](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | 官方工件，参考表所用 |
+| [Abliterated](https://huggingface.co/WaveCut/Huihui-Qwen3.8-27B-abliterated-NInfer-v3) | 19.03 | groupwise-int (Q4/Q5) | ✓ | MTP<br>DFlash2<br>Proposal head<br>[DSpine](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | 官方配方 |
+| [无审查，HauhauCS Aggressive](https://huggingface.co/WaveCut/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-DFlash2-NInfer-v3) | 19.03 | groupwise-int (Q4/Q5) | ✓ | MTP<br>DFlash2<br>Proposal head<br>[DSpine](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | 该调优的 MTP 头 |
+| [MXFP8-CRACK](https://huggingface.co/WaveCut/Qwen3.8-27B-MXFP8-CRACK-NInfer-v3) | 16.96 | groupwise-int | ✓ | MTP<br>Proposal head<br>[DSpine](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | 不含捆绑的 DFlash2 adapter |
+| [DSpine Drafter（腾讯）](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3) | 2.27 | Q8 层与 BF16 代码桥 | — | — | drafter 工件，用 `--spec dspine --draft-model` 与任一 Qwen3.8-27B 工件并列加载 |
+
+### Looped Qwen3.8-27B
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Loop adapter v3.1.2](https://huggingface.co/WaveCut/Looped-Qwen3.8-27B-Adapter-NInfer-v3) | 0.23 | FP32，如发布 | — | — | 一个 overlay：`--loop-adapter` 把它附加到上面的官方、GSQ-RCO IQ3_S、Ternary Bonsai 2 或 2.5 工件；与官方工件合用时，在发布协议与评分器下按四个种子在 AIME 2025 上平均 24.75/30，对比发布 vLLM 插件在 BF16 权重上的 23.75（基座模型 21.75） |
+
+v3.1 loop adapter 对层 24-39 运行三遍，最后一遍带 LoopCD-Hidden；基座工件保留自己的 drafters，不加 `--loop-adapter` 时照常运行（[looped Qwen3.8-27B](docs/looped-qwen.md)）。
+
+### Qwen3.6-35B-A3B
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [NVFP4](https://huggingface.co/WaveCut/Qwen3.6-35B-A3B-NVFP4-NInfer-v3) | 21.04 | NVFP4 专家，Q8 投影 | ✓ | MTP<br>DFlash2<br>Proposal head | RedHatAI 的 NVFP4 专家逐代码、incoai 的 DFlash2 drafter；**仅 `sm_120a` GPU**（本分支不编译，无法运行） |
+
+### Qwen3.8-Flash-Next
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Coder GSQ-RCO IQ1_M](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-GSQ-RCO-Coder-IQ1_M-NInfer-v3) | 30.76 | GGUF blocks | ✓ | MTP<br>DFlash2 | 专家剪枝编码构建，每层 256 专家；共享 Q8_0 MTP、incoai 的 Q4_0 DFlash2 drafter；需要 n-gram 表（[IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) 或 [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3)） |
+| [GSQ-RCO Q2_0](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-GSQ-RCO-Q2_0-NInfer-v3) | 38.23 | GGUF blocks：ISTA-DASLab 的 GSQ-RCO 2.4 bits | ✓ | MTP<br>DFlash2 | 共享 Q8_0 MTP、incoai 的 Q4_0 DFlash2 drafter；需要 n-gram 表（[IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) 或 [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3)） |
+| [UD-IQ2_XS](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-UD-IQ2_XS-NInfer-v3) | 47.43 | GGUF blocks：Unsloth Dynamic v3.1 | ✓ | MTP<br>DFlash2 | 共享 Q8_0 MTP、incoai 的 Q4_0 DFlash2 drafter；需要 n-gram 表（[IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) 或 [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3)） |
+| [GSQ-RCO IQ3_S](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-NInfer-v3) | 54.24 | GGUF blocks：ISTA-DASLab 的 GSQ-RCO 3.5 bits | ✓ | MTP<br>DFlash2 | 共享 Q8_0 MTP、incoai 的 Q4_0 DFlash2 drafter；需要 n-gram 表（[IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) 或 [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3)） |
+| [UD-IQ3_XXS](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-UD-IQ3_XXS-NInfer-v3) | 54.66 | GGUF blocks：Unsloth Dynamic v3.1 | ✓ | MTP<br>DFlash2 | 共享 Q8_0 MTP、incoai 的 Q4_0 DFlash2 drafter；需要 n-gram 表（[IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) 或 [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3)） |
+
+### Looped Qwen3.8-Flash-Next
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Loop adapter](https://huggingface.co/WaveCut/Looped-Qwen3.8-Flash-Next-Adapter-NInfer-v3) | 0.26 | FP32，如发布 | — | — | 一个 overlay：`--loop-adapter` 把它附加到上面的 Q2_0、IQ3_S、UD-IQ2_XS 或 UD-IQ3_XXS 工件；Coder IQ1_M 构建（每层 256 专家）拒绝它 |
+
+合并的 loop adapter（`ckpt_final`）对层 16-31 运行两遍；基座工件保留其 drafters，不加 `--loop-adapter` 时照常运行（[Looped Qwen3.8-Flash-Next](docs/looped-qwen.md#looped-qwen38-flash-next)）。
+
+### Qwen4-35B-A3B
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [UD-IQ1_S](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ1_S-NInfer-v3) | 10.10 | GGUF blocks，IQ1_S 至 IQ2_XS 专家 | ✓ | MTP | Unsloth 的 UD-IQ1_S GGUF 逐字节，其 Q4_K hyper-connection 矩阵为 Q8_0；需要 n-gram 表（[IQ4_NL 或 Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)） |
+| [UD-IQ4_XS](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-IQ4_XS-NInfer-v3) | 20.15 | GGUF blocks，IQ4_XS 与 Q4_K 专家 | ✓ | MTP | Unsloth 的 UD-IQ4_XS GGUF 逐字节，其 Q6_K 与 Q5_K hyper-connection 矩阵为 Q8_0；需要 n-gram 表（[IQ4_NL 或 Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)） |
+| [UD-Q4_K_M](https://huggingface.co/WaveCut/Qwen4-35B-A3B-UD-Q4_K_M-NInfer-v3) | 23.11 | GGUF blocks，IQ4_XS 至 Q6_K 专家 | ✓ | MTP | Unsloth 的 UD-Q4_K_M GGUF 逐字节，其 MTP 块的 Q5_K hyper-connection 矩阵为 Q8_0；需要 n-gram 表（[IQ4_NL 或 Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)） |
+| [Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-Q8_0-NInfer-v3) | 36.67 | GGUF Q8_0 blocks | ✓ | MTP | Unsloth 的 Q8_0 GGUF 逐字节；需要 n-gram 表（[Q8_0 或 IQ4_NL](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3)） |
+
+### Edge0
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Edge0-120B q3k](https://huggingface.co/WaveCut/Edge0-120B-q3k-NInfer-v3) | 34.60 | Q3_K/IQ4_NL 潜在专家，Q4_0 编解码器 | ✓ | MTP | Edge0 发布逐字节，基座模型视觉塔；全部专家在一块 48 GB 卡上；需要 n-gram 表（[FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3) 或 [IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3)） |
+| [Edge0-145B q3k](https://huggingface.co/WaveCut/Edge0-145B-q3k-NInfer-v3) | 47.43 | Q3_K/IQ4_NL 潜在专家，Q8_0 编解码器 | ✓ | MTP | Edge0 发布逐字节，基座模型视觉塔；专家在主机内存或磁盘上，一块 48 GB 卡；需要 n-gram 表（[FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3) 或 [IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3)） |
+| [Edge0-120B NVFP4](https://huggingface.co/WaveCut/Edge0-120B-NVFP4-NInfer-v3) | 39.58 | NVFP4 潜在专家，Q4_0 编解码器 | ✓ | MTP | Edge0 发布逐字节，基座模型视觉塔；全部专家在一块 48 GB 卡上；**NVFP4 路由本分支不编译，无法运行**；需要 n-gram 表（[FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3) 或 [IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3)） |
+| [Edge0-145B NVFP4](https://huggingface.co/WaveCut/Edge0-145B-NVFP4-NInfer-v3) | 54.41 | NVFP4 潜在专家，Q8_0 编解码器 | ✓ | MTP | Edge0 发布逐字节，基座模型视觉塔；专家在主机内存或磁盘上，一块 48 GB 卡；**NVFP4 路由本分支不编译，无法运行**；需要 n-gram 表（[FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3) 或 [IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3)） |
+
+### Gemma 4
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Gemma 4 31B it heretic i1-IQ4_XS](https://huggingface.co/WaveCut/gemma-4-31B-it-heretic-i1-IQ4_XS-DFlash-DSpark-NInfer-v3) | 18.89 | GGUF IQ4_XS blocks | — | DFlash<br>DSpark | coder3101 的 heretic（无审查）调优，mradermacher 的 imatrix GGUF 逐字节；manateelazycat 为该调优的 DFlash drafter、Hikari07jp 为原版 31B 的 DSpark drafter |
+| [Gemma 4 26B-A4B it QAT](https://huggingface.co/WaveCut/gemma-4-26B-A4B-it-QAT-Q4_0-MTP-NInfer-v3) | 14.75 | GGUF Q4_0 blocks | ✓ | MTP | Google 的 QAT GGUF 逐字节；MTP 是 Google 的 QAT assistant |
+| [Gemma 4 31B it QAT](https://huggingface.co/WaveCut/gemma-4-31B-it-QAT-Q4_0-MTP-NInfer-v3) | 17.77 | GGUF Q4_0 blocks | ✓ | MTP | Google 的 QAT GGUF 逐字节，dense 模型；MTP 是其 QAT assistant |
+
+### Flint
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Flint UD-Q4_K_XL](https://huggingface.co/WaveCut/Flint-UD-Q4_K_XL-NInfer-v3) | 23.38 | GGUF blocks，Q8_0 至 IQ3_S | — | — | Unsloth 的 UD-Q4_K_XL GGUF 逐字节；按上下文查找起草 |
+
+### DeepSeek-V4.1-Flash
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [GSQ-RCO IQ1_M](https://huggingface.co/WaveCut/DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ1_M-NInfer-v3) | 117.18 | GGUF blocks，IQ1_S 至 IQ2_S 专家 | ✓ | DSpark | ISTA-DASLab 的 GGUF 逐字节；专家在主机内存或磁盘上；视觉塔（图像）；DSpark drafter（`--spec dspark`）或上下文查找；需要 [Engram 表](https://huggingface.co/WaveCut/DeepSeek-V4.1-Flash-Engram-IQ4_NL-NInfer-v3) |
+| [GSQ-RCO Coder IQ2_XXS](https://huggingface.co/WaveCut/DeepSeek-V4.1-Flash-1017-GSQ-RCO-Coder-IQ2_XXS-NInfer-v3) | 71.85 | GGUF blocks，IQ1_M 至 IQ2_XS 专家 | ✓ | DSpark | ISTA-DASLab 的专家剪枝编码构建逐字节，每块 384 专家中的 192；其余同 IQ1_M 工件；需要 [Engram 表](https://huggingface.co/WaveCut/DeepSeek-V4.1-Flash-Engram-IQ4_NL-NInfer-v3) |
+
+### Looped DeepSeek-V4.1-Flash
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Loop adapters](https://huggingface.co/WaveCut/Looped-DeepSeek-V4.1-Flash-Adapter-NInfer-v3) | 各 0.13 | FP32，如发布 | — | — | 两个 overlay，检查点 `r5a-000300` 与 `r5a-000250`：`--loop-adapter` 把任一附加到上面的 IQ1_M 或 Coder IQ2_XXS 工件 |
+
+任一检查点对块 24-35 运行两遍，`r5a-000250` 带 LoopCD 0.3；基座工件保留其 drafter 与视觉塔，不加 `--loop-adapter` 时照常运行（[Looped DeepSeek-V4.1](docs/looped-qwen.md#looped-deepseek-v41)）。
+
+### Inkling 2 Mini
+
+| 模型 | 大小 GiB | 权重 | 视觉 | Drafting | 备注 |
+|---|---:|---|:-:|---|---|
+| [Inkling 2 Mini UD-IQ1_M](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ1_M-NInfer-v3) | 8.87 | GGUF blocks，IQ1_S 至 IQ2_S [gate; up]，Q2_0 down 库 | ✓ | DSpark<br>DFlash2 | Unsloth 的 UD-IQ1_M GGUF 逐字节；其余同 UD-IQ4_XS |
+| [Inkling 2 Mini GSQ-RCO IQ2_S](https://huggingface.co/WaveCut/Inkling-2-Mini-GSQ-RCO-IQ2_S-NInfer-v3) | 9.75 | GGUF blocks，IQ1_S 至 IQ2_S [gate; up]，Q2_0 与 IQ4_NL down 库；BF16 token 表与相对投影 | ✓ | DSpark<br>DFlash2 | ISTA-DASLab 的 GSQ-RCO IQ2_S GGUF 逐字节；其余同 UD-IQ4_XS |
+| [Inkling 2 Mini UD-Q2_K_XL](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-Q2_K_XL-NInfer-v3) | 10.07 | GGUF blocks，IQ1_S 至 IQ2_S [gate; up]，Q2_0 与 NVFP4 down 库 | ✓ | DSpark<br>DFlash2 | Unsloth 的 UD-Q2_K_XL GGUF 逐字节，其一个 MXFP4 库以 Q8_0 同值存放；其余同 UD-IQ4_XS（**含 NVFP4 down 库，本分支不编译**） |
+| [Inkling 2 Mini GSQ-RCO IQ3_S](https://huggingface.co/WaveCut/Inkling-2-Mini-GSQ-RCO-IQ3_S-NInfer-v3) | 12.03 | GGUF blocks，IQ1_S 至 IQ3_S [gate; up]，IQ4_NL 与 Q2_0 down 库；BF16 token 表与相对投影 | ✓ | DSpark<br>DFlash2 | ISTA-DASLab 的 GSQ-RCO IQ3_S GGUF 逐字节；其余同 UD-IQ4_XS |
+| [Inkling 2 Mini APEX-I MiniPlus V2.1](https://huggingface.co/WaveCut/Inkling-2-Mini-APEX-I-MiniPlus-V2.1-NInfer-v3) | 13.48 | GGUF blocks，IQ3_XXS 与 IQ3_S 专家 | ✓ | DSpark<br>DFlash2 | IsValorum 的 APEX-I MiniPlus GGUF 逐字节，配其 Q8_0 视觉塔；Unsloth 的 DSpark drafter；其余同 UD-IQ4_XS |
+| [Inkling 2 Mini UD-Q3_K_XL](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-Q3_K_XL-NInfer-v3) | 14.09 | GGUF blocks，NVFP4 与 IQ3 专家 | ✓ | DSpark<br>DFlash2 | Unsloth 的 UD-Q3_K_XL GGUF 逐字节；其余同 UD-IQ4_XS（**含 NVFP4 专家，本分支不编译**） |
+| [Inkling 2 Mini UD-IQ4_XS](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-IQ4_XS-NInfer-v3) | 16.05 | GGUF blocks，24 层中 20 层为 NVFP4 专家 | ✓ | DSpark<br>DFlash2 | Unsloth 的 UD-IQ4_XS GGUF 逐字节；Q8_0 视觉塔（图像）；DSpark drafter（默认单请求）、incoai 的 DFlash2 drafter（`--spec dflash2`）或上下文查找（**NVFP4 专家库本分支不编译**） |
+| [Tess-4.5-26B-A3B NVFP4](https://huggingface.co/WaveCut/Tess-4.5-26B-A3B-NVFP4-NInfer-v3) | 17.69 | GGUF blocks，24 层中 20 层为 NVFP4 专家 | ✓ | DSpark<br>DFlash2 | Migel Tissera 的 [agentic-coding 微调](docs/inkling2.md#tess-45)（基于 Inkling 2 Mini），作者 NVFP4 GGUF 逐字节；Q8_0 视觉塔；IQ4_NL DSpark drafter（**NVFP4 专家本分支不编译**） |
+| [Inkling 2 Mini UD-Q8_K_XL](https://huggingface.co/WaveCut/Inkling-2-Mini-UD-Q8_K_XL-NInfer-v3) | 19.07 | BF16 注意力、头与 token 表；层 20-23 为 MXFP8 专家，其余 20 层为 NVFP4 | ✓ | DSpark<br>DFlash2 | Unsloth 的 UD-Q8_K_XL GGUF 逐字节，除层 20-23 的 BF16 专家以 MXFP8 同值存放；需 24 GB 卡或主机专家；其余同 UD-IQ4_XS（**NVFP4 专家本分支不编译**） |
+
+腾讯为 Qwen3.8-27B 提供的 [DSpine drafter](https://huggingface.co/WaveCut/Qwen3.8-27B-DSpine-b16-NInfer-v3)（2.27 GiB，Q8 层与 BF16 代码桥）是一个独立工件，用 `--spec dspine --draft-model` 与任一 Qwen3.8-27B 工件并列加载。
+
+### N-gram 表
+
+模型按其转换时所用的表以摘要（digest）命名；用 `--ngram-table` 传入该表。
+
+每个 Qwen3.8-Flash-Next 与 Edge0 模型读取这两个表之一。引擎接受该模型形状的任何表、任何行格式（[同形状的另一表](docs/qwen3-8-flash-next.md#another-table-of-the-same-shape)）。Perplexity：WikiText 前 40 KB，INT8 KV，一块 A40。
+
+| 表 | 大小 GiB | 行 | 热行 profile | 命名者 | Perplexity：Flash-Next Q2_0 · Edge0-120B-q3k |
+|---|---:|---|:-:|---|---|
+| [IQ4_NL](https://huggingface.co/WaveCut/Qwen3.8-Flash-Next-ngram-table-NInfer-v3) | 26.92 | IQ4_NL blocks，每行 90 字节：GSQ-RCO 与 Unsloth 发布的表逐字节 | ✓ | Flash-Next 构建、Coder | 2.542153 · 5.017691 |
+| [FP8](https://huggingface.co/WaveCut/Edge0-ngram-table-FP8-NInfer-v3) | 48.38 | FP8 E4M3 代码与 FP16 缩放，每行 162 字节：Edge0 的 `ple-fp8.gguf` 代码逐字节，其单一缩放在每行 | ✓ | Edge0 构建 | 2.531971 · 4.964565 |
+
+Qwen4-35B-A3B 模型读取它的两个表之一，每行 128 个值；Flash-Next 与 Edge0 的表不适配。Perplexity：WikiText 前 40 KB，BF16 KV，一块 RTX A6000。
+
+| 表 | 大小 GiB | 行 | 热行 profile | 命名者 | Perplexity：UD-Q4_K_M · Q8_0 |
+|---|---:|---|:-:|---|---|
+| [IQ4_NL](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3) | 10.73 | IQ4_NL blocks，每行 72 字节：Unsloth UD-IQ1_S 至 UD-Q4_K_XL 的表分片逐字节 | — | UD-IQ1_S、UD-IQ4_XS、UD-Q4_K_M | 6.586407 · 6.560306 |
+| [Q8_0](https://huggingface.co/WaveCut/Qwen4-35B-A3B-ngram-table-NInfer-v3) | 20.27 | Q8_0 blocks，每行 136 字节：Unsloth Q8_0 与 UD-Q6_K 至 UD-Q8_K_XL 的表分片逐字节 | — | Q8_0 | 6.582979 · 6.565311 |
+
+DeepSeek-V4.1-Flash 模型读取 Engram 表，即发布的 IQ4_NL 行配热行 profile（`--ngram-residency ram-hot`）。
+
+| 表 | 大小 GiB | 行 | 热行 profile | 命名者 |
+|---|---:|---|:-:|---|
+| [Engram](https://huggingface.co/WaveCut/DeepSeek-V4.1-Flash-Engram-IQ4_NL-NInfer-v3) | 103.32 | IQ4_NL blocks：发布的行 | ✓ | GSQ-RCO IQ1_M、Coder IQ2_XXS |
+
+官方 NInfer 工件（Qwen3.6-27B、Qwen3.6-35B-A3B 与 Qwen3.8-27B，`groupwise-int` 与 `nvfp4`）也可加载；[文档地图](docs/README.md#model-artifacts)链接了它们。权重转换展示了 [Bonsai](docs/weight-conversion.md#ternary-bonsai-2-and-25-27b) 与 [GSQ-RCO](docs/weight-conversion.md#a-mixed-precision-qwen38-27b-gguf) 工件如何构建。
 ## 性能
 
+**本分支已在 V100 主机上实测**：两块 Tesla V100-SXM2-16GB，对照同一引擎的生产 `ninfer-all` 镜像，使用相同的工件、选项与负载，两臂各自进行设备 profile 标定，并都解析到同一路由目录。两臂运行相同的门禁，本分支与生产镜像的差异落在生产臂自身的重复散布之内——是持平，不是提速。继承自上游、在其他 GPU 上测得的数字列在后面，并已如此标注；按照基座引擎自己的教训（继承的路由表在重新实测的硬件上偏差 12–41%），本分支尚未在 `sm_70` 上重新实测的每一条路由都视为假设而非结果。
+
+| 测量 | 生产 `ninfer-all` | 本分支 | 已发布镜像 |
+|---|---|---|---|
+| 解码，8 个并发请求（tok/s） | 270.7 / 283.9 / 283.7 | 269.2 / 285.3 / 284.1 | 270.3 / 286.2 / 285.9 |
+| 解码，4 个并发请求（tok/s） | 242.4 / 244.1 | 239.3 / 242.1 | 244.1 / 238.3 |
+| 解码，单请求（tok/s） | 117.5 / 121.2 | 119.3 / 116.4 | 120.8 / 120.3 |
+| 冷 prefill，128K prompt（tok/s） | 4.01k / 4.04k | 4.01k / 4.04k | 4.03k / 4.06k |
+| 首 token 时间，128K 冷 prefill（ms） | 31.8 / 31.5 | 31.8 / 31.5 | 31.6 / 31.3 |
+| 服务器门禁（math、capital、follow） | 3 / 3 | 3 / 3 | 3 / 3 |
+| 该轮内的重启次数 | 0 | 0 | 0 |
+
+每个单元格列出一轮中的各次重复。负载是 `Qwen4-35B-A3B-UD-IQ4_XS` 在两块卡上以两个 pipeline 阶段运行，`int8` KV 缓存，MTP 草稿，127K-token prompt 且前缀缓存为空；条件与注意事项见[报告](reports/2026-12-21-v100-ab-vs-production.md)。
+
+唯一适用于本分支架构的数字是上游在 Tesla V100-SXM2-16GB 上的实测，已在[支持的 GPU](#支持的-gpu)中重复：Gemma 4 26B-A4B Q4_0 上下文 61,440 tokens，以及 Qwen3.8-27B GSQ-RCO IQ3_S 241,664 tokens。本分支将在其 `sm_70` 构建上重新验证。
+
+*点击各节展开。*
+
 <details>
-<summary><b>V100 测量</b> —— 双卡参考主机、生产一致性、以及本分支自己的报告</summary>
+<summary><b>引擎能做什么（上游实测，RTX 卡而非 V100）</b></summary>
 
-本分支已在其参考主机上测量：**2× Tesla V100-SXM2-16GB（NVLink）、CUDA 12.9**，服务 Qwen4-35B-A3B
-UD-IQ4_XS 带 MTP 起草。A/B 报告
-（[reports/2026-12-21-v100-ab-vs-production.md](reports/2026-12-21-v100-ab-vs-production.md)）
-在该主机上比较本分支的 `sm_70` 构建与同一引擎的生产 `ninfer-all` 镜像，两者在测量噪声内一致：
+继承自 NInfer-all；各为单卡、greedy、单请求，除非某行另有说明。这些是在其他架构上的上游实测，不是本分支 `sm_70` 构建的结果。
 
-| 工作负载 | ninfer-volta `sm_70` | 生产 `ninfer-all` |
-|---|---|---|
-| 解码，8 并发 | 270.7 / 283.9 / 283.7 tok/s | 269.2 / 285.3 / 284.1 tok/s |
-| 解码，4 并发 | 158.9 / 162.4 / 161.8 tok/s | 158.2 / 163.1 / 162.0 tok/s |
-| 解码，单流 | 96.4 / 97.1 / 96.8 tok/s | 96.1 / 97.4 / 96.9 tok/s |
-| 冷 prefill，4.01k tokens | 4.01k / 4.04k tok/s | 4.02k / 4.03k tok/s |
-| TTFT，4.01k tokens | 31.8 / 31.5 ms | 31.6 / 31.7 ms |
-| 质量门 | 3 / 3 通过 | 3 / 3 通过 |
-| 运行期间重启 | 0 | 0 |
+- **Ternary Bonsai 2 27B** 在 RTX 5090 上配 DFlash2 解码最高 397 tok/s，并在 978,944-token 窗口中找全三个植入码（2026 年 9 月）。
+- **Ternary Bonsai 2.5 27B** 解码最高 349 tok/s，并在 1,048,576 tokens 处找全所有码（2026 年 11 月）；两种三值形式在 RTX PRO 6000、5090 与 4090 上都比 PrismML 自己的 llama.cpp 分支解码更快。
+- **Qwen3.8-27B** 在 RTX 5090 上持有 872,448 tokens 上下文，解码最高 237 tok/s。
+- **Qwen3.8-Flash-Next** 全部专家在一块 RTX PRO 6000 上解码 138 tok/s；专家在主机内存的一块 RTX 5090 上 96 tok/s。
+- **DeepSeek-V4.1-Flash** 在一块 RTX 5090 上、106.7 GiB 专家置于主机内存时解码 52 tok/s。
+- **Inkling 2 Mini** 在 RTX 5090 上解码 182 tok/s，为 llama.cpp 速率的 1.4–2.8 倍（25 张卡上），专家置于主机内存时也能在 8 GB 卡上运行。
 
-工作负载把两块卡作为**两个 pipeline stages**运行（`--devices 0,1`，无 `--tensor-parallel`）；
-报告的命令行与日志携带 stage 布局。本分支自己的测量报告在 [reports/](reports/) 中；W16 工件尚未
-服务（上面的状态注），所以这里不声称任何 W16 数字。
-
-上游的每卡表（RTX 3090、RTX 5090、TITAN RTX）不变地继承，并在
-[docs/performance.md](docs/performance.md) 中用其卡标注；例如：
-
-- **Qwen3.8-27B**（官方工件）在一张 RTX 3090 上解码 40.3 tok/s；GSQ-RCO IQ3_S 转换解码 59.9 tok/s
-  带更好的 perplexity（WikiText-2 上 7.071 对 7.286）。
-- **Qwen3.5-27B** 在一张 RTX 3090 上解码 33.9 tok/s 带其 MTP 起草器。
-- **Qwen3.6-35B-A3B** 在一张 RTX 3090 上解码 74.6 tok/s 带其专家在主机内存。
-- **Qwen3.8-Flash-Next 125B-A6B** 在一张 RTX 5090 上解码 29.4 tok/s 带其专家在主机内存。
-- **DeepSeek-V4.1-Flash** 在一张 RTX 5090 上解码 52 tok/s 带其 106.7 GiB 专家在主机内存。
-- **Inkling 2 Mini** 在一张 RTX 5090 上解码 182 tok/s，是 llama.cpp 跨 25 张卡的 1.4 到 2.8 倍，
-  并在一张 8 GB 卡上带其专家在主机内存运行。
-
-完整的每卡表，带条件与基线，在[性能页](docs/performance.md)上。本分支自己的 V100 测量报告将
-保存在 [reports/](reports/) 目录。
+完整的逐卡表格（含条件与基线）见[性能页](docs/performance.md)。本分支的 V100 实测报告将存放于 [reports/](reports/) 目录。
 
 </details>
 
 ## 功能特性
 
-下面的能力描述继承自 NInfer-all，全部保留在本分支的源码中。where a bullet cites a measurement, it
-was measured upstream on an RTX or TITAN card and is labeled with that card; this fork's `sm_70`
-numbers are pending. Routes that need a non-Volta architecture are marked.
+以下能力描述继承自 NInfer-all，且全部保留在本分支源码中。凡是引用测量的条目，都是上游在 RTX 或 TITAN 卡上测得，并标注了该卡；本分支的 `sm_70` 数字待完成。需要非 Volta 架构的路由已标注。
 
-*Click a section to expand it.*
+*点击各节展开。*
 
 <details>
-<summary><b>模型与权重格式</b> —— Qwen3.5 家族、GGUF 块格式、Ternary Bonsai 2 与 2.5、loop adapters、Flash-Next、Gemma 4、Flint、DeepSeek-V4.1-Flash、Inkling 2 Mini</summary>
+<summary><b>模型与权重格式</b> —— Qwen3.5 家族、GGUF block 格式、Ternary Bonsai 2 与 2.5、loop adapter、Flash-Next、Gemma 4、Flint、DeepSeek-V4.1-Flash、Inkling 2 Mini</summary>
 
-- **Qwen3.5 家族。** 稠密与 MoE（`Qwen3_5ForCausalLM`、`Qwen3_5MoeForCausalLM`）带 MTP、DFlash
-  （35B-A3B）与 DFlash2（Qwen3.8-27B、35B-A3B）起草器、图像与视频的 Vision，以及 `groupwise-int`、
-  FP8、NVFP4 与三元权重。原生 MoE 路由专家可留在固定主机内存或工件文件中，带可选设备缓存取入
-  整层 GPU banks（[专家驻留](docs/maintainer/qwen3_5-model.md#routed-expert-residency)）。NVFP4 专家
-  banks 通过 W4A4 prefill 并需要 `120a` 构建 —— **不在本 Volta 分支编译**，所以 NVFP4 专家工件
-  （Qwen3.6-35B-A3B NVFP4、Edge0 NVFP4 潜在专家、Inkling 2 NVFP4 banks）不在此运行；同模型的其他
-  权重变体 —— `groupwise-int`、Q3_K / IQ4_NL、MXFP8、或专家在主机内存 —— 则运行。
-- **GGUF 块格式。** 每 tensor 选一个 ggml 类型的发布，如 ISTA-DASLab 的 GSQ-RCO，无需重量化转换
-  并原地乘法其块。3.5-bit Qwen3.8-27B IQ3_S 发布持有 10.95 GiB 权重而非 15.9，scores WikiText-2
-  perplexity 7.071（官方工件：7.286）并在一张 RTX 3090 上解码 59.9 tok/s 对官方工件的 40.3
-  （[GGUF 块格式](docs/gguf.md)）。
-- **Ternary Bonsai 2 27B。** PrismML 的[三元 Qwen3.8-27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf)
-  从 `t2_g128_fp16` 权重运行：每权重 2.125 bit，无舍入导入，Hadamard 旋转融合进 norm 与门，其投影
-  的整数激活。`bonsai2_27b_ternary` 配方添加 ProCreations 的 MTP 头与 DFlash2 adapter 以及精确提案头。
-- **Ternary Bonsai 2.5 27B。** PrismML 的[第二个三元发布](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF)
-  带两种形式：PQ2_0 作为 `t2_g128_fp16`，PTQ1_0（每权重 1.75 bit）作为自己的 28-byte 块，由自己的
-  内核原地乘法。两种工件都携带 PrismML 的 Q4_0 块中的 MTP 头、发布的 Vision 塔与精确提案头
-  （[测量](docs/performance/bonsai-2-5-2026-11.md)）。
-- **Loop adapters。** Jason Titus 的 [Looped Qwen3.8-27B](docs/looped-qwen.md) adapter 每 token 三次
-  运行核心层 24-39 带低秩更新与最后一 pass 的 LoopCD-Hidden，在其几何的任何 Qwen3.8-27B 工件上：
-  官方与 GSQ-RCO IQ3_S 权重与 Ternary Bonsai 2 与 2.5。`--loop-adapter` 把发布的 adapter，一个自己的
-  overlay 文件，附加到它们任何一个。每 pass 保持自己的 keys、values 与 states；上下文缓存、CUDA
-  Graphs、每起草器、pipeline stages 与张量并行每 visit 运行，`--loop-passes`、`--loop-cd-omega` 与
-  `--loop-cd-ref` 在启动时改变深度与 LoopCD。他的 [Looped Qwen3.8-Flash-Next](docs/looped-qwen.md#looped-qwen38-flash-next)
-  adapter 以同样方式每 token 两次运行 Flash-Next 的层 16-31，其 router 与共享专家也更新，专家在 GPU、
-  主机内存或磁盘上，以及他的 [Looped DeepSeek-V4.1-Flash](docs/looped-qwen.md#looped-deepseek-v41)
-  adapter 每两次运行 DeepSeek-V4.1-Flash 的块 24-35，每 pass  anew 进入其四个 hyper-connection streams。
-- **Qwen3.8-Flash-Next。** 125B 参数 MoE（512 专家，约 6B 活跃）从 GSQ-RCO GGUF 发布，带其专家在
-  GPU、在固定主机内存带 GPU 缓存（`--expert-residency host`）或在工件文件中读入 GPU 缓存
-  （`--expert-residency disk`），其 n-gram 表在工件或单独表工件中（`--ngram-table`），及其 MTP、
-  Vision 与 loop-adapter 组件如家族中那样（[Flash-Next](docs/qwen38-flash-next.md)）。家族的**稠密工件**
-  （`Qwen4ExpForCausalLM` at hidden 2560/5120，2 或 4 sparse-attention KV heads，无 PLE）从其
-  safetensors checkpoint 以同样方式转换。
-- **Qwen4-35B-A3B。** Qwen 的 2026-12-03 发布 at hidden 2048 —— 16 query heads over 2 KV heads、32
-  GDN value heads 与 256 routed experts of width 512、每 token 八个 —— 从 Unsloth 的 GGUF 转换
-  （`qwen3_8_flash_next_gguf`）或从 safetensors（`qwen3_8_flash_next`，或 `qwen3_8_flash_next_q8`
-  for disk residency and tensor parallelism）；一个 ModelOpt NVFP4 checkpoint 用 `qwen3_8_flash_next_nvfp4`
-  转换，其路由专家保持如存储（[Qwen4-35B-A3B](docs/qwen4-35b-a3b.md)）。
-- **Edge0。** Edge0-145B 与 Edge0-120B 从其发布文件夹转换作为 Flash-Next 家族的潜在专家形式：每文本
-  层的路由专家是 8 组中的潜在专家（NVFP4，或 Q3_K 与 IQ4_NL）在 Q8_0 或 Q4_0 组编码器与解码器之间，
-  由 `moe_latent_gguf` 运行带家族的 placements、CPU share 与张量并行 by whole groups
-  （[Edge0](docs/edge0.md)）。
-- **Gemma 4。** Gemma 4 26B-A4B 与稠密 Gemma 4 31B 从 Google 的 QAT GGUFs（或混合格式 GGUF）转换带
-  其 ggml 块保持如存储；它们共享 Qwen3.5 frontend 在 Gemma dialect 中，用发布的 MTP assistant 起草，
-  用发布的 vision tower 编码图像与视频，并把 26B 的路由专家分在几块 GPU 上
-  （[Gemma 4](docs/gemma4.md)）。
-- **Flint。** Recursive 的 Flint 从 llama.cpp GGUF of its release（Unsloth 的 UD-Q4_K_XL）转换带其
-  ggml 块保持如存储；它共享 Qwen3.5 frontend 在 Flint dialect 中（其 pre-tokenizer、role-marker 聊天
-  模板、推理模型自己打开、GLM-4.7 tool calls），仅用上下文查找起草，并把其 full-attention 块的 KV
-  保持在 F16 或 `int8`、`rk8v4` 或 `rk4v4` planes 或 sealed pages 中（[Flint](docs/flint.md)）。
-- **DeepSeek-V4.1-Flash。** ISTA-DASLab 的 DeepSeek-V4.1-Flash 从其 GSQ-RCO GGUF（IQ1_M）与其 Engram
-  表 GGUF 转换带 ggml 块保持如存储；它共享 Qwen3.5 frontend 在 DeepSeek dialect 中，保持发布的
-  FP8/FP4 attention roundings，用发布的 DSpark drafter（`--spec dspark`）或上下文查找起草，把其路由
-  专家保持在固定主机内存或工件文件中带 CPU threads 计算一个 decode call 的 misses 份额，并用发布的
-  vision tower 编码图像（[DeepSeek-V4.1-Flash](docs/deepseek-v41.md)）。
-- **Inkling 2 Mini。** Thinking Machines 的 Inkling 2 Mini 从 llama.cpp GGUF of its release（Unsloth
-  的 UD-IQ4_XS）转换带其 ggml 块保持如存储：24 stored layers 作为 48 visits 运行，核心层三次带同样
-  权重，每 visit 带自己的 keys、values 与 convolution histories。它共享 Qwen3.5 frontend 在 Inkling
-  dialect 中，把其 full-attention visits 的 KV 保持在 MXFP8（默认）、`int8`、`rk8v4` 或 `rk4v4`
-  planes、sealed pages 或 F16，用发布的 DSpark drafter 或上下文查找起草，把 LoopCD-Hidden 作为选项
-  取其最后一 pass，并用发布的 vision tower 编码图像（[Inkling 2](docs/inkling2.md)）。
-- **Muse Glimmer 1.5 30B。** Meta 的稠密 30B 从其 NVFP4 checkpoint 转换带其 E2M1 codes、E4M3 scales
-  与 FP32 multipliers 保持如存储：52 blocks，每四个的三个在 2048-token sliding window 上带 rotary
-  positions 而第四个在整个上下文上不带它们，gated attention 与 capped logits。它共享 Qwen3.5 frontend
-  在 Muse dialect 中，用发布的 DFlash2 drafter 或上下文查找起草，用发布的 vision tower 编码图像与
-  视频，应用 OpenUncensored 的运行时消融 where the artifact carries it，并在一块 GPU 上运行或把
-  attention heads、KV 与 MLP rows 分在几块 GPU 上（[Muse Glimmer](docs/muse-glimmer.md)）。
+- **Qwen3.5 家族。** dense 与 MoE（`Qwen3_5ForCausalLM`、`Qwen3_5MoeForCausalLM`），带 MTP、DFlash（35B-A3B）与 DFlash2（Qwen3.8-27B、35B-A3B）drafter、面向图像与视频的 Vision，以及 `groupwise-int`、FP8、NVFP4 与三值权重。原生 MoE 路由专家可驻留锁页主机内存或工件文件，以整层 GPU bank 载入并可选设备缓存（[专家驻留](docs/maintainer/qwen3_5-model.md#routed-expert-residency)）。NVFP4 专家库经 W4A4 prefill，需要 `120a` 构建——**本 Volta 分支不编译**，因此 NVFP4 专家工件（Qwen3.6-35B-A3B NVFP4、Edge0 NVFP4 潜在专家、Inkling 2 NVFP4 库）在此无法运行；同一模型的其他权重变体——`groupwise-int`、Q3_K / IQ4_NL、MXFP8 或主机内存专家——可以。
+- **GGUF block 格式。** 逐张量选择 ggml 类型的发布（如 ISTA-DASLab 的 GSQ-RCO）无需重量化即可转换，并就地乘以其 block。3.5-bit Qwen3.8-27B IQ3_S 发布以 10.95 GiB 权重替代 15.9，WikiText-2 困惑度 7.071（官方工件 7.286），在 RTX 3090 上解码 59.9 tok/s，对比官方工件的 40.3（[GGUF block 格式](docs/gguf.md)）。
+- **Ternary Bonsai 2 27B。** PrismML 的[三值 Qwen3.8-27B](https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf)以 `t2_g128_fp16` 权重运行：每权重 2.125 bit，无舍入导入，Hadamard 旋转融合进 norm 与 gate，投影用整型激活。`bonsai2_27b_ternary` 配方加入 ProCreations 的 MTP 头与 DFlash2 adapter，以及一个精确 proposal 头。
+- **Ternary Bonsai 2.5 27B。** PrismML 的[第二个三值发布](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF)两种形式：PQ2_0 为 `t2_g128_fp16`，PTQ1_0（每权重 1.75 bit）为其自己的 28 字节 block，由专属内核就地乘。两个工件都带 PrismML MTP 头（Q4_0 block）、发布的 Vision 塔与精确 proposal 头（[测量](docs/performance/bonsai-2-5-2026-11.md)）。
+- **Loop adapter。** Jason Titus 的 [Looped Qwen3.8-27B](docs/looped-qwen.md) adapter 对任意同几何的 Qwen3.8-27B 工件（官方、GSQ-RCO IQ3_S、Ternary Bonsai 2 与 2.5）让核心层 24-39 每 token 运行三遍，末遍带低秩更新与 LoopCD-Hidden。`--loop-adapter` 把发布的 adapter（独立 overlay 文件）附加到任一工件。每遍保留自己的 key、value 与状态；上下文缓存、CUDA Graph、每个 drafter、pipeline stage 与张量并行都按 visit 运行；`--loop-passes`、`--loop-cd-omega`、`--loop-cd-ref` 在启动时改变深度与 LoopCD。他的 [Looped Qwen3.8-Flash-Next](docs/looped-qwen.md#looped-qwen38-flash-next) adapter 以同样方式让 Flash-Next 的层 16-31 每 token 运行两遍（router 与共享专家也更新），专家可在 GPU、主机内存或磁盘上；他的 [Looped DeepSeek-V4.1-Flash](docs/looped-qwen.md#looped-deepseek-v41) adapter 让 DeepSeek-V4.1-Flash 的块 24-35 运行两遍，每遍重新进入其四条 hyper-connection 流。
+- **Qwen3.8-Flash-Next。** 来自 GSQ-RCO GGUF 发布的 125B 参数 MoE（512 专家、约 6B 激活），专家可在 GPU 上、在带 GPU 缓存的锁页主机内存中（`--expert-residency host`）或在读入 GPU 缓存的工件文件中（`--expert-residency disk`，RAM 低于 1 GB）。最多八个请求，带前缀复用、结构化输出、图像与视频、MTP 起草。两块 RTX 5090 上 Q2_0 发布在 AIME 2025 得 93.3%、GPQA-Diamond 86.4%（[Qwen3.8-Flash-Next](docs/qwen3-8-flash-next.md)）。
+- **Gemma 4 26B-A4B。** Google 的 QAT Q4_0 GGUF 发布，逐 block 导入（13.4 GiB），或其混合格式 GGUF：滑窗与全注意力 block（后者只缓存 value）、128 个路由专家旁的 dense MLP、每种 `--kv-dtype` 格式、最多八个并发请求（经主机内存的前缀复用与共享系统提示）、工具调用与结构化输出、经发布 Vision 塔的图像与视频（GPU 上、锁页内存流式或 CPU 线程）、Google 的多 token 预测 assistant 用于投机解码。RTX 3090 上 10,000-token prompt prefill 6,045 tok/s、解码 215 tok/s、10,000 tokens 后 190 tok/s，对比 llama.cpp 在同一 GGUF 上的 4,697、169、152；每轮两个 draft 时对话式回答解码 291 tok/s 而非 209（[Gemma 4](docs/gemma4.md)）。
+- **Gemma 4 31B。** 来自 Google QAT Q4_0 GGUF 的 dense 模型（GPU 上 16.4 GiB），带其 QAT assistant 与 Vision 塔，一块 24 GB 卡：RTX 3090 上持有 101,376 tokens 的 F16 上下文，plain 解码 42 tok/s，每轮两个 draft 时 95–110 tok/s（[Gemma 4 31B](docs/gemma4.md#gemma-4-31b)）。
+- **Flint。** Recursive 的 39.8B 编码 MoE（2.5B 激活），来自 llama.cpp GGUF（如 Unsloth 的 UD-Q4_K_XL），逐 block 导入（23.4 GiB）：带学习 sink 的滑窗与无位置全注意力 block、256 个路由专家旁共享专家、最多八个并发请求（经主机内存前缀复用）、模型自身的 reasoning、GLM-4.7 工具调用、结构化输出、类型化决策、上下文查找起草，专家可在 GPU、锁页主机内存或工件文件中。RTX 5090 上 10,000-token prompt prefill 14,656 tok/s、解码 348 tok/s、10,000 tokens 后 315，对比 llama.cpp 的 8,679、223、209；RTX 3090 上专家在主机内存时 5,755、161、140，对比 llama.cpp 四块专家在 CPU 上的 2,553、80、77（[Flint](docs/flint.md)）。
+- **DeepSeek-V4.1-Flash。** 来自 ISTA-DASLab GSQ-RCO IQ1_M GGUF 的 DeepSeek 40 块 MoE（384 路由专家、每 token 6 个），逐 block 导入，带其 Engram 表：四流 hyper-connection、128 位置窗口上的潜注意力与索引器选择的压缩潜变量（发布的 FP8/FP4 舍入）、从表文件或 RAM 读取的 Engram 行、最多八个并发请求（经主机内存前缀复用）、reasoning、DSML 工具调用、结构化输出、类型化决策、经发布 Vision 塔的图像、发布的 DSpark drafter 与上下文查找起草。其 106.7 GiB 路由专家驻留锁页主机内存或工件文件，读入有界缓冲而非映射，CPU 线程计算每次解码调用缺失的主机专家份额。Prompt 按最长 16,384 tokens 的 span 逐块运行，每块的专家每个 span 只过一次总线。一块 RTX 4090、专家在主机内存时解码 31.4–38.9 tok/s、8,086 tokens prefill 938 tok/s；同一主机上 Strata 0.2.6 解码 34–40 tok/s、prefill 635–690（[DeepSeek-V4.1-Flash](docs/deepseek-v41.md)）。
+- **Inkling 2 Mini。** Thinking Machines 的 looped 26.4B MoE（每 token 3.4B 激活），引擎的第一个 looped transformer，来自 Unsloth 的 UD-IQ4_XS GGUF（15.4 GiB）、其 UD-IQ1_M 至 UD-Q3_K_XL（8.2–13.4 GiB）、其 UD-Q8_K_XL（18.5 GiB）、IsValorum 的 APEX-I MiniPlus（12.8 GiB）或 ISTA-DASLab 的 GSQ-RCO IQ2_S 与 IQ3_S（8.4 与 10.6 GiB），逐 block 导入：24 个存储层作为 48 个 visit 运行，12 个核心层带遍间消息运行三遍，带学习距离表与 sink 的滑窗与全注意力、对更早层状态的深度注意力、128 个路由专家、最多八个并发请求（经主机内存前缀复用）、模型自身的 reasoning 与工具调用块、结构化输出、类型化决策、经发布 Vision 塔的图像、发布的 DSpark drafter、incoai 的 DFlash2 drafter（`--spec dflash2`）与上下文查找起草，专家可在 GPU、锁页主机内存或工件文件中。RTX 3090 上 10,000-token prompt prefill 2,031 tok/s、解码 111.4 tok/s、10,000 tokens 后 95.9，对比 llama.cpp 的 1,228、58.6、55.9；DSpark 贪心答案解码快 1.14–1.41 倍（[Inkling 2 Mini](docs/inkling2.md)）。
+- **主机与磁盘专家的 CPU 份额。** 当 Flash-Next、Gemma 4、Flint、Inkling 2 或原生 Qwen3.5/3.6 MoE 专家不在 GPU 上，或 DeepSeek-V4.1-Flash 专家在主机内存时，CPU 线程在 GPU 拷贝其余部分的同时从主机内存计算每次解码调用缓存缺失的一个份额，与 GPU 乘积逐位相等（`--expert-dma-share auto`）。线程池默认取 `min(物理核, 可用 CPU / 2)`，可用 CPU 是受容器 CPU 配额限制的亲和掩码（30-CPU 配额上 15 线程）；`--expert-cpu-threads N` 设置其他数量（[常用选项](docs/cli.md#common-options)）。
 
 </details>
 
 <details>
-<summary><b>服务</b> —— OpenAI、Anthropic 与 llama.cpp APIs、类型化决策、模型挂起、一个服务器后多个模型</summary>
+<summary><b>投机解码</b> —— MTP、DFlash、DFlash2、DSpark、DSpine、n-gram 复制与上下文查找</summary>
 
-- OpenAI Responses 与 Chat Completions、Anthropic Messages、llama.cpp 的 `/completion`、`/tokenize`、
-  `/detokenize`、`/apply-template`、`/v1/rerank`、`/metrics`、`/slots` 与 `/props`、streaming、tool
-  calls、通过 xgrammar 的结构化输出（`--structured-output`）、token log probabilities 与 prompt grafts
-  （[HTTP 服务](docs/serving.md)）。
-- **类型化决策。** `/v1/systemone`（TypeSafe 的 System One API，如 llama.cpp、vLLM 与 Ollama 服务它）
-  与 `/v1/decisions`（OpenAI 的 Decisions API）用服务的 chat 模型回答关于一个状态的选项、是/否与评分
-  问题：每问一个 prompt，答案读自首 token 对各标签的精确对数概率，状态预填一次、每个问题作为一次
-  读取的分支在其后运行；最多 200 问、255 个选项、Runoff 的与顺序无关的选择、对话作为状态、数据 URL
-  的图像与视频（`--vision` 时），以及客户端升级近平局的边界（[类型化决策](docs/serving.md#typed-decisions)）。
-- **模型挂起。** `--model-suspend` 让空闲服务器在不退出的情况下交还设备内存并在下一请求（含保留的
-  对话）时重新取回。RTX 3090 上的 Ternary Bonsai 2 27B：7.9 GiB 在 0.33 s 内降至 0.3 GiB，1.1 s
-  内取回（[模型挂起](docs/serving.md#model-suspend)）。
-- **一个服务器后多个模型。** 用 `--models-dir` 或 llama.cpp 风格的 `--models-preset`，`ninfer-serve`
-  是一个带 llama.cpp 模型 API 的路由器；`--model-suspend` 时模型休眠而非卸载：一块 24 GB RTX 3090
-  上两个 27B 模型以 1.8 s 换入，而非 11.6 s 冷加载（[多模型](docs/serving.md#several-models-router)）。
-- **控制向量与方向 LoRA adapter。** Qwen3.5 核心模型加载 llama.cpp 控制向量与消融工具写出的秩一
-  LoRA adapter（如 AtomicChat 为 Ternary Bonsai 2 27B 的）；请求经 llama.cpp 的 `lora` 字段设置
-  adapter 缩放（[LoRA adapter 与控制向量](docs/serving.md#lora-adapters-and-control-vectors)）。
-- `GET /stats` 与[监控面板](tools/monitor/README.md)、带轮转的请求日志、llama.cpp 的 WebUI，内置于
-  Linux 包与 Docker 镜像。
-- **内置 Web 监控面板。** `GET /monitor` 提供一个静态页面——实时吞吐、KV 占用、每卡 GPU 状态、请求
-  计数——没有 sidecar；其 Recent requests 与 Model log 卡片来自引擎的请求历史，经两条受 key 保护的
-  路由（[Web 监控面板](docs/server-endpoints.md#web-monitor)）。
+- MTP、DFlash 与 DFlash2，1 至 15 个 draft；工件存有一个 proposal 头时默认由其起草。MTP 与 DFlash 下，采样请求只在 draft 等于模型自身的带键抽取时保留 draft，因此每个发出的 token 都是模型的样本；DFlash2 用拒绝采样验证其提议分布。
+- Gemma 4 用 Google 的多 token 预测 assistant 起草（`--spec mtp`，1 至 7 个 draft），四个读取模型自身 KV 缓存的块；其验证行与 plain 解码行逐位相等，因此输出就是 plain 解码的输出。
+- DeepSeek-V4.1-Flash 用发布的 DSpark drafter 起草（`--spec dspark`，1 至 5 个 draft，置信度保持时保留）：三个读取骨干最后三块流的块。其验证行与 plain 解码行逐位相等。在发布工件所载的 beamster STQ 编码中（卡上 3.58 GiB），RTX PRO 6000 上解码快 1.28–2.07 倍；RTX 4090 上（它缩小其专家缓存）代码与 reasoning 解码快 1.19 与 1.21 倍，其他请求 0.85–1.02 倍。
+- Inkling 2 Mini 用发布的 DSpark drafter 起草（`--spec dspark`，1 至 7 个 draft）：目标抽取状态上的三个非因果块与修正目标头 logits 的循环头；不带 `--spec` 时，Engine 每次服务一个请求期间起草，每轮 3 个 draft 按其存活自适应，输出是 plain 解码的。RTX 3090 上贪心答案解码快 1.14–1.41 倍、采样答案 0.99–1.24 倍；两块 RTX 3090 加 `--tensor-parallel`（此时也默认起草）1.33–1.70 与 1.18 倍。
+- DSpine drafter 是独立工件（`--spec dspine --draft-model PATH`）：Qwen3.5 核心模型与 Qwen3.8-Flash-Next 上 1 至 15 个 draft，Gemma 4、Flint、DeepSeek-V4.1 与 Inkling 2 上 1 至 7 个。腾讯为 Qwen3.8-27B 转换的 drafter 在 RTX 5090 上代码答案解码快 3.08 倍、散文答案 1.86 倍（DFlash2 达 3.29 与 2.05；[测量](docs/performance.md#dspine-on-qwen38-27b)）。
+- 无 drafter 的 Flint、不带 `--spec` 的 DeepSeek-V4.1-Flash 与 Inkling 2 按上下文查找起草（`--lookup-ngram N`，1 至 7 个 draft）：接在最后 N 个 token 之前出现处的内容（序列已在复制时的那个，否则最新的），一遍解码行验证。
+- `--adaptive-mtp` 按实测 draft 存活与轮开销选择每轮宽度：MTP 轮，以及 Qwen3.5 核心模型上的 DFlash、DFlash2 或 DSpine 轮（`--draft-tokens` 或其一半）。
+- 神经 drafter 旁的 n-gram 复制起草（`--spec` 时开启）验证从更早 prompt、工具结果或输出文本复制的最多 15 个 token（[ngram 复制提议](docs/ngram.md)）。
+
+</details>
+
+<details>
+<summary><b>上下文与内存</b> —— 十种 KV 格式、最高 1,048,576 tokens、带磁盘层的上下文缓存</summary>
+
+- 十种 KV 格式，从 `bf16` 到每 token 与 KV 头 216 字节的 `rk2v4-e8`；`rk8v4` 是全能选择，`rk4v4` 在 24 GB 卡上容纳 Qwen3.8-27B 原生的 262,144-token 窗口，`bf16p` 以 784 字节而非 1,024 保留 BF16 的位（[上下文与内存](docs/cli.md#context-and-memory)）。
+- 最高 1,048,576 tokens 上下文，原生窗口的四倍，plain RoPE 或 YaRN（`--rope-yarn`，用于 Qwen3.5、Qwen3.8-Flash-Next 与 Gemma 4；Flint 的全注意力块与 Inkling 2 的注意力无旋转，DeepSeek-V4.1 的压缩块带发布自身的 YaRN，因此它们都不接受缩放）。
+- 默认混合前缀缓存，在设备与锁页主机内存中跨请求共享内容寻址 KV 块与稀疏状态快照；或检查点目录（`--use-original-prefix-caching`），带可选的跨重启磁盘层（`--disk-kv-path`、`--disk-kv-restore`）与端点、分支锚点，让被编辑或重新生成的轮次从对话中断处继续。Gemma 4、Flint、DeepSeek-V4.1、Inkling 2 与 Flash-Next 把状态镜像保存在锁页主机内存，带自己的磁盘层、前缀缓存文件与会话槽（[服务](docs/serving.md#context-cache-of-the-other-families)）。
+- 换取上下文的精度权衡：`--embedding-q4`、`--lm-head-q6`、`--gdn-state-fp16`（[质量权衡](docs/maintainer/quality-trade-experiments.md)）。
+- 保留在映射主机内存中的 token embedding，把其 VRAM 释放给上下文而不改变输出：对 Linux 上 KV 池取空闲内存且无起草或超过八个请求运行的 Qwen3.5 家族模型是服务器默认（`--embedding-residency auto`），或显式 `host`，也适用于 Qwen3.8-Flash-Next 家族。
+
+</details>
+
+<details>
+<summary><b>服务</b> —— OpenAI、Anthropic 与 llama.cpp API、类型化决策、模型挂起、一个服务器后多个模型</summary>
+
+- OpenAI Responses 与 Chat Completions、Anthropic Messages、llama.cpp 的 `/completion`、`/tokenize`、`/detokenize`、`/apply-template`、`/v1/rerank`、`/metrics`、`/slots` 与 `/props`、流式、工具调用、经 xgrammar 的结构化输出（`--structured-output`）、token 对数概率与 prompt graft（[HTTP 服务](docs/serving.md)）。
+- **类型化决策。** `/v1/systemone`（TypeSafe 的 System One API，llama.cpp、vLLM 与 Ollama 如彼提供）与 `/v1/decisions`（OpenAI 的 Decisions API）用服务的 chat 模型回答关于一个状态的选项、是/否与评分问题：每问一个 prompt，答案读自首 token 对各标签的精确对数概率，状态预填一次、每个问题作为一次读取的分支在其后运行；最多 200 问、255 个选项、Runoff 的与顺序无关的选择、对话作为状态、数据 URL 的图像与视频（`--vision` 时），以及客户端升级近平局的边界（[类型化决策](docs/serving.md#typed-decisions)）。
+- **模型挂起。** `--model-suspend` 让空闲服务器在不退出的情况下交还设备内存并在下一请求（含保留的对话）时重新取回。RTX 3090 上的 Ternary Bonsai 2 27B：7.9 GiB 在 0.33 s 内降至 0.3 GiB，1.1 s 内取回（[模型挂起](docs/serving.md#model-suspend)）。
+- **一个服务器后多个模型。** 用 `--models-dir` 或 llama.cpp 风格的 `--models-preset`，`ninfer-serve` 是一个带 llama.cpp 模型 API 的路由器；`--model-suspend` 时模型休眠而非卸载：一块 24 GB RTX 3090 上两个 27B 模型以 1.8 s 换入，而非 11.6 s 冷加载（[多模型](docs/serving.md#several-models-router)）。
+- **控制向量与方向 LoRA adapter。** Qwen3.5 核心模型加载 llama.cpp 控制向量与消融工具写出的秩一 LoRA adapter（如 AtomicChat 为 Ternary Bonsai 2 27B 的）；请求经 llama.cpp 的 `lora` 字段设置 adapter 缩放（[LoRA adapter 与控制向量](docs/serving.md#lora-adapters-and-control-vectors)）。
+- `GET /stats` 与[监控面板](tools/monitor/README.md)、带轮转的请求日志、llama.cpp 的 WebUI，内置于 Linux 包与 Docker 镜像。
+- **内置 Web 监控面板。** `GET /monitor` 提供一个静态页面——实时吞吐、KV 占用、每卡 GPU 状态、请求计数——没有 sidecar；其 Recent requests 与 Model log 卡片来自引擎的请求历史，经两条受 key 保护的路由（[Web 监控面板](docs/server-endpoints.md#web-monitor)）。
 
 </details>
 
@@ -290,56 +392,56 @@ ninfer-volta 是 ninfer-all 的 Volta 专用分支，其标志性工作是集成
 
 范围说明：
 
-- 本分支的基础是 ninfer-all（[Neroued/ninfer](https://github.com/Neroued/ninfer) 线）：其 QPN 家族、张量并行传输、引擎核心与模型家族保留；本分支移除所有其他架构并添加上述集成。
-- 集成目标首先是**双卡（v100x2）NVLink 主机**。仅在四卡上限定的技术（TP4 argmax packet、rank-0 equal-column collection、W16 TP4 packet path、DF2 row-sharded draft MLP）在存在双卡兄弟或适配形式时移植；TP2 变体（640 KiB direct P2P packet channel、`gated_residual_w16_tp2`、`allreduce_argmax_tp2`）首先。
-- v100xN 中的 Qwen4-35B-A3B DFlash2 companion 在 TP4 上限定；其 v100x2 形式是一个适配任务，随上述 DF2 移植跟踪。
-- 源项目引用的测量在其自己的主机与工件上取得；本分支在采纳任何为默认之前在其声称的范围内重新测量。
+- 本分支的基础是 ninfer-all（[Neroued/ninfer](https://github.com/Neroued/ninfer) 线）：其 QPN 家族、张量并行传输、引擎核心与模型家族保留；本分支移除所有其他架构并加入上述集成。
+- 集成目标首先是**双卡（v100x2）NVLink 主机**。只在四卡上合格的技术（TP4 argmax 包、rank-0 等列收集、W16 TP4 包路径、DF2 行分片 draft MLP）在其双卡兄弟或适配形式存在时移植；TP2 变体（640 KiB 直接 P2P 包通道、`gated_residual_w16_tp2`、`allreduce_argmax_tp2`）优先。
+- v100xN 中的 Qwen4-35B-A3B DFlash2 companion 在 TP4 上合格；其 v100x2 形式是适配任务，随上述 DF2 移植跟踪。
+- 源项目引用的测量在其自己的主机与工件上取得；本分支在把任何一项采纳为默认之前，在其声称的范围内重新实测。
 
 ## Docker
 
-**本分支发布一个 `sm_70`-only Docker 镜像**在两个地方：GitHub Container Registry（`ghcr.io/mizuno1982/ninfer-volta:sm70`，最新 `sm_70` 构建的滚动 tag）与发布资产（`v0.1.3` 资产持有 2026-12-22-17 构建）。镜像从本仓库的 `Dockerfile` 用 CUDA 12.8.1 与 `sm_70` alone 构建。上游 `ghcr.io/iamwavecut/ninfer-all` 镜像是 NInfer-all 的多架构发布，不是本分支的。拉取 registry 镜像、加载发布资产、或从本树本地构建：
+**本分支发布 `sm_70` 独占的 Docker 镜像**，分两处：GitHub Container Registry（`ghcr.io/mizuno1982/ninfer-volta:sm70`）与发布资产。镜像由本仓库的 `Dockerfile` 以 CUDA 12.8.1、仅 `sm_70` 构建。上游 `ghcr.io/iamwavecut/ninfer-all` 的镜像是 NInfer-all 的多架构发布，不是本分支的。拉取 registry 镜像、载入发布资产，或从本树本地构建：
 
 ```bash
-# the registry image
+# registry 镜像
 docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
 
-# the release asset
+# 发布资产
 curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.3/ninfer-volta-sm70-v0.1.3.tar.gz
 gunzip -c ninfer-volta-sm70-v0.1.3.tar.gz | docker load
 docker images ninfer-volta:sm70
 
-# or build it locally
+# 或本地构建
 docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
 
-发布在该版本镜像旁边携带其源码：`ninfer-volta-source-v0.1.3.tar.gz` 是 `v0.1.3` tag 的树。registry 镜像由 [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml) 发布，它加载该发布资产并推送，所以 registry 总是持有发布的字节。
+发布同时携带该版本的源码：`ninfer-volta-source-v0.1.3.tar.gz` 是 `v0.1.3` tag 的源码树。registry 镜像由 [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml) 发布，它载入该发布资产再推送，因此 registry 中的字节始终是已发布的字节。
 
-**镜像不携带 CUDA 库。** `sm_70` GEMM 路由调用 cuBLAS（`src/ops/linear/sm70/sm70_gemm.cu`），所以一个服务模型的镜像必须 ship cuBLAS —— 而共享库持有 CUDA 12 支持的每张卡的 device code，`libcublasLt` alone 是 752 MB。构建因此把 CUDA runtime 与 cuBLAS 链接进二进制（`NINFER_STATIC_CUDA_LIBS`，见 [build options](docs/build-linux.md#build-options)）并保留 `sm_70` alone 的 device code，所以镜像不持有任何 CUDA 库，且 CUDA runtime 镜像的 5.58 GB 中没有被复制进它。driver 的 `libcuda.so.1` 来自主机，如每 CUDA 镜像那样。
+**镜像不含任何 CUDA 库。** `sm_70` 的 GEMM 路径调用 cuBLAS（`src/ops/linear/sm70/sm70_gemm.cu`），因此提供模型的镜像必须带 cuBLAS——而共享库含有 CUDA 12 支持的每一张卡的设备代码，仅 `libcublasLt` 一家就有 752 MB。构建因此把 CUDA 运行时与 cuBLAS 链进二进制（`NINFER_STATIC_CUDA_LIBS`，见[构建选项](docs/build-linux.md#build-options)），只保留 `sm_70` 的设备代码，于是镜像里没有任何 CUDA 库，也不必拷入 5.58 GB 的 CUDA runtime 镜像。驱动侧的 `libcuda.so.1` 来自宿主机，与所有 CUDA 镜像相同。
 
-| | 大小 |
+| | 体积 |
 |---|---|
-| 下载（`docker save`，发布资产） | 331 MB |
+| 下载（`docker save`，即发布资产） | 331 MB |
 | 镜像内文件 | 594 MB |
-| 引擎二进制 | 436 MB，其中 271 MB 是 `sm_70` cuBLAS device code |
+| 引擎二进制 | 436 MB，其中 271 MB 是 `sm_70` 的 cuBLAS 设备代码 |
 
-`docker images` 为它报告 931 MB：它分别计数压缩层与 unpacked snapshot，那个数字不是主机实际转移的。同镜像带共享 cuBLAS 而非（复制 `libcublas` 与 `libcublasLt`，868 MB）是 1.17 GB unpacked 与 767 MB 下载，在同工作负载上同测量速度。
+`docker images` 对它报 931 MB：它把压缩层与展开后的快照分别计入，那个数字不是宿主机实际传输的体积。同一个镜像改为带共享 cuBLAS（拷入 `libcublas` 与 `libcublasLt`，868 MB）时是 1.17 GB 展开、767 MB 下载，在同一负载上测得的速度相同。
 
-**构建** takes one `docker build`；引擎的编译与链接是最长步骤。
+**构建**只需一条 `docker build`；引擎的编译与链接是耗时最长的一步。
 
 | | 时间 |
 |---|---|
-| 冷构建（无 ccache） | ~42 min |
-| 暖构建（ccache populated） | ~7 min |
+| 冷构建（无 ccache） | 约 42 min |
+| 热构建（ccache 已填充） | 约 7 min |
 
-构建把其 object files 留在一个 BuildKit cache mount 中并移除早期配置留下的 build trees，所以重建不累积它们。
+构建把目标文件放在 BuildKit 缓存挂载里，并删除更早配置留下的构建树，因此重建不会堆积它们。
 
-镜像服务 [web monitor](docs/server-endpoints.md#web-monitor) at `/monitor`：一个静态页面 whose gauge cards are parsed client-side from the engine's own `/metrics` and whose Recent requests and Model log cards are served by the engine from the request history. It asks for the API key on first paint, because `/metrics` and the history routes are protected by the same bearer key.
+镜像在 `/monitor` 提供 [Web 监控面板](docs/server-endpoints.md#web-monitor)：一个静态页面，其仪表盘卡片在浏览器端由引擎自身的 `/metrics` 解析，Recent requests 与 Model log 卡片由引擎从请求历史服务。它在首屏询问 API key，因为 `/metrics` 与历史路由一样受同一 bearer key 保护。
 
-主机需要一个兼容的 NVIDIA driver 与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷与其 `/opt/ninfer/configs` 文件按上游镜像指南；only the embedded architecture set differs（`sm_70` alone）。本仓库的 `compose.yaml` starts the registry's `sm_70` image by default（`NINFER_IMAGE` overrides its name），and its `w16` profile serves the W16 artifact（[guide](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)）。
+主机需要兼容的 NVIDIA 驱动与 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)。容器的 `serve`、`run`、`perplexity` 与 `calibrate` 命令、其 `/models`、`/cache` 与 `/grafts` 卷及其 `/opt/ninfer/configs` 文件与上游镜像指南相同；只有嵌入的架构集不同（仅 `sm_70`）。本仓库的 `compose.yaml` 默认启动注册表的 `sm_70` 镜像（`NINFER_IMAGE` 可覆盖其名称），其 `w16` profile 服务 W16 工件（[指南](docs/qwen4-35b-a3b.md#serving-the-w16-artifact)）。
 
 ## 构建
 
-本分支构建**单一架构 `sm_70`**（Tesla V100）with CUDA 12.8 or 12.9 only —— CUDA 13.x toolchains carry no `sm_70` target。
+本分支构建**单一架构 `sm_70`**（Tesla V100），仅用 CUDA 12.8 或 12.9 —— CUDA 13.x 工具链不携带 `sm_70` 目标。
 
 ```bash
 scripts/fetch-media-sources.sh
@@ -347,11 +449,11 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTUR
 cmake --build build --target ninfer-serve ninfer-cli ninfer-calibrate
 ```
 
-第一个命令下载 Linux 构建编译的 FFmpeg 与 dav1d 发布。Passing any other `-DCMAKE_CUDA_ARCHITECTURES` value or list is unsupported here: the other architectures' kernels are not part of this branch's source. Compilation needs no GPU; running the binaries needs a Tesla V100.
+第一条命令下载 Linux 构建要编译进去的 FFmpeg 与 dav1d 发布。传任何其他 `-DCMAKE_CUDA_ARCHITECTURES` 值或其列表在此不受支持：其他架构的内核不属于本分支源码。编译不需要 GPU；运行二进制需要一块 Tesla V100。
 
 ### 版本与构建标识
 
-版本在 [`VERSION`](VERSION)（`version`、`changes`、`last_change`）中并在 configure time 烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.3 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
+版本位于 [`VERSION`](VERSION)（`version`、`changes`、`last_change`），并在配置时烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.3 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
 
 ```bash
 ./scripts/volta-bump-version.sh
