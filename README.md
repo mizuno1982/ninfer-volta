@@ -32,7 +32,7 @@ upstream fork. This fork's own history starts 2026-12-20.
 > performance number inherited from upstream was measured on other GPUs and is labeled as such.
 > **The W16 model is untested**: the ported `gated_residual_w16_tp2` kernel is compile-verified
 > only, no engine path references it yet, and no W16 artifact has been served on any host.
-> The build identity is `Ninfer-volta v0.1.3 build <date>-<change count>`; the
+> The build identity is `Ninfer-volta v0.1.4 build <date>-<change count>`; the
 > [VERSION](VERSION) file records each change's time and count, and
 > [scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) advances it.
 
@@ -52,6 +52,11 @@ reference host:
 
 <!-- Novelties only: a new model, family, artifact, platform, option, endpoint, format or mode, or a measured speedup of a path that worked. No fixes of any kind (crashes, wrong output, failed starts, missed cases, regressions and the speedups that win them back, the options and defaults they bring), no guards, diagnostics, internal, CI, build, test or documentation changes, and no chronicle: a date without a novelty gets no line. One line per date, a few words per item, each linked to the document with its details; the item explains nothing: no descriptions, mechanisms, conditions, option values, model lists, measurements or hardware. Full rule: CONTRIBUTING.md, "Documentation describes the current state". -->
 
+- **2026-12-23:** the [Muse, DeepSeek-V4.1 and Mistral 5 family
+  update](docs/maintainer/volta-family-porting.md); the [Mistral 5
+  adapters](docs/adapters.md#lora-adapters-on-mistral-5); the [DeepSeek-V4.1 loop
+  adapters](docs/looped-deepseek.md#running-deepseek-v41-with-the-adapter); the [route choice by
+  measurement](docs/device-profiles.md#where-profiles-come-from).
 - **2026-12-22:** the [runtime model defaults](docs/serving.md#runtime-model-defaults) endpoint;
   the monitor's [request-history feeds and Chat tab](docs/server-endpoints.md#web-monitor); the
   [still-image decode fast paths](docs/maintainer/volta-v042-porting.md).
@@ -61,7 +66,7 @@ reference host:
   blocks in the file cache.
 - **2026-12-20:** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta), the Volta-only fork:
   an `sm_70`-exclusive build of NInfer-all; the [build identity](#version-and-build-identity)
-  `Ninfer-volta v0.1.3 build <date>-<count>`; the
+  `Ninfer-volta v0.1.4 build <date>-<count>`; the
   [V100 integration research](docs/maintainer/volta-integration-research.md) for the
   [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) techniques; [AnyJev decisions,
   choice calibration and shared reasoning limits](docs/decisions.md#anyjev-compatibility);
@@ -96,8 +101,6 @@ reference host:
   GPU.
 - **2026-12-14:** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) is
   available with its own Engram table.
-- **2026-12-13:** Qwen4 and Flash-Next can [reuse image
-  embeddings](docs/media.md#vision-embedding-cache) across requests.
 - [Full changelog](./CHANGELOG)
 
 The base engine's own history (NInfer-all, the NInfer-3090 line and their forks, through 2026-12-21)
@@ -728,7 +731,7 @@ Notes on scope:
 
 **This fork publishes an `sm_70`-only Docker image** in two places: the GitHub Container Registry
 (`ghcr.io/mizuno1982/ninfer-volta:sm70`, the rolling tag of the newest `sm_70` build) and the
-release assets (the `v0.1.3` asset holds the 2026-12-22-17 build). The image is built from this
+release assets (the `v0.1.4` asset holds the 2026-12-23-19 build). The image is built from this
 repository's `Dockerfile` with CUDA 12.8.1 and `sm_70` alone. The upstream
 `ghcr.io/iamwavecut/ninfer-all` images are multi-architecture releases of NInfer-all, not of this
 fork. Pull the registry image, load the release asset, or build it locally from this tree:
@@ -738,8 +741,8 @@ fork. Pull the registry image, load the release asset, or build it locally from 
 docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
 
 # the release asset
-curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.3/ninfer-volta-sm70-v0.1.3.tar.gz
-gunzip -c ninfer-volta-sm70-v0.1.3.tar.gz | docker load
+curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.4/ninfer-volta-sm70-v0.1.4.tar.gz
+gunzip -c ninfer-volta-sm70-v0.1.4.tar.gz | docker load
 docker images ninfer-volta:sm70
 
 # or build it locally
@@ -747,7 +750,7 @@ docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
 
 The release carries the source of that version next to the image:
-`ninfer-volta-source-v0.1.3.tar.gz` is the tree of the `v0.1.3` tag. The registry image is
+`ninfer-volta-source-v0.1.4.tar.gz` is the tree of the `v0.1.4` tag. The registry image is
 published by [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml),
 which loads that release asset and pushes it, so the registry always holds the released bytes.
 
@@ -815,7 +818,7 @@ binaries needs a Tesla V100.
 
 The version lives in [`VERSION`](VERSION) (`version`, `changes`, `last_change`) and is baked into
 the binaries at configure time: `ninfer-serve --version` and the startup log print
-`Ninfer-volta v0.1.3 build <date>-<N>`, where `<date>-<N>` is the build stamp derived from
+`Ninfer-volta v0.1.4 build <date>-<N>`, where `<date>-<N>` is the build stamp derived from
 `last_change` and `changes`. After **every** change batch, run:
 
 ```bash
@@ -823,7 +826,7 @@ the binaries at configure time: `ninfer-serve --version` and the startup log pri
 ```
 
 It increments `changes` and refreshes `last_change`; reconfigure to pick up the new stamp. The
-version stays `v0.1.3` unless a release decision bumps it. This replaces upstream's
+version stays `v0.1.4` unless a release decision bumps it. This replaces upstream's
 `git describe`-based stamp, which this long-lived working tree does not carry.
 
 <details>

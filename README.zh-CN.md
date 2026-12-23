@@ -21,7 +21,7 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 
 > [!NOTE]
 > **状态。** 本分支源码完整，可针对单一 `sm_70` 目标用 CUDA 12.8 或 12.9 编译。已在 V100 主机上运行：在两块 Tesla V100-SXM2-16GB 上，它与同一引擎的生产 `ninfer-all` 镜像表现一致（[性能](#性能)）。继承自上游的每一个性能数字都在其他 GPU 上测得，并已如此标注。**W16 模型尚未测试**：已移植的 `gated_residual_w16_tp2` 内核仅经编译验证，尚无任何引擎路径引用它，也没有在任何主机上服务过 W16 工件。
-> 构建标识为 `Ninfer-volta v0.1.3 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
+> 构建标识为 `Ninfer-volta v0.1.4 build <日期>-<变更次数>`；[VERSION](VERSION) 文件记录每次变更的时间与次数，[scripts/volta-bump-version.sh](scripts/volta-bump-version.sh) 负责推进它。
 
 内置的 [Web 监控面板](docs/server-endpoints.md#web-monitor) 在 `/monitor` 提供服务：一个静态页面，没有 sidecar。仪表盘卡片在浏览器端由 `GET /metrics` 解析；Recent requests 与 Model log 卡片由引擎从请求历史服务（`GET /monitor/requests` 与 `GET /monitor/log`，受 key 保护，启动时从 `--request-log-jsonl` 种子化）；Chat 标签页在浏览器里把输入的提示词用页面持有的 key 发到 `POST /v1/chat/completions`。卡片可拖动排序，浏览器记住布局。双卡参考主机上，生成中与 Chat 标签页：
 
@@ -33,18 +33,18 @@ NInfer-volta 经由 NInfer-3090 系列延续 NInfer-all，上溯至
 
 <!-- 仅记录新颖性：新模型、家族、工件、平台、选项、端点、格式或模式，或某条已打通路径的实测加速。不记录任何修复（崩溃、错误输出、启动失败、漏判情形、回归及其挽回速度的加速、随之而来的选项与默认值），不记录 guards、诊断、内部、CI、构建、测试或文档变更，也不记年表：没有新颖性的日期不占一行。每个日期一行，每项数词，各链接到载有细节的文档；条目不作解释：无描述、机制、条件、选项值、模型列表、测量或硬件。完整规则见 CONTRIBUTING.md "Documentation describes the current state"。 -->
 
+- **2026-12-23：** [Muse、DeepSeek-V4.1 与 Mistral 5 家族更新](docs/maintainer/volta-family-porting.md)；[Mistral 5 适配器](docs/adapters.md#lora-adapters-on-mistral-5)；[DeepSeek-V4.1 loop 适配器](docs/looped-deepseek.md#running-deepseek-v41-with-the-adapter)；[按实测选择路由](docs/device-profiles.md#where-profiles-come-from)。
 - **2026-12-22：** [运行时模型默认值](docs/serving.md#runtime-model-defaults)端点；监控面板的
   [请求历史馈送与 Chat 标签页](docs/server-endpoints.md#web-monitor)；
   [静帧图解码快速路径](docs/maintainer/volta-v042-porting.md)。
 - **2026-12-21：** `/monitor` 上的 [Web 监控面板](docs/server-endpoints.md#web-monitor)；GitHub Container Registry 与发布资产中的 [`sm_70` 镜像](#docker)；[Linux 权重上传](docs/maintainer/artifact-container.md#device-uploads-from-the-file-cache)复用文件缓存中的块。
-- **2026-12-20：** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#版本与构建标识) `Ninfer-volta v0.1.3 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)；[AnyJev 决策、选项标定与共享推理上限](docs/decisions.md#anyjev-compatibility)；更多分词器上[最多 255 个选项](docs/decisions.md#typed-decisions)；[AVX 专家计算](docs/flash-experts.md#the-cpu-share)；[PTQ1_0 矩阵乘积](docs/gguf.md#ptq1_0-matrix-products)；PLE 与 Engram 的 [RAM 读取更快](docs/flash-tables.md#reads-from-ram)。
+- **2026-12-20：** [NInfer-volta](https://github.com/mizuno1982/ninfer-volta)，Volta 专用分支：NInfer-all 的 `sm_70` 独占构建；[构建标识](#版本与构建标识) `Ninfer-volta v0.1.4 build <日期>-<次数>`；面向 [tuxKOH/ninfer-v100xN](https://github.com/tuxKOH/ninfer-v100xN) 技术的 [V100 集成研究](docs/maintainer/volta-integration-research.md)；[AnyJev 决策、选项标定与共享推理上限](docs/decisions.md#anyjev-compatibility)；更多分词器上[最多 255 个选项](docs/decisions.md#typed-decisions)；[AVX 专家计算](docs/flash-experts.md#the-cpu-share)；[PTQ1_0 矩阵乘积](docs/gguf.md#ptq1_0-matrix-products)；PLE 与 Engram 的 [RAM 读取更快](docs/flash-tables.md#reads-from-ram)。
 - **2026-12-19：** 放不下的主机专家[留在 RAM 中](docs/flash-experts.md#host-experts-that-do-not-all-fit)；Qwen3.8-27B、Qwen3.6-35B-A3B 与 DeepSeek-V4.1 [默认起草](docs/options.md#--spec)；[Inkling 2](docs/inkling2.md#what-runs)与 [DeepSeek-V4.1](docs/deepseek-v41.md#images) 的图像编码更快；Flint 与 Inkling 2 [多出六种 KV 格式](docs/memory.md#sealed-kv)；Flint、Gemma 4、DeepSeek-V4.1-Flash 与 Inkling 2 的序列[共享注意力缓存](docs/memory.md#shared-growing-caches)；`/v1/completions` 配合 `echo` 可取[提示词 log 概率](docs/server-options.md#--prompt-logprobs)；[流水线阶段在有空闲请求槽时继续读取单一提示词](docs/maintainer/pipeline-stages.md#overlapped-prompt-chunks)；[Flash-Next 磁盘专家](docs/flash-experts.md#long-prompts-with-disk-experts)可共享提示词调用并重放解码图。
 - **2026-12-18：** [Qwen4-35B-A3B Uncensored DealignAI Q4_K_M](docs/qwen4-validation.md#uncensored-dealignai-q4_k_m)。
 - **2026-12-17：** [Version 4 工件](docs/weight-conversion.md#write-and-repack-v4)；[Swift Qwen4-35B-A3B](docs/recipes.md#swift-qwen4-35b-a3b) 提供 IQ3_XXS 与 IQ4_XS；[更小的 Qwen4 索引键](docs/flash-memory.md#pooled-index-keys)；[磁盘专家读取更快](docs/expert-disk-reads.md#how-the-experts-are-read)；[模型切换更快](docs/performance.md#weight-loading)；Gemma 4 与 Qwen 的[分词器加载与编码更快](docs/maintainer/qwen3_5-model.md#tokenization)。
 - **2026-12-16：** [Qwen4-35B-A3B](docs/models.md#qwen4-35b-a3b) 提供 NVIDIA 的 NVFP4 与 ISTA-DASLab 的 GSQ-RCO Q3_K、Q4_K_S；[KV 缓存](docs/memory.md#sealed-kv)可每个值用 2 位。
 - **2026-12-15：** [聊天设置](docs/maintainer/launcher-profiles.md)推荐适合你的 GPU 的模型。
 - **2026-12-14：** [DeepSeek-V4.1-Flash-1214](docs/deepseek-v41.md#deepseek-v4.1-flash-1214) 已提供，并带自己的 Engram 表。
-- **2026-12-13：** Qwen4 与 Flash-Next 可跨请求[复用图像嵌入](docs/media.md#vision-embedding-cache)。
 - [完整变更日志](./CHANGELOG)
 
 基座引擎自身的历史（NInfer-all、NInfer-3090 系列及其分支，至 2026-12-21）原样继承；上表条目列出的是该分支新增的内容与随基座一同继承的内容，完整记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md) 与上游仓库。
@@ -399,22 +399,22 @@ ninfer-volta 是 ninfer-all 的 Volta 专用分支，其标志性工作是集成
 
 ## Docker
 
-**本分支发布 `sm_70` 独占的 Docker 镜像**，分两处：GitHub Container Registry（`ghcr.io/mizuno1982/ninfer-volta:sm70`）与发布资产。镜像由本仓库的 `Dockerfile` 以 CUDA 12.8.1、仅 `sm_70` 构建。上游 `ghcr.io/iamwavecut/ninfer-all` 的镜像是 NInfer-all 的多架构发布，不是本分支的。拉取 registry 镜像、载入发布资产，或从本树本地构建：
+**本分支发布 `sm_70` 独占的 Docker 镜像**，分两处：GitHub Container Registry（`ghcr.io/mizuno1982/ninfer-volta:sm70`，最新 `sm_70` 构建的滚动 tag）与发布资产（`v0.1.4` 资产对应 2026-12-23-19 构建）。镜像由本仓库的 `Dockerfile` 以 CUDA 12.8.1、仅 `sm_70` 构建。上游 `ghcr.io/iamwavecut/ninfer-all` 的镜像是 NInfer-all 的多架构发布，不是本分支的。拉取 registry 镜像、载入发布资产，或从本树本地构建：
 
 ```bash
 # registry 镜像
 docker pull ghcr.io/mizuno1982/ninfer-volta:sm70
 
 # 发布资产
-curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.3/ninfer-volta-sm70-v0.1.3.tar.gz
-gunzip -c ninfer-volta-sm70-v0.1.3.tar.gz | docker load
+curl -L -O https://github.com/mizuno1982/ninfer-volta/releases/download/v0.1.4/ninfer-volta-sm70-v0.1.4.tar.gz
+gunzip -c ninfer-volta-sm70-v0.1.4.tar.gz | docker load
 docker images ninfer-volta:sm70
 
 # 或本地构建
 docker build -t ninfer-volta . --build-arg ARCHS=70
 ```
 
-发布同时携带该版本的源码：`ninfer-volta-source-v0.1.3.tar.gz` 是 `v0.1.3` tag 的源码树。registry 镜像由 [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml) 发布，它载入该发布资产再推送，因此 registry 中的字节始终是已发布的字节。
+发布同时携带该版本的源码：`ninfer-volta-source-v0.1.4.tar.gz` 是 `v0.1.4` tag 的源码树。registry 镜像由 [`.github/workflows/publish-volta-image.yml`](.github/workflows/publish-volta-image.yml) 发布，它载入该发布资产再推送，因此 registry 中的字节始终是已发布的字节。
 
 **镜像不含任何 CUDA 库。** `sm_70` 的 GEMM 路径调用 cuBLAS（`src/ops/linear/sm70/sm70_gemm.cu`），因此提供模型的镜像必须带 cuBLAS——而共享库含有 CUDA 12 支持的每一张卡的设备代码，仅 `libcublasLt` 一家就有 752 MB。构建因此把 CUDA 运行时与 cuBLAS 链进二进制（`NINFER_STATIC_CUDA_LIBS`，见[构建选项](docs/build-linux.md#build-options)），只保留 `sm_70` 的设备代码，于是镜像里没有任何 CUDA 库，也不必拷入 5.58 GB 的 CUDA runtime 镜像。驱动侧的 `libcuda.so.1` 来自宿主机，与所有 CUDA 镜像相同。
 
@@ -453,13 +453,13 @@ cmake --build build --target ninfer-serve ninfer-cli ninfer-calibrate
 
 ### 版本与构建标识
 
-版本位于 [`VERSION`](VERSION)（`version`、`changes`、`last_change`），并在配置时烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.3 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
+版本位于 [`VERSION`](VERSION)（`version`、`changes`、`last_change`），并在配置时烘入二进制：`ninfer-serve --version` 与启动日志打印 `Ninfer-volta v0.1.4 build <日期>-<N>`，其中 `<日期>-<N>` 是由 `last_change` 与 `changes` 导出的构建戳。**每批**变更之后运行：
 
 ```bash
 ./scripts/volta-bump-version.sh
 ```
 
-它递增 `changes` 并刷新 `last_change`；重新配置以取得新戳。除非发布决定提升版本，版本保持 `v0.1.3`。这取代上游基于 `git describe` 的戳——本长期工作树不携带它。
+它递增 `changes` 并刷新 `last_change`；重新配置以取得新戳。除非发布决定提升版本，版本保持 `v0.1.4`。这取代上游基于 `git describe` 的戳——本长期工作树不携带它。
 
 <details>
 <summary><b>工具链与指南</b> —— CUDA 版本、构建选项、测试</summary>
