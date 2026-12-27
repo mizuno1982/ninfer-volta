@@ -1477,7 +1477,7 @@ struct ExpertDelivery::Impl {
             free.pop_back();
             return s;
         }
-        const auto victim = tier->admission_victim(li, e, float(pairs), call_routed);
+        const auto victim = tier->admission_victim(li, e, call_routed);
         if (victim.expert < 0) { return -1; }
         const auto s = layers[victim.layer].slot_of[std::size_t(victim.expert)];
         if (s < 0 || slots[std::size_t(s)].pending) { return -1; }
