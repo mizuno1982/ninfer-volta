@@ -1,194 +1,379 @@
-r the codes are stored at
-  the widths where that is faster than putting them back into value order, which depends on the
-  format and on the architecture (`kOrderedRows`); both forms give the same bits. A `[gate; up]`
-  pair of one type is one launch that writes `silu(gate) * up`. A layer's separate products of one
-  input format (Inkling's query, gate, relative, key and value rows; Gemma 4's and Flint's query, key and value parts; the Qwen3.8-27B's
-  5120-wide inputs) share launches of up to four products and 10 blocks per SM by block type, K and
-  row size, whatever products of other types lie between them, each product's rows computed as
-  alone, so the outputs are the same bits. Below sm_90 the products at the 27B's widths (K = 5120,
-  6144, 10240 and 17408) in `IQ2_XXS`, `IQ2_XS`, `IQ2_S`, `IQ3_XXS`, `IQ3_S`, `IQ4_XS`, `Q2_K` and
-  `Q4_K` take kernels compiled for their K; on sm_90 and newer the kernel of a runtime K is faster
-  and takes them (there the compiled `IQ3_XXS` kernel at K = 17408 holds 248 registers a thread, two
-  blocks per SM). On an RTX 5090, greedy decode of the 27B in IQ3_S went from 108.3 to 109.3-109.4
-  tok/s, both orders, with the same tokens; at the runtime K an RTX 4090 ran 68.4-68.8 against 69.4
-  and an RTX A5000 45.1 against 46.3-46.5. On an RTX 5090, greedy decode of the 27B in IQ3_S ran
-  105.9 tok/s with only neighbouring products sharing and 106.7 with these launches, Inkling 2 Mini
-  224.3 and 226.0, in both orders; Gemma 4 26B-A4B ran 439.0 and 439.1 (438.8 in the reverse order),
-  and Flint 422.1 and 421.9 (421.7). In a graph captured on an sm_90+ device the launches
-  of one input's groups run as parallel branches of the graph, the group of fewest rows first; below
-  sm_90 they keep their order, since an RTX 3090 ran Inkling 2 2.6% and 4.0% slower with branches.
-  On an RTX 5090, greedy decode of the 27B in IQ3_S went from 105.7-106.1 to 107.9 tok/s and
-  Inkling 2 Mini from 224.0 to 226.2-226.4, both orders, with the same tokens; Ternary Bonsai 2.5
-  27B ran 189.0-189.1 either way. A Qwen3.5-core GDN layer's output gate (`z`) products that read
-  the norm's `q8_1` take a branch of the captured graph on every architecture
-  (`core/graph_branch.h`): the branch forks from the start of the layer's query, key and value
-  products and joins before the gated norm, so they run beside the convolution and the recurrence.
-  Greedy decode of the 27B in IQ3_S went from 108.4 to 109.9-110.0 tok/s on an RTX 5090, from
-  69.0-69.3 to 69.8-70.2 on an RTX 4090 and from 46.8-46.9 to 47.4 on an RTX A5000, both orders,
-  with the same tokens with and without MTP drafts; Ternary Bonsai 2.5 27B went from 78.4 to
-  79.0-79.1 on the A5000 and from 189.9-190.0 to 189.6 on the 5090, and Qwen3.6-35B-A3B's groupwise
-  artifact ran 435.8-436.0 either way on the 5090. The attention layer's gate products that read
-  the norm's `q8_1` take a branch the same way: it forks from the start of the query, key and value
-  products and joins before the attention, which applies the gate, so they run beside the query
-  and key norms and the rotation. Greedy decode of the 27B in IQ3_S went from 47.3-47.4 to
-  47.5-47.7 tok/s on an RTX A5000 and from 108.7 to 108.9 on an RTX 5090, Ternary Bonsai 2.5 27B
-  from 79.0-79.2 to 79.3-79.4 on the A5000 and from 185.2 to 186.5 on the 5090, with the same
-  tokens; an RTX 4090 ran the 27B 70.0-70.2 either way, and Qwen3.6-35B-A3B's groupwise artifact
-  ran 435.9-436.0 on the 5090. Qwen3.8-Flash-Next quantizes its GDN input
-  inside the projection and keeps its order. `PTQ1_0` has kernels of its own: its bytes hold five
-  values that lie 16 (or 8) apart, so a slice's eight words come from different bytes and digits in
-  each slice. One column (up to eight before sm_80) takes the lane kernel
-  (`src/ops/linear/gguf/ggml_bridge_ptq1.cuh`): a lane takes whole 128-value blocks and walks their
-  digits in value order, two rows share each activation load, and 8 lanes take a pair of rows, 16 or
-  32 when a product's row pairs would fill fewer than six warps an SM or a lane would walk more than
-  12 blocks (the 27B's down product, 5120 rows over K = 17408, takes 35.8 µs at 16 lanes and 41.0 µs
-  at 8 on an RTX 3090). It reads its `q8_1` activation transposed, in the order of PrismML's kernel:
-  value `e` of a 128-value block lies in plane `e / 16`, so the lanes of a row pair read neighbouring
-  16 bytes, and each 32-value slice keeps its scale beside its sum as an exact 16-bit integer. On
-  sm_120 each slice loads its own scale and sum; older cards load a block's four at once. On sm_80 and
-  newer, 2 to 20 columns take the integer tensor cores
-  (`src/ops/linear/gguf/ggml_bridge_ptq1_tc.cuh`): a warp multiplies 16 or 32 rows (or 16 gate rows
-  and their 16 up rows) by up to three 8-column tiles with `mma.m16n8k32.s8`, each lane reading three
-  of a block's seven words and placing their values in the k slots it shares with the activation's
-  bytes, and the eight warps of a block split the rows' blocks, their sums added in warp order. Each
-  slice's dot is an exact integer in both kernels, and within a kernel a column's sum does not
-  depend on the other columns; the two kernels add a row's blocks in different orders, so a
-  verification call's sums may differ from a decode call's in their last bits.
-  On sm_80 and newer, the device profile can select `gguf_vector/ptq1_0` for one to 20 columns. Its
-  `staged` schedule copies single-column weights into shared memory with `cp.async`. Tensor
-  cores use a register ring for one tile and shared memory for two or three. Both schedules
-  keep the same reduction order. The RTX 3060 profile uses this schedule through 16 columns.
-- **Routed experts of 9 to 32 tokens.** A verification or decode pass of Flash-Next-family models
-  with device experts runs them in one call with the bits of calls of eight tokens
-  ([measurements](https://iamwavecut.github.io/ninfer-all/docs/qwen4-performance.html#experts-of-9-to-32-columns)).
-- **Routed experts of two to eight tokens.** A call of at most 128 pairs runs its down products, and
-  its gate and up products but `Q8_0`'s (and `IQ4_NL`'s past four tokens), in one block a
-  multiprocessor (`moe_shares_kernel`): the warps of the launch share the call's experts and rows
-  evenly, and each decodes four rows of an expert once for all of its tokens. On sm_80 and newer,
-  `NVFP4` rows reach the warp through shared memory: while a warp decodes four rows, `cp.async`
-  copies its next four into a two-slot ring, 16 bytes a lane, where the format's 36-byte blocks
-  leave the words of a lane unaligned for wide loads in place. Its down products of one token take
-  this form too, where the ring fits the block's shared memory. Qwen4-35B-A3B's, Qwen3.8-Flash-Next's and, in calls of 2 to 8 tokens, Gemma 4
-  26B-A4B's and Flint's device experts take grouped kernels that also quantize their middles once
-  ([expert kernels by width](https://iamwavecut.github.io/ninfer-all/docs/qwen4-performance.html#expert-kernels-by-width)). One token's other products
-  keep a block per expert: even shares decoded Gemma 4 26B-A4B at 451.6 tok/s against 457.9 and
-  Flint at 444.7 against 451.6 on an RTX 5090, and Gemma 4 26B-A4B at 207.7 against 210.1 on an RTX
-  3090 with its rows through the ring. The sums keep their bits in every form. Inkling 2's down
-  products on an RTX 3090 (December 12, 2026), µs, before and after the ring: 24.4 and 22.4 at one
-  token, 34.5 and 31.2 at two, 50.2 and 46.5 at four; it decoded 118.2 tok/s and 119.4 without
-  drafts, 169.3 and 170.2 with DSpark. `IQ4_NL`'s products at four tokens kept their time through
-  the ring (48.8 and 48.9), so the other formats load in place. One layer's gate and up + down
-  products on an A40 (300 W, December 8, 2026), µs, before and after the even shares:
+#include "ops/sparse_moe/streamed_cpu.h"
+#include "ninfer/expert_limits.h"
 
-  | Tokens | Inkling 2's widths, NVFP4 | DeepSeek-V4.1's widths, IQ1_M and IQ2_XXS |
-  |---|---:|---:|
-  | 2 | 96.1 + 57.8, 91.6 + 53.4 | 152.3 + 103.3, 150.5 + 88.6 |
-  | 4 | 164.6 + 106.6, 160.2 + 90.8 | 371.7 + 251.0, 323.3 + 178.6 |
-  | 8 | 342.9 + 254.3, 300.3 + 166.3 | 819.7 + 449.4, 458.0 + 272.0 |
+#include "core/cpu_spin_pool.h"
+#include "core/expert_split.h"
+#include "core/qtype.h"
+#include "ops/common/silu.h"
+#include "ops/sparse_moe/small_t/sparse_moe_small_t.h"
+#include "ops/sparse_moe/streamed_cpu_detail.h"
 
-  `IQ4_XS` gate and up products at Inkling 2's widths are slower at three and four tokens (131.3 to
-  134.7 and 151.0 to 157.7) and faster at eight (246.4 to 240.8).
-- **More columns** (prompts) take llama.cpp's integer tensor-core kernel (`mul_mat_q`, vendored
-  in `third_party/ggml-quants` under its MIT license with the changes its `README.ninfer.md`
-  lists) with its Ampere tile table; `PTQ1_0` takes it with a tile loader that expands each
-  block to int8 values -1, 0 and 1 and reads the scale from its last word in the same pass.
-  The four 32-value products share one scale on tensor cores. DP4A keeps four copies.
-  Each product applies the weight scale before the activation scale. For `Q2_K`, `Q3_K`, `IQ1_S`,
-  `IQ1_M`, `IQ2_*` and `IQ3_*` a block starts the loads of its next weights while it multiplies the
-  current ones, at the tile widths and architectures where that measured faster, and looks up the
-  codebooks of the `IQ` formats in shared memory. The sums keep their bits. An `IQ3_XXS` matrix of
-  39,936 rows and 6,656 columns (Muse Glimmer's gate and up), µs without and with this form,
-  December 22, 2026:
+#include <algorithm>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <stdexcept>
 
-  | GPU | 16 tokens | 1,024 tokens |
-  |---|---:|---:|
-  | RTX 5090 | 133, 91 | 1,668, 1,455 |
-  | RTX 4090 | 231, 180 | 2,323, 2,099 |
-  | RTX 3090 | 304, 244 | 5,271, 4,920 |
-  | RTX 2080 Ti | 563, 475 | 10,400, 9,400 |
-  | Tesla V100 | 504, 450 | 15,214, 14,420 |
-  | Tesla P40 | 1,110, 998 | — |
+namespace ninfer::ops::detail {
+namespace stream_cpu_detail {
+namespace {
 
-  Muse Glimmer IQ3_XXS with 15 DFlash2 drafts a round and `--no-draft-probes`, greedy, tok/s without
-  and with it, the replies the same:
+std::uint16_t load16(const std::uint8_t* p) noexcept {
+    std::uint16_t value;
+    std::memcpy(&value, p, 2);
+    return value;
+}
+std::uint32_t load32(const std::uint8_t* p) noexcept {
+    std::uint32_t value;
+    std::memcpy(&value, p, 4);
+    return value;
+}
 
-  | GPU | C++ queue | Recurrence | Story | 8,191-token summary | First token of it, s |
-  |---|---:|---:|---:|---:|---:|
-  | RTX 5090, 575 W | 225.5, 253.0 | 470.2, 528.1 | 111.6, 125.5 | 141.8, 157.5 | 1.98, 1.91 |
-  | RTX 4090, 450 W | 176.8, 202.7 | 279.6, 321.1 | 78.3, 90.2 | 90.4, 102.5 | 2.47, 2.35 |
-  | RTX 3090, 350 W | 100.0, 111.9 | 185.5, 207.5 | 46.6, 52.4 | 54.3, 59.6 | 6.00, 5.71 |
+constexpr float kE2m1[8] = {0.0F, 0.5F, 1.0F, 1.5F, 2.0F, 3.0F, 4.0F, 6.0F};
 
-  Rounds of up to eight rows take the vector kernels and kept their speed.
+} // namespace
 
-  On the RTX 30 series and the other `sm_86` cards a dense product whose columns leave 1 to 64 past
-  whole 128-column tiles computes the rest in a second launch with a narrower tile, where the matrix
-  is large enough (24 million weights for up to 32 columns, 80 million above). Products of 39,936
-  by 6,656 on an RTX 3090, December 23, 2026, µs without and with it:
+float e4m3_to_float(std::uint8_t bits) noexcept {
+    const unsigned exponent = (bits >> 3) & 15U, mantissa = bits & 7U;
+    const float sign        = (bits & 0x80U) ? -1.0F : 1.0F;
+    if (exponent == 15 && mantissa == 7) { return std::numeric_limits<float>::quiet_NaN(); }
+    if (exponent == 0) { return sign * std::ldexp(float(mantissa), -9); }
+    return sign * std::ldexp(float(8 + mantissa), int(exponent) - 10);
+}
 
-  | Format | 129 columns | 160 columns | 192 columns |
-  |---|---:|---:|---:|
-  | `IQ3_XXS` | 1,148, 791 | 1,074, 905 | 1,084, 973 |
-  | `IQ2_S` | 1,363, 946 | 1,365, 998 | 1,378, 1,114 |
-  | `Q4_K` | 1,201, 869 | — | 1,206, 1,007 |
+std::int64_t nvfp4_scale_byte(int row, int block, int tiles_per_row) noexcept {
+    const int m_tile    = row / 128;
+    const int row_inner = row - m_tile * 128;
+    return (std::int64_t(m_tile) * tiles_per_row + block / 4) * 512 + (row_inner & 31) * 16 +
+           (row_inner >> 5) * 4 + (block & 3);
+}
 
-  Muse Glimmer IQ3_XXS there reached the first token of a 169-token prompt in 0.182 s instead of
-  0.203; prompts of 225, 4,066 and 63,994 tokens kept their time within 2%. An RTX 4090 gained in few
-  formats and lost up to 34% in `Q8_0`, so other architectures keep one launch. The sums may differ
-  in their last bits from one launch's.
+void decode_lane(const StreamCpuPlane& w, int row, int step, int lane, float (&out)[8]) noexcept {
+    switch (w.format) {
+    case QType::Q4_G64_FP16:
+    case QType::Q5_G64_FP16:
+    case QType::Q6_G64_FP16: {
+        const std::size_t groups = std::size_t(w.k / 64);
+        const std::size_t group  = std::size_t(row) * groups + std::size_t(4 * step + lane / 8);
+        const int in_group       = lane % 8;
+        const std::uint32_t word = load32(w.codes + group * 32 + std::size_t(in_group) * 4);
+        const float scale        = gguf_cpu_detail::half_to_float(load16(w.scales + group * 2));
+        unsigned high = 0;
+        if (w.format == QType::Q5_G64_FP16) { high = w.high[group * 8 + std::size_t(in_group)]; }
+        if (w.format == QType::Q6_G64_FP16) {
+            high = load16(w.high + group * 16 + std::size_t(in_group) * 2);
+        }
+        for (int k = 0; k < 8; ++k) {
+            const unsigned nibble = (word >> (4 * k)) & 15U;
+            int value;
+            if (w.format == QType::Q4_G64_FP16) {
+                value = int(nibble ^ 8U) - 8;
+            } else if (w.format == QType::Q5_G64_FP16) {
+                value = int((nibble | (((high >> k) & 1U) << 4)) ^ 16U) - 16;
+            } else {
+                value = int((nibble | (((high >> (2 * k)) & 3U) << 4)) ^ 32U) - 32;
+            }
+            out[k] = float(value) * scale;
+        }
+        return;
+    }
+    case QType::Q8_G32_FP16: {
+        const std::size_t groups = std::size_t(w.k / 32);
+        const std::size_t group  = std::size_t(row) * groups + std::size_t(8 * step + lane / 4);
+        const float scale        = gguf_cpu_detail::half_to_float(load16(w.scales + group * 2));
+        const auto* codes = reinterpret_cast<const std::int8_t*>(w.codes) + group * 32 +
+                            std::size_t(lane % 4) * 8;
+        for (int k = 0; k < 8; ++k) { out[k] = float(codes[k]) * scale; }
+        return;
+    }
+    case QType::NVFP4: {
+        const int group          = 4 * step + lane / 8;
+        const int in_group       = lane % 8;
+        const std::uint32_t word = load32(w.codes + std::size_t(row) * std::size_t(w.k / 2) +
+                                          std::size_t(group) * 32 + std::size_t(in_group) * 4);
+        const std::uint8_t scale = w.scales[nvfp4_scale_byte(row, group * 4 + in_group / 2, w.k / 64)];
+        const float coefficient =
+            e4m3_to_float(scale) * (1.0F / w.divisors[row / w.divisor_rows]);
+        for (int k = 0; k < 8; ++k) {
+            const unsigned code = (word >> (4 * k)) & 15U;
+            const float value   = (code & 8U) ? -kE2m1[code & 7U] : kE2m1[code & 7U];
+            out[k]              = value * coefficient;
+        }
+        return;
+    }
+    default: return;
+    }
+}
 
-  `IQ1_M` and `MXFP4` have no such kernel for
-  dense matrices, whose products of up to 64 columns take the vector kernel in groups of eight and
-  wider ones dequantize to BF16 and run cuBLAS. A dense matrix of any format whose rows are no whole
-  number of the kernel's 128-row tiles (Qwen4-35B-A3B's Gated DeltaNet a and b projections, 32
-  rows) takes the same route. Routed experts in `IQ1_M`
-  take that kernel with NInfer's tile loader for the format once a call routes more than 16 rows to
-  each expert on average for gate and up products and 6 for down products, the vector kernel in
-  groups of eight columns below that and always on Volta (`--iq1m-experts`,
-  [DeepSeek-V4.1](https://iamwavecut.github.io/ninfer-all/docs/deepseek-execution.html#iq1_m-experts-in-prompt-chunks)).
-- **NVFP4 activations on Blackwell.** On a card that runs the 120a code (the RTX 50 series and the
-  RTX PRO Blackwell cards), the matrix kernel of NVFP4 routed experts (Inkling 2's UD builds,
-  Edge0's NVFP4 latent experts) takes NVFP4 activations and multiplies on the FP4 tensor cores
-  (W4A4, the vendored kernel's `GGML_PREC_Q4` tiles) instead of taking `q8_1` on the integer ones;
-  calls of up to eight tokens keep the vector kernels and `q8_1`. Each activation column takes the
-  factor amax / 1536 of its largest magnitude, and each 16 values the E4M3 scale that maps their
-  largest magnitude to 6 or the one that maps it to 4, whichever reconstructs them with the smaller
-  sum of absolute errors: the rule of the NVFP4 checkpoints these experts come from (vLLM's
-  `fouroversix_mae`). llama.cpp's rule (the factor amax / 2688; of the E4M3 code of the group's
-  largest magnitude over 6 and the codes one and two steps from it, the one with the smallest
-  squared error) gave Inkling 2 UD-IQ4_XS a perplexity of 6.487822 against this rule's 6.481974
-  and `q8_1`'s 6.461859 over the first 40,960 bytes of WikiText's `00.txt` on an RTX 5090.
-  `--nvfp4-w4a16` and `--nvfp4-w4a8-int` keep `q8_1`. On an RTX 5090 it prefilled a 12K-token
-  prompt of Inkling 2 UD-IQ4_XS at 11.3k instead of 9.96-9.97k tokens/s
-  ([Inkling 2](https://iamwavecut.github.io/ninfer-all/docs/inkling2.html#what-runs), [Edge0](https://iamwavecut.github.io/ninfer-all/docs/edge0.html#perplexity)).
-- **NVFP4 device banks in decode calls.** A decode or verification call of up to eight tokens over
-  device banks whose gate, up and down are NVFP4 (Qwen4-35B-A3B's
-  [NVFP4 conversions](https://iamwavecut.github.io/ninfer-all/docs/qwen4-conversion.html#from-a-modelopt-nvfp4-checkpoint)) multiplies on the BF16
-  tensor cores of sm_80 and newer cards (`src/ops/moe_experts/moe_experts_nvfp4_tc.cu`). An NVFP4
-  weight, its E2M1 code times its block's E4M3 scale, is a BF16 value exactly, so the kernels form
-  the stored weights as BF16 operands and multiply them by the BF16 inputs and middles as they
-  are: no activation is quantized, and a row's sum is the tensor cores' FP32 sum of exact
-  products. An expert's multipliers, SiLU and the per-pair rounding into the fixed-point sum are
-  the integer kernels'. Each tensor-core operand pairs the two codes in one stored byte to keep
-  the FP32 reduction order. The RTX 50 series converts each byte directly. On sm_80 through sm_89
-  the kernels expand each byte to a BF16 pair with integer operations and multiply its block scale
-  into both values. CPU threads do not reproduce these sums, so host and disk
-  banks keep the vector kernels and `q8_1`, which `--nvfp4-w4a8-int` selects for device banks too.
-  This form belongs to the Flash-Next expert kernels; Inkling 2's NVFP4 experts and Edge0's latent
-  ones keep their vector kernels ([measurements](https://iamwavecut.github.io/ninfer-all/docs/qwen4-validation.html#an-nvfp4-checkpoint)).
-- **Routed experts in decode and verification calls of 9 to 64 columns** (DeepSeek-V4.1, and Gemma
-  4, Flint and Inkling 2 host or disk experts the device cache does not hold entirely, serving more
-  than eight requests or verifying more than eight draft rows) take the vector kernel, two of an
-  expert's columns a pass (`gguf::moe_columns`; the Flash-Next family's vector pairs too): few of
-  such a call's pairs share an expert, and over eight pairs of formats and shapes on an RTX 3090,
-  4090 and 5090 a product at two columns took a median of 0 to 2% longer than at its best number, at
-  eight 10 to 49%. Gemma 4, Flint and Inkling 2 take that kernel whenever the CPU computes a share
-  of the layer's misses (the default; `--expert-dma-share 1` turns the share off). DeepSeek-V4.1,
-  and the others without that share, take it where it is no slower than the matrix kernel: a route
-  table fitted on an RTX 3090 at eight columns a pass (`gguf::moe_vector_call_pays`) gives the
-  vector kernel's time over the matrix kernel's for the format, the expert shape, the call's pairs
-  and the layer's experts, and the call takes the vector kernels when the gate-and-up and down
-  ratios weighted by their weights' bytes come to at most 1. DeepSeek-V4.1 compares each product by
-  itself and takes the vector kernels only where no product is faster on the matrix kernel (`IQ1_M`
-  by the row limits above). Other cards take the RTX 3090's table. A host or disk call on the vector
-  kernels leaves part of its misses to the CPU share, also one that routes to half the layer's
-  experts or 
+void rows_scalar(const StreamCpuPlane& w, const StreamCpuInput& x, int row_begin, int row_end,
+                 const float* coefficients, std::span<float* const> y) {
+    const int steps   = w.k / 256;
+    const int columns = x.columns();
+    std::vector<float> lanes(std::size_t(columns) * 32);
+    for (int row = row_begin; row < row_end; ++row) {
+        std::fill(lanes.begin(), lanes.end(), 0.0F);
+        for (int step = 0; step < steps; ++step) {
+            for (int lane = 0; lane < 32; ++lane) {
+                float weights[8];
+                decode_lane(w, row, step, lane, weights);
+                for (int t = 0; t < columns; ++t) {
+                    const float* values = x.lanes(t) + std::size_t(step) * 256 + lane;
+                    float& acc          = lanes[std::size_t(t) * 32 + std::size_t(lane)];
+                    for (int k = 0; k < 8; ++k) { acc = std::fma(weights[k], values[k * 32], acc); }
+                }
+            }
+        }
+        for (int t = 0; t < columns; ++t) {
+            const float dot = gguf_cpu_detail::butterfly(lanes.data() + std::size_t(t) * 32);
+            y[std::size_t(t)][row] = coefficients ? coefficients[t] * dot : dot;
+        }
+    }
+}
+
+} // namespace stream_cpu_detail
+
+bool stream_cpu_supported(QType gate_up, QType down) noexcept {
+    return (gate_up == QType::Q4_G64_FP16 &&
+            (down == QType::Q5_G64_FP16 || down == QType::Q6_G64_FP16)) ||
+           (gate_up == QType::Q8_G32_FP16 && down == QType::Q8_G32_FP16) ||
+           (gate_up == QType::NVFP4 && down == QType::NVFP4);
+}
+
+StreamCpuInput::StreamCpuInput(int capacity, int k)
+    : capacity_(capacity), k_(k), lanes_(std::size_t(std::max(capacity, 0)) * std::size_t(std::max(k, 0))) {
+    if (capacity <= 0 || k <= 0 || k % 256 != 0) {
+        throw std::invalid_argument("streamed SparseMoe CPU input: k must be a positive multiple of 256");
+    }
+}
+
+void StreamCpuInput::load_bf16(int column, const std::uint16_t* values) {
+    if (column < 0 || column >= capacity_) { throw std::out_of_range("streamed SparseMoe CPU input column"); }
+    float* lanes = lanes_.data() + std::size_t(column) * k_;
+    for (int step = 0; step < k_ / 256; ++step) {
+        for (int lane = 0; lane < 32; ++lane) {
+            for (int k = 0; k < 8; ++k) {
+                const std::uint32_t bits = std::uint32_t(values[step * 256 + lane * 8 + k]) << 16;
+                lanes[step * 256 + k * 32 + lane] = std::bit_cast<float>(bits);
+            }
+        }
+    }
+    if (column >= columns_) { columns_ = column + 1; }
+}
+
+void StreamCpuInput::load_fp32(int column, const float* values) {
+    if (column < 0 || column >= capacity_) { throw std::out_of_range("streamed SparseMoe CPU input column"); }
+    float* lanes = lanes_.data() + std::size_t(column) * k_;
+    for (int step = 0; step < k_ / 256; ++step) {
+        for (int lane = 0; lane < 32; ++lane) {
+            for (int k = 0; k < 8; ++k) {
+                lanes[step * 256 + k * 32 + lane] = values[step * 256 + lane * 8 + k];
+            }
+        }
+    }
+    if (column >= columns_) { columns_ = column + 1; }
+}
+
+void StreamCpuInput::set_columns(int columns) {
+    if (columns < 0 || columns > capacity_) {
+        throw std::out_of_range("streamed SparseMoe CPU input columns");
+    }
+    columns_ = columns;
+}
+
+void stream_cpu_rows(const StreamCpuPlane& w, const StreamCpuInput& x, int row_begin, int row_end,
+                     const float* coefficients, std::span<float* const> y, GgufCpuBackend backend) {
+    if (w.k != x.k() || w.k % 256 != 0 || row_begin < 0 || row_end > w.rows || row_begin > row_end ||
+        y.size() < std::size_t(x.columns()) ||
+        (w.format == QType::NVFP4 && (w.divisors == nullptr || w.divisor_rows <= 0))) {
+        throw std::invalid_argument("streamed SparseMoe CPU rows: invalid operands");
+    }
+#if defined(NINFER_CPU_EXPERT_X86)
+    if (gguf_cpu_backend_avx2(backend)) {
+        stream_cpu_detail::rows_avx2(w, x, row_begin, row_end, coefficients, y);
+        return;
+    }
+#else
+    (void)backend;
+#endif
+    stream_cpu_detail::rows_scalar(w, x, row_begin, row_end, coefficients, y);
+}
+
+void stream_cpu_swiglu(const float* gate, const float* up, std::size_t count, float* out) noexcept {
+    for (std::size_t i = 0; i < count; ++i) { out[i] = ops::portable_silu(gate[i]) * up[i]; }
+}
+
+namespace {
+
+constexpr int kHidden       = 2048;
+constexpr int kIntermediate = 512;
+constexpr int kMaxTokens    = kSparseMoeStreamSmallTMax; // the widest streamed Small-T call
+// Rows per task are a multiple of 16 (64 bytes of FP32 outputs).
+constexpr int kRowQuantum = 16;
+
+template <class Job>
+void run(CpuSpinPool* pool, std::size_t count, Job&& job) {
+    if (pool) { return pool->run(count, job); }
+    for (std::size_t i = 0; i < count; ++i) { job(i); }
+}
+
+StreamCpuPlane plane(QType format, const std::vector<const std::byte*>& blobs,
+                     const ExpertAlias* aliases, int rows, int k, int divisor_rows) {
+    const auto at = [&](int index) -> const std::uint8_t* {
+        const auto& alias = aliases[index];
+        if (alias.blob >= blobs.size()) { throw std::invalid_argument("streamed SparseMoe CPU: missing blob"); }
+        return reinterpret_cast<const std::uint8_t*>(blobs[alias.blob]) + alias.offset;
+    };
+    StreamCpuPlane out;
+    out.format = format;
+    out.codes  = at(0);
+    out.high   = format == QType::Q5_G64_FP16 || format == QType::Q6_G64_FP16 ? at(1) : nullptr;
+    out.scales = at(2);
+    if (format == QType::NVFP4) {
+        out.divisors     = reinterpret_cast<const float*>(at(3));
+        out.divisor_rows = divisor_rows;
+    }
+    out.rows = rows;
+    out.k    = k;
+    return out;
+}
+
+} // namespace
+
+SparseMoeStreamCpu::SparseMoeStreamCpu(std::vector<StreamCpuLayer> layers, GgufCpuBackend backend, int top)
+    : layers_(std::move(layers)), backend_(gguf_cpu_backend_selected(backend)), top_(top) {
+    if (top < 1 || top > kMaxExpertsPerToken) { throw std::invalid_argument("invalid SparseMoe route count"); }
+}
+
+bool SparseMoeStreamCpu::computes(const StreamCpuLayer& layer) noexcept {
+    return stream_cpu_supported(layer.gate_up, layer.down);
+}
+
+std::size_t SparseMoeStreamCpu::input_bytes(int top) noexcept {
+    return std::size_t(kMaxTokens) * (kHidden * 2 + top * 4);
+}
+
+std::size_t SparseMoeStreamCpu::product_bytes(int top) noexcept {
+    return std::size_t(kMaxTokens) * top * kHidden * 4;
+}
+
+const char* SparseMoeStreamCpu::backend_name() const noexcept {
+    return gguf_cpu_backend_name(backend_);
+}
+
+bool SparseMoeStreamCpu::supports(std::size_t layer) const {
+    return layer < layers_.size() && computes(layers_[layer]);
+}
+
+ExpertCpuProducts::Done SparseMoeStreamCpu::compute(const Work& work) {
+    using Clock                 = std::chrono::steady_clock;
+    const auto started          = Clock::now();
+    const StreamCpuLayer& layer = layers_.at(work.layer);
+    const int pairs             = int(work.ids.size());
+    const int tokens            = pairs / top_;
+    if (pairs % top_ != 0 || tokens < 1 || tokens > kMaxTokens) {
+        throw std::invalid_argument("streamed SparseMoe CPU: a call of 1 to 64 tokens");
+    }
+    const auto* x     = reinterpret_cast<const std::uint16_t*>(work.inputs);
+    const auto* alpha = reinterpret_cast<const float*>(work.inputs + std::size_t(tokens) * kHidden * 2);
+    auto* products    = reinterpret_cast<float*>(work.products);
+
+    // Each CPU pair's product row, in the order of the pairs.
+    std::vector<int> row_of(std::size_t(pairs), -1);
+    int rows = 0;
+    for (int p = 0; p < pairs; ++p) {
+        if (std::find(work.experts.begin(), work.experts.end(), work.ids[std::size_t(p)]) !=
+            work.experts.end()) {
+            row_of[std::size_t(p)] = rows++;
+        }
+    }
+    const std::size_t count = work.experts.size();
+    if (jobs_.size() < count) { jobs_.resize(count); }
+    for (std::size_t i = 0; i < count; ++i) {
+        Job& job   = jobs_[i];
+        job.expert = work.experts[i];
+        job.pairs.clear();
+        for (int p = 0; p < pairs; ++p) {
+            if (work.ids[std::size_t(p)] == job.expert) { job.pairs.push_back(p); }
+        }
+        if (job.pairs.empty() || work.blobs[i].empty()) {
+            throw std::invalid_argument("streamed SparseMoe CPU: an expert without pairs or blobs");
+        }
+        job.gate_up = plane(layer.gate_up, work.blobs[i], layer.aliases.data(), 2 * kIntermediate,
+                            kHidden, kIntermediate);
+        job.down    = plane(layer.down, work.blobs[i], layer.aliases.data() + 4, kHidden,
+                            kIntermediate, kHidden);
+        const int n = int(job.pairs.size());
+        if (job.input.capacity() < n) {
+            job.input  = StreamCpuInput(std::max(n, 8), kHidden);
+            job.middle = StreamCpuInput(std::max(n, 8), kIntermediate);
+        }
+        job.input.set_columns(n);
+        job.middle.set_columns(n);
+        job.gate_up_rows.resize(std::size_t(n) * 2 * kIntermediate);
+        job.middle_values.resize(std::size_t(n) * kIntermediate);
+        job.coefficients.resize(std::size_t(n));
+        job.gate_up_out.resize(std::size_t(n));
+        job.products.resize(std::size_t(n));
+        for (int j = 0; j < n; ++j) {
+            const int p = job.pairs[std::size_t(j)];
+            job.coefficients[std::size_t(j)] = alpha[p];
+            job.gate_up_out[std::size_t(j)]  = job.gate_up_rows.data() + std::size_t(j) * 2 * kIntermediate;
+            job.products[std::size_t(j)]     = products + std::size_t(row_of[std::size_t(p)]) * kHidden;
+        }
+    }
+    // The pairs' inputs in the lanes' order, a pair a task.
+    std::vector<std::pair<std::uint32_t, int>> columns;
+    for (std::size_t i = 0; i < count; ++i) {
+        for (int j = 0; j < int(jobs_[i].pairs.size()); ++j) { columns.emplace_back(i, j); }
+    }
+    run(work.pool, columns.size(), [&](std::size_t index) {
+        const auto [i, j] = columns[index];
+        Job& job          = jobs_[i];
+        job.input.load_bf16(j, x + std::size_t(job.pairs[std::size_t(j)] / top_) * kHidden);
+    });
+
+    // Gate and up rows (the [gate; up] plane's first and second 512).
+    std::vector<RowPart> parts;
+    for (std::size_t i = 0; i < count; ++i) {
+        parts.push_back(
+            {2 * kIntermediate, ExpertSplit::cpu_work(1.0, int(jobs_[i].pairs.size()))});
+    }
+    const std::uint32_t threads = work.pool ? work.pool->threads() : 1;
+    auto tasks                  = row_tasks(parts, threads, kRowQuantum);
+    run(work.pool, tasks.size(), [&](std::size_t index) {
+        const RowTask& task = tasks[index];
+        Job& job            = jobs_[task.part];
+        stream_cpu_rows(job.gate_up, job.input, task.begin, task.end, nullptr, job.gate_up_out,
+                        backend_);
+    });
+    const auto rows_done = work.pool ? work.pool->finished() : Clock::now();
+    const auto middle    = Clock::now();
+    // The FP32 middle silu(gate) * up, as the d3 kernel stores it for d4, a pair a task.
+    run(work.pool, columns.size(), [&](std::size_t index) {
+        const auto [i, j]    = columns[index];
+        Job& job             = jobs_[i];
+        const float* gate_up = job.gate_up_rows.data() + std::size_t(j) * 2 * kIntermediate;
+        float* out           = job.middle_values.data() + std::size_t(j) * kIntermediate;
+        stream_cpu_swiglu(gate_up, gate_up + kIntermediate, kIntermediate, out);
+        job.middle.load_fp32(j, out);
+    });
+    parts.clear();
+    for (std::size_t i = 0; i < count; ++i) {
+        parts.push_back({kHidden, ExpertSplit::cpu_work(1.0, int(jobs_[i].pairs.size()))});
+    }
+    tasks = row_tasks(parts, threads, kRowQuantum);
+    run(work.pool, tasks.size(), [&](std::size_t index) {
+        const RowTask& task = tasks[index];
+        Job& job            = jobs_[task.part];
+        stream_cpu_rows(job.down, job.middle, task.begin, task.end, job.coefficients.data(),
+                        job.products, backend_);
+    });
+    const auto done = Clock::now();
+    return {
+        std::size_t(rows) * kHidden * 4,
+        std::chrono::duration<double, std::micro>(rows_done - started + (done - middle)).count()};
+}
+
+} // namespace ninfer::ops::detail

@@ -1,117 +1,83 @@
-      rtp_init_sequence(s, seq);
-                s->received++;
-                return 1;
-            }
-        } else {
-            s->probation = MIN_SEQUENTIAL - 1;
-            s->max_seq   = seq;
-        }
-    } else if (udelta < MAX_DROPOUT) {
-        // in order, with permissible gap
-        if (seq < s->max_seq) {
-            // sequence number wrapped; count another 64k cycles
-            s->cycles += RTP_SEQ_MOD;
-        }
-        s->max_seq = seq;
-    } else if (udelta <= RTP_SEQ_MOD - MAX_MISORDER) {
-        // sequence made a large jump...
-        if (seq == s->bad_seq) {
-            /* two sequential packets -- assume that the other side
-             * restarted without telling us; just resync. */
-            rtp_init_sequence(s, seq);
-        } else {
-            s->bad_seq = (seq + 1) & (RTP_SEQ_MOD - 1);
-            return 0;
-        }
-    } else {
-        // duplicate or reordered packet...
+#include "core/weight.h"
+#include "ops/sparse_moe/small_t/sparse_moe_small_t.h"
+
+#include "core/layout.h"
+#include "core/qtype.h"
+
+#include <stdexcept>
+
+namespace ninfer::ops::detail {
+
+bool sparse_moe_uses_small_t(std::int32_t tokens) noexcept {
+    return tokens >= kSparseMoeSmallTMin && tokens <= kSparseMoeSmallTMax;
+}
+
+std::size_t sparse_moe_small_t_workspace_bytes(std::int32_t tokens, int top) {
+    if (!sparse_moe_uses_small_t(tokens) && !(tokens == 1 && top != 8)) {
+        throw std::invalid_argument("sparse_moe small-T: unsupported token count");
     }
-    s->received++;
-    return 1;
+    WorkspaceLayoutBuilder layout;
+    (void)allocate_sparse_moe_small_t_workspace(layout, tokens, top);
+    return layout.peak_bytes(1);
 }
 
-static void rtcp_update_jitter(RTPStatistics *s, uint32_t sent_timestamp,
-                               uint32_t arrival_timestamp)
-{
-    // Most of this is pretty straight from RFC 3550 appendix A.8
-    uint32_t transit = arrival_timestamp - sent_timestamp;
-    uint32_t prev_transit = s->transit;
-    int32_t d = transit - prev_transit;
-    // Doing the FFABS() call directly on the "transit - prev_transit"
-    // expression doesn't work, since it's an unsigned expression. Doing the
-    // transit calculation in unsigned is desired though, since it most
-    // probably will need to wrap around.
-    d = FFABS(d);
-    s->transit = transit;
-    if (!prev_transit)
-        return;
-    s->jitter += d - (int32_t) ((s->jitter + 8) >> 4);
-}
+SparseMoeSmallTPlan resolve_sparse_moe_small_t_plan(std::int32_t tokens, QType routed_gate_up,
+                                                    QType routed_down, int top) {
+    if (!sparse_moe_uses_small_t(tokens) && !(tokens == 1 && top != 8)) {
+        throw std::invalid_argument("sparse_moe small-T: unsupported token count");
+    }
+    const bool main_profile =
+        routed_gate_up == QType::Q4_G64_FP16 &&
+        (routed_down == QType::Q5_G64_FP16 || routed_down == QType::Q6_G64_FP16);
+    const bool mtp_profile =
+        routed_gate_up == QType::Q8_G32_FP16 && routed_down == QType::Q8_G32_FP16;
+    const bool nvfp4_profile = routed_gate_up == QType::NVFP4 && routed_down == QType::NVFP4;
+    if (!main_profile && !mtp_profile && !nvfp4_profile) {
+        throw std::invalid_argument("sparse_moe small-T: unsupported routed codec profile");
+    }
 
-int ff_rtp_check_and_send_back_rr(RTPDemuxContext *s, URLContext *fd,
-                                  AVIOContext *avio, int count)
-{
-    AVIOContext *pb;
-    uint8_t *buf;
-    int len;
-    int rtcp_bytes;
-    RTPStatistics *stats = &s->statistics;
-    uint32_t lost;
-    uint32_t extended_max;
-    uint32_t expected_interval;
-    uint32_t received_interval;
-    int32_t  lost_interval;
-    uint32_t expected;
-    uint32_t fraction;
+    SparseMoeSmallTPlan plan{tokens, sparse_moe_small_t_workspace_bytes(tokens, top)};
+    if (nvfp4_profile) {
+        // Swept over the whole [2,46] window against all nine pairs, cold, with the prefill
+        // frontier held open; the figures below are that sweep's, and the frontier comment in
+        // sparse_moe_prefill.h quotes a later one, so the two differ in the third digit. One path
+        // per warp and two output rows per block win everywhere NVFP4 keeps the window: 34.8 us at
+        // T=2 and 79.9 at T=8, against 38.4 and 90.1 for the three-path, one-row pair. Rows4
+        // overtakes Rows2 somewhere between T=16 and T=32, which is beyond the frontier this
+        // profile stops at, so it has no interval of its own.
+        plan.d3_schedule = SparseMoeSmallTD3Schedule::Paths9;
+        plan.d4_schedule = SparseMoeSmallTD4Schedule::Rows2;
+        return plan;
+    }
+    if (mtp_profile) {
+        plan.d3_schedule =
+            tokens <= 5 ? SparseMoeSmallTD3Schedule::Paths1 : SparseMoeSmallTD3Schedule::Paths9;
+        plan.d4_schedule =
+            tokens <= 8 ? SparseMoeSmallTD4Schedule::Rows1 : SparseMoeSmallTD4Schedule::Rows4;
+        return plan;
+    }
 
-    if ((!fd && !avio) || (count < 1))
-        return -1;
-
-    /* TODO: I think this is way too often; RFC 1889 has algorithm for this */
-    /* XXX: MPEG pts hardcoded. RTCP send every 0.5 seconds */
-    s->octet_count += count;
-    rtcp_bytes = ((s->octet_count - s->last_octet_count) * RTCP_TX_RATIO_NUM) /
-        RTCP_TX_RATIO_DEN;
-    rtcp_bytes /= 50; // mmu_man: that's enough for me... VLC sends much less btw !?
-    if (rtcp_bytes < 28)
-        return -1;
-    s->last_octet_count = s->octet_count;
-
-    if (!fd)
-        pb = avio;
-    else if (avio_open_dyn_buf(&pb) < 0)
-        return -1;
-
-    // Receiver Report
-    avio_w8(pb, (RTP_VERSION << 6) + 1); /* 1 report block */
-    avio_w8(pb, RTCP_RR);
-    avio_wb16(pb, 7); /* length in words - 1 */
-    // our own SSRC: we use the server's SSRC + 1 to avoid conflicts
-    avio_wb32(pb, s->ssrc + 1);
-    avio_wb32(pb, s->ssrc); // server SSRC
-    // some placeholders we should really fill...
-    // RFC 1889/p64
-    extended_max          = stats->cycles + stats->max_seq;
-    expected              = extended_max - stats->base_seq;
-    lost                  = av_zero_extend(av_clip_intp2(expected - stats->received, 23), 24);
-    expected_interval     = expected - stats->expected_prior;
-    stats->expected_prior = expected;
-    received_interval     = stats->received - stats->received_prior;
-    stats->received_prior = stats->received;
-    lost_interval         = expected_interval - received_interval;
-    if (expected_interval == 0 || lost_interval <= 0)
-        fraction = 0;
-    else
-        fraction = (lost_interval << 8) / expected_interval;
-
-    fraction = (fraction << 24) | lost;
-
-    avio_wb32(pb, fraction); /* 8 bits of fraction, 24 bits of total packets lost */
-    avio_wb32(pb, extended_max); /* max sequence received */
-    avio_wb32(pb, stats->jitter >> 4); /* jitter */
-
-    if (s->last_sr.ntp_timestamp == AV_NOPTS_VALUE) {
-        avio_wb32(pb, 0); /* last SR timestamp */
-        avio_wb32(pb, 0); /* delay since last SR */
+    plan.d3_schedule = SparseMoeSmallTD3Schedule::Paths3;
+    // Rows is only a grid split: (kHidden / Rows, tokens). Rows2 runs twice the blocks, so it has
+    // twice the parallelism to cover memory latency while the grid is small, and it re-reads the
+    // same per-expert activations in every block - +63 % L1 traffic, L2 flat (lts__t_bytes
+    // x1.004); dram__* is not exposed on this part. Those counters are from Q6 at T=17; the kernel
+    // is codec-parametric, so the mechanism is assumed to carry to Q5, not measured there.
+    //
+    // Below the crossover the parallelism wins; above it only the cost is left. Each codec keeps
+    // its own crossover, taken where Rows2 is weakest - every token sharing one set of eight
+    // experts. Neither value regresses at 1975 MHz or at 2810 MHz; the crossover moves right with
+    // SM clock because the cost is SM-side, so the lower-clocked card binds.
+    if (routed_down == QType::Q5_G64_FP16) {
+        plan.d4_schedule = tokens <= 2    ? SparseMoeSmallTD4Schedule::Rows1
+                           : tokens <= 17 ? SparseMoeSmallTD4Schedule::Rows2
+                                          : SparseMoeSmallTD4Schedule::Rows4;
     } else {
-        uint32_t middle_32_bits   = s->last_sr.ntp_timestamp >> 16; // this is valid, right? do we ne
+        plan.d4_schedule = tokens <= 2    ? SparseMoeSmallTD4Schedule::Rows1
+                           : tokens <= 11 ? SparseMoeSmallTD4Schedule::Rows2
+                                          : SparseMoeSmallTD4Schedule::Rows4;
+    }
+    return plan;
+}
+
+} // namespace ninfer::ops::detail

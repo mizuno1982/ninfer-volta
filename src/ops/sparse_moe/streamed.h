@@ -1,52 +1,60 @@
-2-value blocks repeats the scale |
-| `U81_1` (TernaryNet: 81 levels, -40 to 40) | `Q8_0` | the same, codes of eight bits |
-| `F8_E4M3` | BF16; an n-gram or Engram table as `fp8_e4m3fn_row_fp16` rows | BF16 holds every finite E4M3 value; a table row keeps its codes with a scale of one, about half of BF16's bytes |
+#pragma once
 
-Agention's six trellis types, `TQ2_T`, `TQK6`, `TQK7`, `TQP5`, `TQP6` and `TQP7` (1.625 to 3.625 bits a
-value), hold the routed experts of its Gyro releases of Qwen3.8-Flash-Next ([Gyro
-GGUFs](https://iamwavecut.github.io/ninfer-all/docs/qwen3-8-flash-next.html#gyro-ggufs)). They are stored as they are and run in routed experts
-only, on the vector and the matrix kernels and the CPU.
+#include "ninfer/ops/sparse_moe.h"
+#include "ops/sparse_moe/small_t/sparse_moe_small_t.h"
+#include "ops/sparse_moe/prefill/sparse_moe_prefill.h"
+#include "core/expert_delivery.h"
 
-TernaryNet's `T3_2` (512 ternary values in four groups of 128, each group times an entry of a fixed grid
-of scales; 1.6875 bits a value) and `P5_1` (128 values from -2 to 2 and a binary16 scale; 2.5 bits)
-hold the routed experts of its `T-*` releases ([T-Qwen4-35B-A3B](https://iamwavecut.github.io/ninfer-all/docs/qwen4-conversion.html#from-ternarynets-ggufs)). They
-run in routed experts only. One bank mixes the two: an expert's pointer tells which type its blocks have,
-and one kernel launch computes both.
+namespace ninfer::ops::detail {
 
-An NVFP4 matrix may have a factor of its own beside it (`<name>.scale`; one an expert for a routed
-bank), as in the NVFP4 GGUFs of [Flint](https://iamwavecut.github.io/ninfer-all/docs/flint.html#converting), Inkling 2 Mini and Muse Glimmer.
-The products apply it in FP32: a matrix's to its sums before the epilogue, an expert's gate and up
-factors before SwiGLU and its down factor with the route weight. The recipes of the other families
-stop at a factor other than 1.
+// SparseMoe over delivered routed experts: tables hold [gate/up code, high, scale, divisor,
+// down ...][256] per layer. One delivery call per slice: below the prefill frontier the Small-T
+// arithmetic runs the cached pairs while the rest arrive, then the missing ones; at and above it
+// the grouped prefill waits for the whole slice's experts (one call per bounded native slice).
+// The delivery needs top * kSparseMoePrefillSliceMax pairs.
 
-`Q8_1`, `Q8_K`, `I16` and `F64` tensors stop the conversion with their name: llama.cpp has no product
-for weights of these types. A format being supported does not add a model architecture: the GGUF must
-be of a [supported model](https://iamwavecut.github.io/ninfer-all/docs/models.html).
+// Whether a streamed call of `tokens` columns runs the grouped prefill: from the codec's prefill
+// frontier on, except a call of up to kSparseMoeStreamSmallTMax columns with `small_t_wide` (a
+// decode or verification call of Q4, Q5, Q6 or Q8 experts the delivery can miss), which runs the
+// Small-T arithmetic so its cached pairs need not wait for its misses and the CPU can take a
+// share. Such a call rounds as Small-T does, not as the resident experts' prefill route at the
+// same width.
+[[nodiscard]] bool sparse_moe_stream_uses_prefill(std::int32_t tokens, QType routed_gate_up,
+                                                  QType routed_down, bool small_t_wide) noexcept;
+// Workspace of one streamed call of `tokens` columns.
+[[nodiscard]] std::size_t sparse_moe_stream_workspace_bytes(std::int32_t tokens, QType routed_gate_up,
+                                                            QType routed_down,
+                                                            bool small_t_wide = false, int top = 8);
+// `route_bias` above 0: the routers' bias toward the experts the delivery holds
+// (ExpertDelivery::route_bias, core/expert_route_bias.h). `small_t_wide`:
+// sparse_moe_stream_uses_prefill.
+void sparse_moe_stream(const Tensor& x, const SparseMoeWeights& weights, Tensor& destination,
+                       ExpertDelivery& delivery, std::size_t layer, WorkspaceArena& workspace,
+                       cudaStream_t stream, float route_bias = 0, bool small_t_wide = false);
 
-## Products
+void sparse_moe_stream_prefill(const Tensor& x, const SparseMoeWeights& weights,
+                               Tensor& destination, const SparseMoePrefillPlan& plan,
+                               const SparseMoePrefillWorkspace& workspace, ExpertDelivery& delivery,
+                               std::size_t layer, cudaStream_t stream, float route_bias = 0);
 
-The [scaled Hadamard path](https://iamwavecut.github.io/ninfer-all/docs/muse-glimmer.html#scaled-hadamard-projections)
-takes Muse Glimmer's `TQ1_G` blocks (256 trits, sixteen gains and two logarithmic scales
-in 58 bytes), `Q8_0`, `Q4_0` and `Q4_1`. Its transformed activations and products are FP32.
+void sparse_moe_stream_route(const Tensor& x, const Weight& router,
+                              const SparseMoeSmallTWorkspace& workspace, cudaStream_t stream,
+                              const ExpertRouteBias& held = {}, int top = 8,
+                              bool normalize_trained = false);
+void sparse_moe_stream_decode_route(const Tensor& x, const Weight& router,
+                                     const SparseMoeSmallTWorkspace& workspace,
+                                     cudaStream_t stream, const ExpertRouteBias& held = {});
+void sparse_moe_stream_experts(const Tensor& x, const SparseMoeWeights& weights,
+                                const void* const* tables, const std::int32_t* ids,
+                                const float* alpha, const float* shared_scale,
+                                float* activations, float* products, bool shared,
+                                cudaStream_t stream);
+// After the missing pairs: the CPU's product rows of the call (ExpertDelivery::Call::products,
+// when *cpu is nonzero) into their pairs' slots of `products`.
+void sparse_moe_stream_place(const std::int32_t* ids, const std::int32_t* cached,
+                             const std::int32_t* missing, const std::int32_t* cpu,
+                             const void* rows, std::int32_t pairs, int top, float* products,
+                             cudaStream_t stream);
+void sparse_moe_stream_merge(const float* products, int top, Tensor& destination, cudaStream_t stream);
 
-Each ordinary GGUF product quantizes its BF16 activation to ggml's `q8_1` numbers, one scale and one sum per 32
-values, as llama.cpp does, and accumulates in FP32; the weights' represented values are exactly
-those of `ggml-quants.c`. The vector kernel stores both in binary16, as does the matrix kernel for
-the types whose products read the sum (Q4_K, Q5_K, Q4_1, Q5_1 and IQ1_S among them): a 32-value block whose
-largest magnitude passes 127 × 65,504 (about 8.3 million) overflows such a scale, and one whose sum
-passes 65,504 overflows the sum. Flint's routed SwiGLU
-products reach the second limit, so its executor scales them ([F16 activation
-sums](https://iamwavecut.github.io/ninfer-all/docs/flint.html#f16-activation-sums)). With
-[`--gguf-shared-scales`](https://iamwavecut.github.io/ninfer-all/docs/maintainer/quality-trade-experiments.html#shared-activation-scales) (lossy, off by default) the 128 values of a block share one scale in
-dense products of more than 64 columns.
-
-- **Up to eight columns** (decode, speculative verification, small batches; `PTQ1_0` up to 20 on
-  sm_80 and newer), the vector kernel
-  (`src/ops/linear/gguf/ggml_bridge_vec.cuh`) decodes each 32-value slice of a row once into int8
-  words and dots it with every column. A warp owns two rows (four in routed expert products whose
-  slices are not a whole number of 32): lane `l` adds slices `l`, `l + 32`, ... and the warp then
-  sums its lanes. When
-  a row's slices are not a whole number of 32, the rows' last slices spread over all lanes and
-  each product returns to the lane that adds it, so the sums keep their bits while no lane waits
-  idle (every format but `Q2_K` and `IQ2_XS`, whose slices keep to the lane loop). The 4-bit codes
-  of `IQ4_NL`, `IQ4_XS`, `NVFP4` and `MXFP4` select thei
+} // namespace ninfer::ops::detail

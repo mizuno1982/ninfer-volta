@@ -1,126 +1,117 @@
- backend should be used.
- *
- *              The FIPS202 backend covers 1x/2x/4x-fold Keccak-f1600, which is
- *              the performance bottleneck of SHA3 and SHAKE.
- *
- *              If this option is unset, the C backend will be used.
- *
- *              If this option is set, the FIPS202 backend to be use is
- *              determined by MLD_CONFIG_FIPS202_BACKEND_FILE: If the latter is
- *              unset, the default backend for your the target architecture
- *              will be used. If set, it must be the name of a backend metadata
- *              file.
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-#if !defined(MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202)
-/* #define MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202 */
-#endif
+#include "core/weight.h"
+#include "ops/sparse_moe/prefill/sparse_moe_prefill.h"
 
-/******************************************************************************
- * Name:        MLD_CONFIG_FIPS202_BACKEND_FILE
- *
- * Description: The FIPS-202 backend to use.
- *
- *              If MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202 is set, this option
- *              must either be undefined or the filename of a FIPS202 backend.
- *              If unset, the default backend will be used.
- *
- *              This can be set using CFLAGS.
- *
- *****************************************************************************/
-#if defined(MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202) && \
-    !defined(MLD_CONFIG_FIPS202_BACKEND_FILE)
-#define MLD_CONFIG_FIPS202_BACKEND_FILE "fips202/native/auto.h"
-#endif
+#include "core/layout.h"
+#include "core/qtype.h"
+#include "ops/common/device_route.h"
+#include "ops/sparse_moe/policy.h"
 
-/******************************************************************************
- * Name:        MLD_CONFIG_FIPS202_CUSTOM_HEADER
- *
- * Description: Custom header to use for FIPS-202
- *
- *              This should only be set if you intend to use a custom
- *              FIPS-202 implementation, different from the one shipped
- *              with mldsa-native.
- *
- *              If set, it must be the name of a file serving as the
- *              replacement for mldsa/src/fips202/fips202.h, and exposing
- *              the same API (see FIPS202.md).
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_FIPS202_CUSTOM_HEADER "SOME_FILE.h" */
+#include <algorithm>
+#include <stdexcept>
 
-/******************************************************************************
- * Name:        MLD_CONFIG_FIPS202X4_CUSTOM_HEADER
- *
- * Description: Custom header to use for FIPS-202-X4
- *
- *              This should only be set if you intend to use a custom
- *              FIPS-202 implementation, different from the one shipped
- *              with mldsa-native.
- *
- *              If set, it must be the name of a file serving as the
- *              replacement for mldsa/src/fips202/fips202x4.h, and exposing
- *              the same API (see FIPS202.md).
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_FIPS202X4_CUSTOM_HEADER "SOME_FILE.h" */
+namespace ninfer::ops::detail {
+namespace {
+struct CodecPrefillPolicy {
+    std::int32_t minimum;
+    std::string_view key;
+};
 
-/******************************************************************************
- * Name:        MLD_CONFIG_CUSTOM_ZEROIZE
- *
- * Description: In compliance with @[FIPS204, Section 3.6.3], mldsa-native,
- *              zeroizes intermediate stack buffers before returning from
- *              function calls.
- *
- *              Set this option and define `mld_zeroize` if you want to
- *              use a custom method to zeroize intermediate stack buffers.
- *              The default implementation uses SecureZeroMemory on Windows
- *              and a memset + compiler barrier otherwise. If neither of those
- *              is available on the target platform, compilation will fail,
- *              and you will need to use MLD_CONFIG_CUSTOM_ZEROIZE to provide
- *              a custom implementation of `mld_zeroize()`.
- *
- *              WARNING:
- *              The explicit stack zeroization conducted by mldsa-native
- *              reduces the likelihood of data leaking on the stack, but
- *              does not eliminate it! The C standard makes no guarantee about
- *              where a compiler allocates structures and whether/where it makes
- *              copies of them. Also, in addition to entire structures, there
- *              may also be potentially exploitable leakage of individual values
- *              on the stack.
- *
- *              If you need bullet-proof zeroization of the stack, you need to
- *              consider additional measures instead of what this feature
- *              provides. In this case, you can set mld_zeroize to a
- *              no-op.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_CUSTOM_ZEROIZE
-   #if !defined(__ASSEMBLER__)
-   #include <stdint.h>
-   #include "src/src.h"
-   static MLD_INLINE void mld_zeroize(void *ptr, size_t len)
-   {
-       ... your implementation ...
-   }
-   #endif
-*/
+CodecPrefillPolicy codec_prefill_policy(QType routed_gate_up, QType routed_down) noexcept {
+    if (routed_gate_up == QType::Q4_G64_FP16) {
+        if (routed_down == QType::Q5_G64_FP16) {
+            return {kSparseMoePrefillQ4Q5Min, "sparse_moe/prefill/q4-q5"};
+        }
+        if (routed_down == QType::Q6_G64_FP16) {
+            return {kSparseMoePrefillQ4Q6Min, "sparse_moe/prefill/q4-q6"};
+        }
+    }
+    if (routed_gate_up == QType::Q8_G32_FP16 && routed_down == QType::Q8_G32_FP16) {
+        return {kSparseMoePrefillQ8Q8Min, "sparse_moe/prefill/q8-q8"};
+    }
+    if (routed_gate_up == QType::NVFP4 && routed_down == QType::NVFP4) {
+        return {kSparseMoePrefillNvfp4Min, "sparse_moe/prefill/nvfp4"};
+    }
+    return {0, {}};
+}
+} // namespace
 
-/******************************************************************************
- * Name:        MLD_CONFIG_CUSTOM_RANDOMBYTES
- *
- * Description: mldsa-native does not provide a secure randombytes
- *              implementation. Such an implementation has to provided by the
- *              consumer.
- *
- *              If this option is not set, mldsa-native expects a function
- *              int randombytes(uint8_t *out, size_t outlen).
- *
- *              Set this option and define `mld_randombytes` if you want to
- *              use a custom method to sample randombytes with a different name
- *              or signature.
- *
- *****************************************************************************/
-/* #def
+std::int32_t sparse_moe_prefill_min_tokens(QType routed_gate_up, QType routed_down) noexcept {
+    const auto policy = codec_prefill_policy(routed_gate_up, routed_down);
+    if (policy.minimum == 0) { return 0; }
+    const std::int32_t selected = parse_sparse_moe_frontier(device_route_schedule(policy.key, 1));
+    // The NVFP4 lower frontier also protects its A16/A4 accuracy tradeoff.
+    const std::int32_t minimum = routed_gate_up == QType::NVFP4 ? kSparseMoePrefillNvfp4Min : 2;
+    return selected >= minimum ? selected : policy.minimum;
+}
+
+SparseMoeCandidate sparse_moe_prefill_tile_candidate(std::int32_t tokens, QType gate,
+                                                      QType down, SparseMoeCandidate requested) {
+    if (requested != SparseMoeCandidate::Automatic || gate != QType::Q4_G64_FP16) { return requested; }
+    const auto key = down == QType::Q5_G64_FP16 ? "sparse_moe/prefill-tiles/q4-q5"
+                                               : "sparse_moe/prefill-tiles/q4-q6";
+    const std::string_view tile = device_route_schedule(key, tokens);
+    if (tile == "narrow") { return SparseMoeCandidate::PrefillNarrow; }
+    if (tile == "wide") { return SparseMoeCandidate::PrefillWide; }
+    return requested;
+}
+
+std::int32_t sparse_moe_prefill_builtin_min_tokens(QType routed_gate_up,
+                                                   QType routed_down) noexcept {
+    return codec_prefill_policy(routed_gate_up, routed_down).minimum;
+}
+
+bool sparse_moe_uses_prefill(std::int32_t tokens, QType routed_gate_up,
+                             QType routed_down) noexcept {
+    const std::int32_t minimum = sparse_moe_prefill_min_tokens(routed_gate_up, routed_down);
+    return minimum != 0 && tokens >= minimum;
+}
+
+std::size_t sparse_moe_prefill_workspace_bytes(std::int32_t max_tokens, bool nvfp4, int top) {
+    if (max_tokens < kSparseMoePrefillWorkspaceMin) {
+        throw std::invalid_argument("sparse_moe prefill: max_tokens must be at least 20");
+    }
+    const std::int32_t capacity_tokens = std::min(max_tokens, kSparseMoePrefillSliceMax);
+    WorkspaceLayoutBuilder layout;
+    (void)allocate_sparse_moe_prefill_workspace(layout, capacity_tokens, nvfp4, top);
+    return layout.peak_bytes(1);
+}
+
+namespace {
+SparseMoePrefillPlan resolve_prefill_plan(std::int32_t tokens, QType routed_gate_up,
+                                         std::int32_t minimum, SparseMoeCandidate candidate, int top) {
+    if (minimum == 0) {
+        throw std::invalid_argument("sparse_moe prefill: unsupported routed codec profile");
+    }
+    if (!sparse_moe_candidate_supports_tokens(candidate, tokens) ||
+        (candidate == SparseMoeCandidate::Automatic && tokens < minimum)) {
+        throw std::invalid_argument("sparse_moe prefill: unsupported token count");
+    }
+    if (candidate != SparseMoeCandidate::Automatic && candidate != SparseMoeCandidate::Prefill &&
+        candidate != SparseMoeCandidate::PrefillNarrow && candidate != SparseMoeCandidate::PrefillWide) {
+        throw std::invalid_argument("sparse_moe prefill: invalid candidate");
+    }
+    if (routed_gate_up == QType::NVFP4 &&
+        (candidate == SparseMoeCandidate::PrefillNarrow || candidate == SparseMoeCandidate::PrefillWide)) {
+        throw std::invalid_argument("sparse_moe prefill: NVFP4 has one fixed tile width");
+    }
+
+    // The workspace query has a floor of twenty tokens, and NVFP4 enters prefill at thirteen, so a
+    // call in [13,19] has to allocate to that floor or the execution high-water mark falls short of
+    // what the query promised. Slicing is unaffected: the loop still steps by the real token
+    // count.
+    const std::int32_t slice_tokens =
+        std::max(std::min(tokens, kSparseMoePrefillSliceMax), kSparseMoePrefillWorkspaceMin);
+    const bool nvfp4 = routed_gate_up == QType::NVFP4;
+    return {tokens, slice_tokens, sparse_moe_prefill_workspace_bytes(slice_tokens, nvfp4, top), nvfp4,
+            candidate};
+}
+} // namespace
+
+SparseMoePrefillPlan resolve_sparse_moe_prefill_plan(std::int32_t tokens, QType routed_gate_up,
+                                                     QType routed_down,
+                                                     SparseMoeCandidate candidate, int top) {
+    return resolve_prefill_plan(tokens, routed_gate_up,
+                               sparse_moe_prefill_min_tokens(routed_gate_up, routed_down), candidate, top);
+}
+
+} // namespace ninfer::ops::detail

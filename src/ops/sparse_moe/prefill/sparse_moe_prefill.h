@@ -1,241 +1,182 @@
-/*
- * Copyright (c) The mldsa-native project authors
- * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
- */
+#pragma once
 
-/* References
- * ==========
- *
- * - [FIPS140_3_IG]
- *   Implementation Guidance for FIPS 140-3 and the Cryptographic Module
- *   Validation Program
- *   National Institute of Standards and Technology
- *   https://csrc.nist.gov/projects/cryptographic-module-validation-program/fips-140-3-ig-announcements
- *
- * - [FIPS204]
- *   FIPS 204 Module-Lattice-Based Digital Signature Standard
- *   National Institute of Standards and Technology
- *   https://csrc.nist.gov/pubs/fips/204/final
- */
+#include "core/weight.h"
+#include "core/arena.h"
+#include "core/tensor.h"
+#include "ninfer/ops/sparse_moe.h"
+#include "ops/sparse_moe/candidate.h"
+#include "ops/sparse_moe/share.h"
 
-/*
- * WARNING: This file is auto-generated from scripts/autogen
- *          in the mldsa-native repository.
- *          Do not modify it directly.
- */
+#include <cuda_runtime.h>
 
-/*
- * Test configuration: Test configuration with custom memset
- *
- * This configuration differs from the default mldsa/mldsa_native_config.h in
- * the following places:
- *   - MLD_CONFIG_CUSTOM_MEMSET
- */
+#include <cstddef>
+#include <cstdint>
 
+namespace ninfer::ops::detail {
 
-#ifndef MLD_CONFIG_H
-#define MLD_CONFIG_H
+// RTX 5090 codec frontiers balance trace-like and independent expert distributions. The public
+// workspace query starts at the earliest codec-specific prefill route.
+inline constexpr std::int32_t kSparseMoePrefillWorkspaceMin = 20;
+inline constexpr std::int32_t kSparseMoePrefillQ4Q5Min      = 47;
+inline constexpr std::int32_t kSparseMoePrefillQ4Q6Min      = 47;
+inline constexpr std::int32_t kSparseMoePrefillQ8Q8Min      = 20;
+// Swept cold against this profile's own small-T route over [2,46], each route measured through the
+// operator benchmark at its own schedule. Small-T is ahead through T=8 (79.6 us against 81.9), and
+// from T=9 to T=12 it is at most 4.5 % behind - the price of keeping the activation represented,
+// which is worth paying for the accuracy: rel_l2 at T=1 is 1.60e-3 against 1.70e-1 for a four-bit
+// activation. From T=13 the prefill route's lead becomes real (+9 % at T=16, +29 % at T=32) and
+// outgrows that.
+inline constexpr std::int32_t kSparseMoePrefillNvfp4Min = 13;
+inline constexpr std::int32_t kSparseMoePrefillWideMin  = 768;
+inline constexpr std::int32_t kSparseMoePrefillSliceMax = 4096;
+inline constexpr std::int32_t kSparseMoeRouteTileTokens = 8;
+// 257 logits padded to a 16-byte-aligned per-token stride.
+inline constexpr std::int32_t kSparseMoeRouterScoreRows = 260;
 
-/******************************************************************************
- * Name:        MLD_CONFIG_PARAMETER_SET
- *
- * Description: Specifies the parameter set for ML-DSA
- *              - MLD_CONFIG_PARAMETER_SET=44 corresponds to ML-DSA-44
- *              - MLD_CONFIG_PARAMETER_SET=65 corresponds to ML-DSA-65
- *              - MLD_CONFIG_PARAMETER_SET=87 corresponds to ML-DSA-87
- *
- *              If you want to support multiple parameter sets, build the
- *              library multiple times and set MLD_CONFIG_MULTILEVEL_BUILD.
- *              See MLD_CONFIG_MULTILEVEL_BUILD for how to do this while
- *              minimizing code duplication.
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-#ifndef MLD_CONFIG_PARAMETER_SET
-#define MLD_CONFIG_PARAMETER_SET \
-  44 /* Change this for different security strengths */
-#endif
+struct SparseMoePrefillPlan {
+    std::int32_t tokens         = 0;
+    std::int32_t slice_tokens   = 0;
+    std::size_t workspace_bytes = 0;
+    // Whether the route stages its operands in NVFP4. The staging buffers are the profile's own,
+    // so the flag has to reach the allocation and not only the launch.
+    bool nvfp4 = false;
+    SparseMoeCandidate candidate = SparseMoeCandidate::Automatic;
+};
 
-/******************************************************************************
- * Name:        MLD_CONFIG_FILE
- *
- * Description: If defined, this is a header that will be included instead
- *              of the default configuration file mldsa/mldsa_native_config.h.
- *
- *              When you need to build mldsa-native in multiple configurations,
- *              using varying MLD_CONFIG_FILE can be more convenient
- *              then configuring everything through CFLAGS.
- *
- *              To use, MLD_CONFIG_FILE _must_ be defined prior
- *              to the inclusion of any mldsa-native headers. For example,
- *              it can be set by passing `-DMLD_CONFIG_FILE="..."`
- *              on the command line.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_FILE "mldsa_native_config.h" */
+struct SparseMoePrefillWorkspace {
+    Tensor token_ids;
+    Tensor token_alpha;
+    // Selection writes one rank local to a routing tile. The gather must keep this source separate
+    // from the final inverse map because all threads in an assignment block consume the rank while
+    // thread 0 publishes the packed column. The index kernel does both from one thread per
+    // assignment, so the separation is there for the gather the Q8 routed codec still takes.
+    Tensor local_rank;
+    Tensor shared_scale;
+    // Scan is the final consumer of tile_counts. Both maps below alias its dead prefix for the
+    // remaining lifetime; 256 * ceil(T / 8) is at least 32 * T elements and they take up to 16 * T each.
+    Tensor tile_counts;
+    Tensor packed_index;
+    // The token each packed column was routed from, so the routed gate/up GEMM can stage its
+    // activation tile from `x` instead of from a materialised copy. Sits in the same dead prefix
+    // behind packed_index and needs no allocation of its own.
+    Tensor packed_token;
+    Tensor tile_bases;
+    Tensor expert_offsets;
+    Tensor route_job_experts;
+    Tensor route_job_columns;
+    // A negative count selects the token-oriented adaptive route; its magnitude is the unused
+    // grouped-route job count. Nonnegative values select the normal grouped route.
+    Tensor route_job_count;
 
-/******************************************************************************
- * Name:        MLD_CONFIG_NAMESPACE_PREFIX
- *
- * Description: The prefix to use to namespace global symbols from mldsa/.
- *
- *              In a multi-level build, level-dependent symbols will
- *              additionally be prefixed with the parameter set (44/65/87).
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-#if !defined(MLD_CONFIG_NAMESPACE_PREFIX)
-#define MLD_CONFIG_NAMESPACE_PREFIX MLD_DEFAULT_NAMESPACE_PREFIX
-#endif
+    // The three large allocations are lifetime unions:
+    //   router scores FP32 <-> shared SwiGLU BF16
+    //   gathered X BF16    <-> routed down output BF16 <-> adaptive FP32 activations
+    //     (a Q4 routed gate/up stages from x and gathers nothing, so it only ever writes here)
+    //   routed SwiGLU BF16 <-> routed FP32 token reduction <-> every NVFP4 staging plane
+    Tensor score_storage;
+    Tensor shared_activation;
+    Tensor grouped_io;
+    Tensor routed_storage;
+    Tensor routed_sum;
 
-/******************************************************************************
- * Name:        MLD_CONFIG_MULTILEVEL_BUILD
- *
- * Description: Set this if the build is part of a multi-level build supporting
- *              multiple parameter sets.
- *
- *              If you need only a single parameter set, keep this unset.
- *
- *              To build mldsa-native with support for all parameter sets,
- *              build it three times -- once per parameter set -- and set the
- *              option MLD_CONFIG_MULTILEVEL_WITH_SHARED for exactly one of
- *              them, and MLD_CONFIG_MULTILEVEL_NO_SHARED for the others.
- *              MLD_CONFIG_MULTILEVEL_BUILD should be set for all of them.
- *
- *              See examples/multilevel_build for an example.
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_MULTILEVEL_BUILD */
+    // The NVFP4 route quantises the chunk once and keeps both SwiGLU intermediates encoded, so
+    // `down` needs no separate quantiser: 288 bytes a row against the bf16 plane's 1024. All six
+    // are carved out of `routed_storage`, which this profile never writes -- the encoded
+    // intermediate replaces the routed SwiGLU plane and the shared-down epilogue replaces the
+    // token reduction, so the branch returns before either view has a reader. 3744 bytes a token
+    // inside 8192, so the profile costs no workspace at all.
+    Tensor nvfp4_input_codes;
+    Tensor nvfp4_input_scales;
+    Tensor nvfp4_routed_codes;
+    Tensor nvfp4_routed_scales;
+    Tensor nvfp4_shared_codes;
+    Tensor nvfp4_shared_scales;
+};
 
-/******************************************************************************
- * Name:        MLD_CONFIG_EXTERNAL_API_QUALIFIER
- *
- * Description: If set, this option provides an additional function
- *              qualifier to be added to declarations of mldsa-native's
- *              public API.
- *
- *              The primary use case for this option are single-CU builds
- *              where the public API exposed by mldsa-native is wrapped by
- *              another API in the consuming application. In this case,
- *              even mldsa-native's public API can be marked `static`.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_EXTERNAL_API_QUALIFIER */
+template <class Arena>
+SparseMoePrefillWorkspace
+allocate_sparse_moe_prefill_workspace(Arena& arena, std::int32_t capacity_tokens, bool nvfp4, int top = 8) {
+    SparseMoePrefillWorkspace out;
+    const std::int32_t assignments = top * capacity_tokens;
+    const std::int32_t route_tiles =
+        (capacity_tokens + kSparseMoeRouteTileTokens - 1) / kSparseMoeRouteTileTokens;
 
-/******************************************************************************
- * Name:        MLD_CONFIG_NO_RANDOMIZED_API
- *
- * Description: If this option is set, mldsa-native will be built without the
- *              randomized API functions (crypto_sign_keypair,
- *              crypto_sign, crypto_sign_signature, and
- *              crypto_sign_signature_extmu).
- *              This allows users to build mldsa-native without providing a
- *              randombytes() implementation if they only need the
- *              internal deterministic API
- *              (crypto_sign_keypair_internal, crypto_sign_signature_internal).
- *
- *              NOTE: This option is incompatible with MLD_CONFIG_KEYGEN_PCT
- *              as the current PCT implementation requires
- *              crypto_sign_signature().
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_NO_RANDOMIZED_API */
+    out.token_ids    = arena.alloc(DType::I32, {assignments}, 256);
+    out.token_alpha  = arena.alloc(DType::FP32, {assignments}, 256);
+    out.local_rank   = arena.alloc(DType::I32, {assignments}, 256);
+    out.shared_scale = arena.alloc(DType::FP32, {capacity_tokens}, 256);
+    out.tile_counts  = arena.alloc(DType::I32, {256, route_tiles}, 256);
+    // Both maps alias the dead prefix of tile_counts, whose last reader is the scan. The
+    // layout builder allocates nothing, so the offset is only formed when there is a pointer.
+    auto* const counts = static_cast<std::int32_t*>(out.tile_counts.data);
+    out.packed_index   = Tensor(counts, DType::I32, {assignments});
+    out.packed_token =
+        Tensor(counts != nullptr ? counts + assignments : nullptr, DType::I32, {assignments});
+    out.tile_bases     = arena.alloc(DType::I32, {256, route_tiles}, 256);
+    out.expert_offsets = arena.alloc(DType::I32, {257}, 256);
+    // A route job is one nonempty expert column tile. The bound is for the
+    // narrowest prefill tile (32 assignments) and includes every expert tail.
+    const std::int32_t max_route_jobs = assignments / 32 + 256;
+    out.route_job_experts             = arena.alloc(DType::I32, {max_route_jobs}, 256);
+    out.route_job_columns             = arena.alloc(DType::I32, {max_route_jobs}, 256);
+    // [0] is the job count, negative when the scan hands the extent to the decode path;
+    // [1] is how many experts the route touched, which picks the gate/up pipeline depth.
+    out.route_job_count = arena.alloc(DType::I32, {2}, 256);
 
-/******************************************************************************
- * Name:        MLD_CONFIG_NO_SUPERCOP
- *
- * Description: By default, mldsa_native.h exposes the mldsa-native API in the
- *              SUPERCOP naming convention (crypto_sign_xxx). If you don't need
- *              this, set MLD_CONFIG_NO_SUPERCOP.
- *
- *              NOTE: You must set this for a multi-level build as the SUPERCOP
- *              naming does not disambiguate between the parameter sets.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_NO_SUPERCOP */
+    out.score_storage = arena.alloc(DType::FP32, {kSparseMoeRouterScoreRows, capacity_tokens}, 256);
+    out.shared_activation = Tensor(out.score_storage.data, DType::BF16, {512, capacity_tokens});
 
-/******************************************************************************
- * Name:        MLD_CONFIG_CONSTANTS_ONLY
- *
- * Description: If you only need the size constants (MLDSA_PUBLICKEYBYTES, etc.)
- *              but no function declarations, set MLD_CONFIG_CONSTANTS_ONLY.
- *
- *              This only affects the public header mldsa_native.h, not
- *              the implementation.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_CONSTANTS_ONLY */
+    out.grouped_io = arena.alloc(DType::BF16, {2048, assignments}, 256);
 
-/******************************************************************************
- *
- * Build-only configuration options
- *
- * The remaining configurations are build-options only.
- * They do not affect the API described in mldsa_native.h.
- *
- *****************************************************************************/
+    // The FP32 reduction needs eight BF16 intermediate rows even for narrower routes.
+    out.routed_storage = arena.alloc(DType::BF16, {512, (top < 8 ? 8 : top) * capacity_tokens}, 256);
+    out.routed_sum     = Tensor(out.routed_storage.data, DType::FP32, {2048, capacity_tokens});
 
-#if defined(MLD_BUILD_INTERNAL)
-/******************************************************************************
- * Name:        MLD_CONFIG_MULTILEVEL_WITH_SHARED
- *
- * Description: This is for multi-level builds of mldsa-native only. If you
- *              need only a single parameter set, keep this unset.
- *
- *              If this is set, all MLD_CONFIG_PARAMETER_SET-independent
- *              code will be included in the build, including code needed only
- *              for other parameter sets.
- *
- *              Example: TODO: add example
- *
- *              To build mldsa-native with support for all parameter sets,
- *              build it three times -- once per parameter set -- and set the
- *              option MLD_CONFIG_MULTILEVEL_WITH_SHARED for exactly one of
- *              them, and MLD_CONFIG_MULTILEVEL_NO_SHARED for the others.
- *
- *              See examples/multilevel_build_mldsa for an example.
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_MULTILEVEL_WITH_SHARED */
+    if (nvfp4) {
+        // The layout builder allocates nothing, so an offset is only formed when there is a
+        // pointer -- the same guard the index maps above use.
+        auto* const base    = static_cast<std::uint8_t*>(out.routed_storage.data);
+        std::int64_t cursor = 0;
+        const auto carve    = [&](std::int32_t rows, std::int32_t columns) {
+            std::uint8_t* const at = base != nullptr ? base + cursor : nullptr;
+            cursor += (static_cast<std::int64_t>(rows) * columns + 255) / 256 * 256;
+            return Tensor(at, DType::U8, {rows, columns});
+        };
+        out.nvfp4_input_codes   = carve(1024, capacity_tokens);
+        out.nvfp4_input_scales  = carve(128, capacity_tokens);
+        out.nvfp4_routed_codes  = carve(256, assignments);
+        out.nvfp4_routed_scales = carve(32, assignments);
+        out.nvfp4_shared_codes  = carve(256, capacity_tokens);
+        out.nvfp4_shared_scales = carve(32, capacity_tokens);
+        // 3744 bytes a token, and five alignment gaps of under 256 each, inside the 8192 a token
+        // that `routed_storage` holds for a profile that has a routed SwiGLU plane. Asserted
+        // rather than trusted: a wider staging plane has to move the union, not overrun it. The
+        // minimum storage covers K <= 8. Each further route costs 288 bytes in another 1024.
+        static_assert(1024 + 128 + 8 * 256 + 8 * 32 + 256 + 32 + 5 * 255 <= 512 * 8 * 2,
+                      "the NVFP4 staging planes must fit the routed SwiGLU plane they alias");
+        static_cast<void>(cursor);
+    }
+    return out;
+}
 
-/******************************************************************************
- * Name:        MLD_CONFIG_MULTILEVEL_NO_SHARED
- *
- * Description: This is for multi-level builds of mldsa-native only. If you
- *              need only a single parameter set, keep this unset.
- *
- *              If this is set, no MLD_CONFIG_PARAMETER_SET-independent code
- *              will be included in the build.
- *
- *              To build mldsa-native with support for all parameter sets,
- *              build it three times -- once per parameter set -- and set the
- *              option MLD_CONFIG_MULTILEVEL_WITH_SHARED for exactly one of
- *              them, and MLD_CONFIG_MULTILEVEL_NO_SHARED for the others.
- *
- *              See examples/multilevel_build_mldsa for an example.
- *
- *              This can also be set using CFLAGS.
- *
- *****************************************************************************/
-/* #define MLD_CONFIG_MULTILEVEL_NO_SHARED */
+[[nodiscard]] bool sparse_moe_uses_prefill(std::int32_t tokens, QType routed_gate_up,
+                                           QType routed_down) noexcept;
+[[nodiscard]] std::int32_t sparse_moe_prefill_min_tokens(QType routed_gate_up,
+                                                        QType routed_down) noexcept;
+// The first prefill T of the codec profile without a device profile's frontier: the same on every
+// card.
+[[nodiscard]] std::int32_t sparse_moe_prefill_builtin_min_tokens(QType routed_gate_up,
+                                                                 QType routed_down) noexcept;
+[[nodiscard]] SparseMoeCandidate sparse_moe_prefill_tile_candidate(
+    std::int32_t slice_tokens, QType gate, QType down, SparseMoeCandidate requested);
+[[nodiscard]] std::size_t sparse_moe_prefill_workspace_bytes(std::int32_t max_tokens, bool nvfp4, int top = 8);
+[[nodiscard]] SparseMoePrefillPlan
+resolve_sparse_moe_prefill_plan(std::int32_t tokens, QType routed_gate_up, QType routed_down,
+                               SparseMoeCandidate candidate = SparseMoeCandidate::Automatic, int top = 8);
 
-/******************************************************************************
- * Name:        MLD_CONFIG_MONOBUILD_KEEP_SHARED_HEADERS
- *
- * Description: This is only relevant for single compilation unit (SCU)
- *              builds of mldsa-native. In this case, it determines whether
- *              directives defined in parameter-set-independent headers should
- *              be #undef'ined or not at the of the SCU file. This is needed
- *              in multilevel builds.
- *
- *              See examples/multilevel_build_native for an example.
- *
- *              This can also be set using CFLAGS.
- *
- *************************************************
+void sparse_moe_prefill_launch(const Tensor& x, const SparseMoeWeights& weights,
+                               Tensor& destination, const SparseMoePrefillPlan& plan,
+                               const SparseMoePrefillWorkspace& workspace, cudaStream_t stream,
+                               const SparseMoeShareArgs& share = {});
+
+} // namespace ninfer::ops::detail

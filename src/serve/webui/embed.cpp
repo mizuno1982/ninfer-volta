@@ -1,193 +1,152 @@
-_k = min(block_size_k, min(block_shape[0], block_shape[1]))
+// Build-time generator for the WebUI files of ninfer-serve: `embed <out.cpp> <asset-dir>` writes one
+// translation unit that defines webui_assets() and find_webui_asset() over every file below the
+// directory. A file ending in .gz is served as its inner name with Content-Encoding: gzip.
 
-    if lora_a_scale_stacked is not None:
-        b_scale_ptr = _get_ptr(lora_a_scale_stacked, device)
-        w1_lora_a_scale_stacked = lora_a_scale_stacked[0]
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 
-    w1_lora_a_stacked = lora_a_stacked[0]
-    shrink_config = {
-        "BLOCK_SIZE_M": block_size_m,
-        "BLOCK_SIZE_N": block_size_n,
-        "BLOCK_SIZE_K": block_size_k,
-        "GROUP_SIZE_M": group_size_m,
-        "num_warps": num_warps,
-        "num_stages": num_stages,
-        "SPLIT_K": split_k,
-        "USE_GDC": use_gdc,
-        "launch_pdl": use_gdc,  # triton kernel metadata
+namespace {
+
+namespace fs = std::filesystem;
+
+struct Asset {
+    std::string path;
+    std::string content_type;
+    std::string encoding;
+    std::vector<unsigned char> bytes;
+};
+
+std::string content_type_for(const std::string& name) {
+    const auto dot       = name.rfind('.');
+    const std::string ext = dot == std::string::npos ? std::string() : name.substr(dot);
+    if (ext == ".html" || ext == ".htm") { return "text/html; charset=utf-8"; }
+    if (ext == ".js" || ext == ".mjs") { return "text/javascript; charset=utf-8"; }
+    if (ext == ".css") { return "text/css; charset=utf-8"; }
+    if (ext == ".json" || ext == ".map") { return "application/json"; }
+    if (ext == ".webmanifest") { return "application/manifest+json"; }
+    if (ext == ".svg") { return "image/svg+xml"; }
+    if (ext == ".png") { return "image/png"; }
+    if (ext == ".jpg" || ext == ".jpeg") { return "image/jpeg"; }
+    if (ext == ".webp") { return "image/webp"; }
+    if (ext == ".gif") { return "image/gif"; }
+    if (ext == ".ico") { return "image/x-icon"; }
+    if (ext == ".woff2") { return "font/woff2"; }
+    if (ext == ".woff") { return "font/woff"; }
+    if (ext == ".ttf") { return "font/ttf"; }
+    if (ext == ".wasm") { return "application/wasm"; }
+    if (ext == ".txt") { return "text/plain; charset=utf-8"; }
+    return "application/octet-stream";
+}
+
+std::uint64_t fnv1a(const std::vector<unsigned char>& bytes) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char byte : bytes) { hash = (hash ^ byte) * 1099511628211ULL; }
+    return hash;
+}
+
+std::string escaped(const std::string& text) {
+    std::string out;
+    for (const char c : text) {
+        if (c == '"' || c == '\\') { out += '\\'; }
+        out += c;
+    }
+    return out;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::fprintf(stderr, "usage: %s <out.cpp> <asset-dir>\n", argv[0]);
+        return 2;
+    }
+    const fs::path root = argv[2];
+    std::vector<Asset> assets;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        if (!entry.is_regular_file()) { continue; }
+        Asset asset;
+        asset.path = entry.path().lexically_relative(root).generic_string();
+        if (asset.path.size() > 3 && asset.path.ends_with(".gz")) {
+            asset.path.resize(asset.path.size() - 3);
+            asset.encoding = "gzip";
+        }
+        asset.content_type = content_type_for(asset.path);
+        std::ifstream in(entry.path(), std::ios::binary);
+        asset.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (!in.good() && !in.eof()) {
+            std::fprintf(stderr, "embed: cannot read %s\n", entry.path().string().c_str());
+            return 1;
+        }
+        assets.push_back(std::move(asset));
+    }
+    std::sort(assets.begin(), assets.end(), [](const Asset& a, const Asset& b) {
+        return a.path != b.path ? a.path < b.path : a.encoding < b.encoding;
+    });
+    const bool has_index = std::any_of(assets.begin(), assets.end(),
+                                       [](const Asset& a) { return a.path == "index.html"; });
+    if (!has_index) {
+        std::fprintf(stderr, "embed: %s has no index.html\n", root.string().c_str());
+        return 1;
     }
 
-    b_ptr = _get_ptr(lora_a_stacked, device)
+    std::string out = "#include \"serve/webui.h\"\n\n#include <array>\n#include <cstdint>\n\n"
+                      "namespace ninfer::serve {\n"
+                      "namespace {\n\n";
+    char buffer[64];
+    // Eight bytes an element, little-endian as every supported target: MSVC's time and memory for an
+    // initializer grow with its element count, and the UI has ten million bytes.
+    for (std::size_t i = 0; i < assets.size(); ++i) {
+        std::snprintf(buffer, sizeof(buffer), "constexpr std::uint64_t asset_%zu[] = {", i);
+        out += buffer;
+        const auto& bytes = assets[i].bytes;
+        for (std::size_t b = 0; b < bytes.size(); b += 8) {
+            if (b % 48 == 0) { out += "\n    "; }
+            std::uint64_t word = 0;
+            for (std::size_t k = 0; k < 8 && b + k < bytes.size(); ++k) {
+                word |= std::uint64_t{bytes[b + k]} << (8 * k);
+            }
+            std::snprintf(buffer, sizeof(buffer), "0x%llx,", static_cast<unsigned long long>(word));
+            out += buffer;
+        }
+        if (bytes.empty()) { out += "0"; }
+        out += "\n};\n";
+    }
+    std::snprintf(buffer, sizeof(buffer), "\nconst std::array<WebUiAsset, %zu> kAssets{{\n",
+                  assets.size());
+    out += buffer;
+    for (std::size_t i = 0; i < assets.size(); ++i) {
+        const Asset& asset = assets[i];
+        std::snprintf(buffer, sizeof(buffer), "\\\"%016llx\\\"",
+                      static_cast<unsigned long long>(fnv1a(asset.bytes)));
+        out += "    {\"" + escaped(asset.path) + "\", \"" + asset.content_type + "\", \"" +
+               asset.encoding + "\", \"" + buffer +
+               "\", {reinterpret_cast<const unsigned char*>(asset_" + std::to_string(i) + "), " +
+               std::to_string(asset.bytes.size()) + "}},\n";
+    }
+    out += "}};\n\n} // namespace\n\n"
+           "std::span<const WebUiAsset> webui_assets() noexcept { return kAssets; }\n\n"
+           "const WebUiAsset* find_webui_asset(std::string_view path, bool accepts_gzip) noexcept {\n"
+           "    const WebUiAsset* plain      = nullptr;\n"
+           "    const WebUiAsset* compressed = nullptr;\n"
+           "    for (const WebUiAsset& asset : kAssets) {\n"
+           "        if (asset.path != path) { continue; }\n"
+           "        (asset.encoding.empty() ? plain : compressed) = &asset;\n"
+           "    }\n"
+           "    if (compressed != nullptr && (accepts_gzip || plain == nullptr)) { return compressed; }\n"
+           "    return plain;\n"
+           "}\n\n} // namespace ninfer::serve\n";
 
-    grid_lora_dim, stride_tl, stride_el = _adjust_kernel_inputs(
-        num_active_loras, sorted_token_ids, expert_ids
-    )
-
-    grid = lambda META: (
-        split_k
-        * triton.cdiv(EM, META["BLOCK_SIZE_M"])
-        * triton.cdiv(N, META["BLOCK_SIZE_N"]),
-        len(lora_a_stacked),
-        grid_lora_dim,
-    )
-    _fused_moe_lora_kernel_fp8[grid](
-        qcurr_hidden_states,
-        b_ptr,
-        a_intermediate_cache1,
-        act_scale,
-        b_scale_ptr if lora_a_scale_stacked is not None else None,
-        topk_weights,
-        sorted_token_ids,
-        expert_ids,
-        num_tokens_post_padded,
-        token_lora_mapping,
-        N,
-        K,
-        EM,
-        num_tokens,
-        num_experts,
-        top_k_num,
-        lora_ids,
-        adapter_enabled,
-        lora_a_stacked[0].shape[0],
-        qcurr_hidden_states.stride(0),
-        qcurr_hidden_states.stride(1),
-        w1_lora_a_stacked.stride(0),
-        w1_lora_a_stacked.stride(1),
-        w1_lora_a_stacked.stride(3),
-        w1_lora_a_stacked.stride(2),
-        a_intermediate_cache1.stride(2),
-        a_intermediate_cache1.stride(3),
-        stride_tl,
-        stride_el,
-        act_scale.stride(0) if act_scale is not None and act_scale.ndim == 2 else 0,
-        act_scale.stride(1) if act_scale is not None and act_scale.ndim == 2 else 0,
-        w1_lora_a_scale_stacked.stride(0)
-        if lora_a_scale_stacked is not None and w1_lora_a_scale_stacked.ndim >= 2
-        else 0,
-        w1_lora_a_scale_stacked.stride(1)
-        if lora_a_scale_stacked is not None and w1_lora_a_scale_stacked.ndim >= 2
-        else 0,
-        w1_lora_a_scale_stacked.stride(3)
-        if lora_a_scale_stacked is not None and w1_lora_a_scale_stacked.ndim == 4
-        else 0,
-        w1_lora_a_scale_stacked.stride(2)
-        if lora_a_scale_stacked is not None and w1_lora_a_scale_stacked.ndim == 4
-        else 0,
-        0 if block_shape is None else block_shape[0],
-        0 if block_shape is None else block_shape[1],
-        slice_a_size=qcurr_hidden_states.numel(),
-        slice_c_size=a_intermediate_cache1.numel() // num_slices,
-        num_slice_a=1,
-        num_slice_c=num_slices,
-        token_mapping_factor=1 if mul_routed_weight else top_k_num,
-        naive_block_assignment=sorted_token_ids is None,
-        MUL_ROUTED_WEIGHT=False,
-        ADD_INPUTS=False,
-        USE_B_L2_CACHE=True,  # new
-        IS_PRIMARY=True,
-        use_fp8_w8a8=use_fp8_w8a8,
-        use_int8_w8a8=use_int8_w8a8,
-        use_int8_w8a16=use_int8_w8a16,
-        per_channel_quant=per_channel_quant,
-        **shrink_config,
-    )
-
-
-@torch.inference_mode()
-def _fused_moe_lora_expand_fp8(
-    output: torch.Tensor,  # (num_tokens, top_k_num, N*len(lora_a_stacked),)
-    a_intermediate_cache1: torch.Tensor,  # (num_slices, M, top_k_num, max_lora_rank)
-    lora_b_stacked: list[
-        torch.Tensor
-    ],  # [(max_loras, num_experts, max_lora_rank, K,),...]
-    topk_weights: torch.Tensor,  # (num_tokens, top_k_num)
-    sorted_token_ids: torch.Tensor | None,  # (max_loras, _)
-    expert_ids: torch.Tensor,  # (max_loras, _ ,) or (num_tokens * top_k,)
-    num_tokens_post_padded: torch.Tensor | None,  # (max_loras, )
-    token_lora_mapping: torch.Tensor,
-    top_k_num: int,
-    lora_ids: torch.Tensor,
-    adapter_enabled: torch.Tensor,
-    ## adding for kernel
-    device: torch.device,
-    N: int,
-    M: int,
-    EM: int,
-    K: int,
-    num_tokens: int,
-    num_experts: int,
-    num_slices: int,
-    max_lora_rank: int,
-    w1_output_dim_size: int,
-    block_size_m: int,
-    block_size_n: int,
-    block_size_k: int,
-    group_size_m: int,
-    num_warps: int,
-    num_stages: int,
-    split_k: int,
-    num_active_loras: int,
-    lora_b_scale_stacked: list[torch.Tensor],
-    mul_routed_weight: bool = False,
-    offset: int = 0,
-    use_gdc: bool = False,
-    act_scale: torch.Tensor | None = None,
-    use_fp8_w8a8: bool = False,
-    use_int8_w8a8: bool = False,
-    use_int8_w8a16: bool = False,
-    per_channel_quant: bool = False,
-    block_shape: List[int] | None = None,  # noqa: UP006, UP007
-) -> None:
-    if use_fp8_w8a8 or use_int8_w8a8:
-        assert lora_b_scale_stacked is not None, (
-            "lora_b_scale_stacked must be provided for w8a8 quantization"
-        )
-        assert block_shape is None or triton.cdiv(
-            lora_b_stacked[0].size(-2), block_shape[0]
-        ) == lora_b_scale_stacked[0].size(-2), (
-            "Incompatible block shape for lora_b_scale_stacked.size(-2) "
-        )
-        assert block_shape is None or triton.cdiv(
-            lora_b_stacked[0].size(-1), block_shape[1]
-        ) == lora_b_scale_stacked[0].size(-1), (
-            "Incompatible block shape for lora_b_scale_stacked.size(-1) "
-        )
-    elif use_int8_w8a16:
-        assert lora_b_scale_stacked is not None, (
-            "lora_b_scale_stacked must be provided for w8a16 quantization"
-        )
-        assert block_shape is None or block_shape[0] == 0, (
-            "Block shape for activation must be 0 for w8a16"
-        )
-    else:
-        assert act_scale is None
-        assert lora_b_scale_stacked is None
-
-    if lora_b_scale_stacked is not None:
-        b_scale_ptr = _get_ptr(lora_b_scale_stacked, device)
-        w1_lora_b_scale_stacked = lora_b_scale_stacked[0]
-
-    if block_shape is not None:
-        block_size_k = min(block_size_k, min(block_shape[0], block_shape[1]))
-
-    b_ptr = _get_ptr(lora_b_stacked, device)
-    K = max_lora_rank
-    N = w1_output_dim_size
-
-    w1_lora_b_stacked = lora_b_stacked[0]
-
-    a_intermediate_cache1 = a_intermediate_cache1.view(
-        -1, a_intermediate_cache1.shape[3]
-    )
-
-    expand_config = {
-        "BLOCK_SIZE_M": block_size_m,
-        "BLOCK_SIZE_N": block_size_n,
-        "BLOCK_SIZE_K": block_size_k,
-        "GROUP_SIZE_M": group_size_m,
-        "num_warps": num_warps,
-        "num_stages": num_stages,
-        "SPLIT_K": 1,  # Set split_k = 1 for expand calls
-        "USE_GDC": use_gdc,
-        "launch
+    std::ifstream previous(argv[1], std::ios::binary);
+    const std::string existing((std::istreambuf_iterator<char>(previous)),
+                               std::istreambuf_iterator<char>());
+    if (existing == out) { return 0; }
+    std::ofstream file(argv[1], std::ios::binary | std::ios::trunc);
+    file << out;
+    return file.good() ? 0 : 1;
+}
