@@ -1,1 +1,26 @@
-a`c^j\f`abg]aaebdhgacdahc]bfcii`hbmebegajja`kdlihhiahegggmjcihd]kmllfrkjtrnubvghcenhhiipql`fjekjgidffcikhceagbfp]cedndhkejfiaehcddcbfdkd_]hlcebfhfgbipdhckbfedei]Zh_d_ae^ia]e^b^hfkjilfmfdn^ehem`i`^kaiheddgfchdj`h`icfidniddegfaidgd]iggbdddeeebhofbcgcgbefihjj\_hba]c`]baefdi]dbaadad`hj\fcb`hepdhoieklkifghielcaaihcbhigkefjedgh]jgckbkjiggfbdefbgcacjjfjdkdhegcgmeclgkg^kdgaadaefgldakcidhjiffmegokgkfigji^ladgde[]glghlfikdecg^dagedmgcbgfemeikllkmnkhlhrmlbankoekfanndghdibgfbk_eejfekgbciefhhcgqmfhglibmh``cb`jcgcgjjgfekkhthhhrhgfdihdobfcbaZ_`ceba][ecabig`ddjffj^g`ig]cdcgbdeficdbgbeghgfgjifj_cgchfhice`ihacf^fjijdhaXbTWcg]a^ecc^^bafejg_dfgjgmllijejqmjmmcmijdlhnrkhiiehghijfchfjgghfgdleighjjcobbeednbdcfeiefhgh`hgfcbeehihgj`gjfe\]\eZad\\^^]_]a]dnfhgf_ogfdcjefhcnjkeaeeknkb`elhfdg`jkghefaecggfffgkbhaenfiljfhbdhekcbdhegctibofafdgijgjhgeg]iidgltgffjfnpfslehihdlchihclfhhde_djegejkjofefi`agicnae_bhfildddde`n`mhgilm`fhhhbnkgdd`dlbigcijjfckokfqprismipjjcghickjildfcj`dgdgijdlshmfghfhfidmk`ogphgiebkffepiebajdh`d`bhcdbdebhkjaf^nfbjhbdeb_qkedlclhkchhjeaj`jbda_cni`f`cccklhdkhlknelicejfji]jf]egabbchbbihgef`jfki
+#pragma once
+
+#include "core/weight.h"
+#include "ninfer/ops/linear_policy.h"
+#include "ops/linear/bf16/bf16_launch.h"
+
+#include <cuda_runtime.h>
+
+namespace ninfer::ops::detail {
+
+Bf16Launch select_bf16_a16_launch(std::int32_t n, std::int32_t k, std::int32_t t);
+Bf16Launch select_bf16_launch(std::int32_t n, std::int32_t k, std::int32_t t, LinearPolicy policy);
+
+void bf16_dispatch(const Tensor& x, const Weight& weight, Tensor& out, LinearPolicy policy,
+                   cudaStream_t stream);
+
+// Whether bf16_dispatch runs this problem in the runtime-shape route's GEMV form into a BF16 out
+// (bf16_vector.h).
+[[nodiscard]] bool bf16_dispatch_vector(const Tensor& x, const Weight& weight, const Tensor& out,
+                                        LinearPolicy policy);
+
+// Whether bf16_dispatch runs every width 1..columns of `weight` in that form, into a BF16 or an
+// FP32 out, given a 16-byte-aligned input: a column then has the bytes of a call of its own.
+[[nodiscard]] bool bf16_dispatch_vector_columns(const Weight& weight, std::int32_t columns);
+
+} // namespace ninfer::ops::detail

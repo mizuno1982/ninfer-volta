@@ -1,1 +1,99 @@
-agek`fccc^^`cjgfef[[a[ecb\cb`bdbcfd`d_hfga`d^acjgf]d_ibgadccfb\achg^i\a`_`bcjc][_[bZef\_^_Zai\b]hafgdefaldb_hfebcblggglidnlehjqab``afdddfh\aY\]efif\`ab^abad\_b[_]jcdaebdgdg]fdbg[gdfcidafiie`cchcb^h`bedac``deji`afadaecc__i`]bbeablbjbabfbcbjeeahgj`kdfecbcj^b`b_`cX\baZcandbjh\adfdggaddddf`jieharfjjfjeeihjj\c]]]cd[]^^b\a]Zjfeefgnghcldjipdfgbdj\g`fcbca]mh][Z[_Ya[`YbaY_W\defYgcdjeededednhbdca]]eg^dea`hf^i\bjdc`be^hddgiaha\echd^]g_^^acegdhdfemehek\aaa^e_acecbchf`dd``\de\]c_ca[e\b]eb_db\acbd]]^c]^_cd_cbd`h_cbacZZf\gdjddig\i^ic]a^cgfd_ficjba_d]ebeUac]_e]`]cYZa\]\cea^b^adba`cbcdd[VX^WT]]UVV\VU^[abieifdbcdf^^ffhfad^`_]`bac\aZcbdbfabf\ij^jlbecg`aicZd^aY]ebd]``Yac]Wfa`fV\b^]`hg_ace`cdadai`bda`aa`i_caciaeYa]_ba_`hfgc\bcccdffeha[f_dlf`^^^^^fbabdade`ee_kgcdb_bkbbi_a_gjbgfdak_kdccgebefg`a_eccgbacgbXbc`ec_`_chb^f\cahb^`ba`a_cd`cdbc^ebeab`cdhaecikchfkZeaka]ebe`e`ea`]agf`]ca]Z\aea]b_ca^ahlc^gedbeg]afa\ac[k\acbefb^`_ijcddga\^gia^Z`eZaedah^h`fbjbadga_]b^\T[R]XRW[VXZSYcfkefebbagd^`fah_]f_cef``cdgfgd_`[`a]^ea`c]]U][[`bd^a]bWb^_a_a]fg[dahkghgeedhh]c\\]c`bab`e\c_aba]Z_Z__YXWSTZYVa[_`\]hcdcechcaacabcd^_iaajceabf]_c_abadceeeb^ga`_hcc_bdbca`aXb`cfaeedd`himdbahbcbbehhc]`da]`a^b^fjndYcd_]_c`bgiacfbc`bj^d_gcbficjeldkimdfqkjgidhjX]^[`]ZSYWe`XVYX_aZ```ajcd]dh[_d`gh`]h_bb_\cha_bfinnooojjqfpjaqscb^dc^ecei`b_caehbdbZbf]]d`faZ`b]aggc``eac`had_bj\`^ead`ccjbfc`ab`f`hgacbb`ae^b`bbmf[hd`_da_abdbe^_ekhbaecgbgfbeec^a_^`^]bfebb_[fd_gohdbhgbeifjg[fiadeaccYcha_geaa]edacffgehaeaebahai\keh^`ca]c^cbccdcdcZbfhbcciaZc_`]`dbc_adc_ccgb^\i^hgge`^d^f]`VXW_bWWS[[YVYYgeka]`_ecad`abfd`_[Yh^fa`b\dec]\`ae`j``c`c\fa^`dbeedaaea_aede`hZe[f]`dgaf^_cbchhhliiimlghnikkmec_f^jcb^i_gb[c[`_jacbgi`dj^aefb`gahgbbcafffaa`__beb__fhedb_agdceeh^bWh\hd\ebb]_daba`_^db_baX_f^Y^jjeebgcbdcajkchicgbdbdgc]`b_n[dbigfdlenbbchdicicecdb`_baa\_dkfbdg^adjdgbcahdkaeeaid_\dcc_bdhdddagdcbZ`c``]]d``bcb_^`af[dh`e^fh]^`de`bd_^be\gheecj^^`g`^f^]e_]f_^adacf``e`cgcdd`hf]cab_]`c^[^h`[^egcgaiabca``bi`hi]d^ibcadcd\`a]^gedjacegbaafaehe\caba`dfbb]ga\befd`^cghfffhedaecmmb\hf`cec`ajg`e^e`_def]\ac`j_^_]gacklf\daaiek^f^^dbhabhb]gbhb[blaac`ga`ba[ecfcilediig[gcd_dc^_fh_b]^dca`df`h__hY_Y]`bX\\b[UZSaXojml_nkddecliohgd`_fcd]`fihde_``fqkkjnkflllbbcfh\b\]_bea__cb^ch^\`_W\daY[_ZZYUWbc]`dbc][_^^da\^c\dcac^g^l\^ec_\__[`c`Y`_V`X^]]\Za`\[ddb`a]ghl^ec_fcebc_gec^ag_ab`T[V[\\XQWR^]UW\dhcabbbe\cabhb`_edighe_^acakd``ica`cdacbadcacdgfe\addg_acfcfj`chmabcf]dbaee]e[f^afihebjgdfdffg^d`]gecda]]Ydcbc\g_a]X]ZaUP_bZXa[_heiebikdcdifbfcdekgbcgeecfibqkjccdidhehgdmabgjbmec_klhkcgkijmkgle`bhehhd`ed``mgh]ce_dbajgdhei]aagbabbicea_^c`g^_^dgfage^cbdc\cgfddbbfe`gd_adh_^f]ag`ge^f`baada]eheed^fdaaZcZe`]cfhjkdedjdahjcgfbjccabecbf`hgibefgdfcibdeeeaceahdcbbicghecdbee`ccaahdcdkbg]fdd_d]beb]ac_gcc_^d_b]afa_becb`ab^\[``gefcj\dgfd`ae_c`]hagbba`]Zeb`b`_d`^_]bdca\fi\_eabjcg`ba\cc^adehhhhchldijfalnkhcbijlkkhgdilnhkikhchbddaf_ggebice]bccdfc_daddia_`[\]\Y^]Z^Y^ZTZZdZ_ag]egcca_ce]`hcac[]adcd^]c`_fhc^`^`bbhecke_ecach\^]f_``^c`_]g[c`f[ha`agf\\dngaaedfjj`dihgehaabcfeh`fa]^\`l`eadec`ababebb_be`^efjjhbhebefecbicbbkfklmhhejajdbifhdbcfd_abeifeebZcZ[W\]``^][c]Y]c]_Zg^eca^Z\_dW]cda_cgfaaag_ecedfaijbe_fh``b`cdaa`_bdh`dg^abdc]]cbkafbd_cbfdcm\icbbaiagc_^ebedbZb^g`gidnkmm_lcimc`gci[ebg]beligjle^f_b[`eebehZgaffgad_df`cc]ccdZdcnjhjijikjkhiffil_ad]aZcbb`\_`Z\hibidZca_^`aee\db]`ebcd`fZb`df]a]kb^ed]h^fcciefi^a`fbb_ad[\bc][]da`_]d]\dfad^^[edgfdjhjihmhgtjckg^`bfd`cb]\cja`ca_d[`ecc_e`b`^c]aYgc__ecb]afb^]bjfbjgb`fdaabe^hi`\dehjib_diccche`cZea]fbfag_`e]\aeeecbgbcc]_fbabibbhbd_c]ab`fda\f_^ZTWa`]R[T\^Z^`cfac`jabg[_aecda\]]Ua_a^Z]]`\Y^cjbbdgicbh`bficifmbk_bidd\^abhca[afe\`acbhZch^cd_b_d`a__c[c^ah__\^daa_dfhcfa`jd]b`hgj[_iacdcfeabbXV_ZXWYY]V^[^Yb^__`c`ce_bbdbcdedhdae^geba_fbaffcjajid_gde\beddfffhabiiaejj_hhbfe[^\fZ]Z_[[aa_[ddmpdeohilikfjljme\[[caedgbe_eca_gdbb_^]bcdc]fajabcfeaa`baajd`fckcielgdhibbhbcfgffe_bjb_^aedcebb_ahafitheadhdcgcefmkgjihnhipnjhfigdac]a_\b^a\_c`cij`hfhbe]a``fakebeeihdcheggddqih`jgjacslddepiflke]b`baf`a]^jab^a`]eYcd_`bb]^cdicg]`abdZcYZXcY]`\`heba[h_\c[meb__abc[faabede_e_b_`m`jfef_ida]da`g`hikfekkkjhgfmiaj\YWOVUaU[[XV]\[bdbhdegijbdfcdeheYX\`Wa^VX^^WWTYYgepclhhedgfabfdhec_ei`ee`i\bdeacpgnibojegjklbklg[]\c[[[^d\[aYY`WZY[W_cXXWYU_Z]`X^hc[`^g\agke`hahYUX[\^^aVX\WYYf\]bfdiggboejeaheecdbg^`^aee`di`[djfjaaee[`cacff]d`]`Y\^aha\e`Zad]j^]^ffjb_edbafhd]d\\c^^cgagmd^eaadacfcbagbbbZbbc_^_]aUa_`Y]^]`h_b\]]`c]d_\]^bYi_gfhmdfnfinfihlnihlhhijfhhdhjefcf_`\\^`_[^\ef__j`ibcb`a[^cacca]^Za^a^]aaaaa]^]^cb__k[hief`dc]d]bZ_`]e_f_ahbedeg`f\fffghfcehgdgibcdai_dcb[^]]`c__`daikgicbheh`eifhhdh`fb`i_cdcihjaahagfbd_bajia`f`gilga`bd^Zkk_dcgcfgddZcaggcdnabbgcdfcc_dd^`mhb_`i^icaehi]c_cdakefddaccb``^aifdcce`k_dc]^be_hbcbdjc_bhea`ld`c\Zi`bffchcdeccdfccb_W\ZZZ[ZZ]]`TX^ZXb`dcagbacbdjc]feldgW^`agb`dc_eacb[caf`^hhcb`dad_cd`]edbd[ZW_]ae^f]heem^cnbbimbccnfdhccihdhblafa\`kdbhicehagjgcdkf\dcgceed_gfilbij`jbifgjce]cjbq`d`bdchcbdabb_d[``bd[ibf`d`aia]Z[`Yb^`^a^``_ccb`ei`hc^fee^^]a`]hhc`ddaeZXdbcfbaaa_Y]a]Yb_Z[_\^[V`^[^_bhdaeabag_jf\_chigc
+// Implements: include/ninfer/ops/mtp_round.h
+// Match: K=1..31 verified drafts (up to 63 at B=1), followed by P=1..15 MTP proposals.
+#include "ops/launcher/mtp_round.h"
+
+#include "core/device_launch.h"
+#include "ops/kernel/mtp_round.cuh"
+
+#include <algorithm>
+#include <cstdint>
+
+namespace ninfer::ops::detail {
+
+void mtp_prepare_next_round_launch(const Tensor& verify_ids, const Tensor& next_anchors,
+                                   const Tensor& accepted, const Tensor& updated_frontiers,
+                                   const Tensor& remaining_budgets, const Tensor& licensed_counts,
+                                   const Tensor& rope_deltas, Tensor& alignment_ids,
+                                   Tensor& next_extents, Tensor& ar_positions,
+                                   Tensor& ar_rope_positions, Tensor& ar_valid_columns,
+                                   std::int32_t proposal_drafts, std::int32_t max_context,
+                                   cudaStream_t stream) {
+    constexpr int kBlock = 32;
+    const int k          = verify_ids.ne[0] - 1;
+    const int batch      = verify_ids.ne[1];
+    const int ar_step_stride =
+        static_cast<int>(ar_positions.nb[1] / static_cast<std::int64_t>(sizeof(std::int32_t)));
+    const dim3 grid(static_cast<unsigned int>((k + kBlock) / kBlock),
+                    static_cast<unsigned int>(batch));
+    mtp_prepare_next_round_kernel<<<grid, kBlock, 0, stream>>>(
+        static_cast<const std::int32_t*>(verify_ids.data),
+        static_cast<const std::int32_t*>(next_anchors.data),
+        static_cast<const std::int32_t*>(accepted.data),
+        static_cast<const std::int32_t*>(updated_frontiers.data),
+        static_cast<const std::int32_t*>(remaining_budgets.data),
+        static_cast<const std::int32_t*>(licensed_counts.data),
+        static_cast<const std::int32_t*>(rope_deltas.data),
+        static_cast<std::int32_t*>(alignment_ids.data),
+        static_cast<std::int32_t*>(next_extents.data),
+        static_cast<std::int32_t*>(ar_positions.data),
+        static_cast<std::int32_t*>(ar_rope_positions.data),
+        static_cast<std::int32_t*>(ar_valid_columns.data), k, proposal_drafts, ar_step_stride,
+        max_context);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+void mtp_prepare_follow_launch(const Tensor& licensed, const Tensor& count, std::int32_t anchor,
+                               std::int32_t position, std::int32_t rope_before, std::int32_t rope,
+                               std::int32_t length, std::int32_t token_domain,
+                               MtpFollowOutputs& out, cudaStream_t stream) {
+    const auto words = [](const Tensor& t) { return static_cast<std::int32_t*>(t.data); };
+    const MtpFollowAccess access{
+        .licensed       = words(licensed),
+        .count          = words(count),
+        .cell_ids       = words(out.cell_ids),
+        .cell_positions = words(out.cell_positions),
+        .cell_rope      = words(out.cell_rope),
+        .column         = words(out.column),
+        .cells          = words(out.cells),
+        .step_ids       = words(out.step_ids),
+        .step_positions = words(out.step_positions),
+        .step_rope      = words(out.step_rope),
+        .step_keys      = words(out.step_keys),
+        .width          = licensed.ne[0],
+        .steps          = out.step_positions.ne[0],
+        .anchor         = anchor,
+        .position       = position,
+        .rope_before    = rope_before,
+        .rope           = rope,
+        .length         = length,
+        .domain         = token_domain,
+    };
+    mtp_prepare_follow_kernel<<<1, 64, 0, stream>>>(access);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+void take_columns_launch(std::span<const ColumnTake> planes, const Tensor& column,
+                         cudaStream_t stream) {
+    TakeColumnsAccess access{};
+    std::int32_t widest = 0;
+    for (std::size_t i = 0; i < planes.size(); ++i) {
+        access.from[i]  = static_cast<const uint4*>(planes[i].from);
+        access.to[i]    = static_cast<uint4*>(planes[i].to);
+        access.words[i] = static_cast<std::int32_t>(planes[i].bytes / sizeof(uint4));
+        widest          = std::max(widest, access.words[i]);
+    }
+    const dim3 grid(static_cast<unsigned>((widest + kTakeThreads - 1) / kTakeThreads),
+                    static_cast<unsigned>(planes.size()));
+    pdl::launch_arch(grid, kTakeThreads, 0, stream, take_columns_kernel, access,
+                     static_cast<const std::int32_t*>(column.data));
+    CUDA_CHECK(cudaGetLastError());
+}
+
+void mtp_continue_if_launch(const Tensor& prefix, float log_floor,
+                            cudaGraphConditionalHandle handle, cudaStream_t stream) {
+    continue_draft_kernel<<<1, 1, 0, stream>>>(static_cast<const float*>(prefix.data), prefix.ne[0],
+                                               log_floor, handle);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+} // namespace ninfer::ops::detail

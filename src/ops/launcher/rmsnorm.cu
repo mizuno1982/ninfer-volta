@@ -1,1 +1,305 @@
-c_b`d]`]aabhebaXiccdfbgdajflqedee`a_]d_]^Yg^ed`Ya^c\a`facbclk`dafc`cdbja`]cc```gXYa_V\XYXQ[]Z\Y\aecbfebeadfedgc`c\ccdiec`]\_cbcbsh]glkjkhcffechjjc`ghebhg^bchge`cddce\dc\aae_a`c_dbgdg_efdfqojjpdibhg]h_`ffah^_behcilbec_efeee``ghedef^`babe`_hcrhdkfkhijgfimdmd``ab`h]a_`bbccf_g^c`[cea]fgdd[`a]]`^ca`chcagfb_aedejcedc\bcaiaifbdccgbhf`kabe`each]`mb`]ak_g^cfea]cfdacha^f\d]e\^de]_`eb\e_b`cm_X\Z`V`bXV_JWZ\bVd^fbcccb_\j`fff`b`_df`_]c`kii`g\Z\acbad^`_ag^ceb^[ecce^da`bdghc^b`d\]elcb_`afgff`dkeh^[`ai]\^c_iY]g_`VaYY`_\[^Z[iclddjoi`gbeeij_aidb^]d`d__ceha^acdckbbdc^e]]d`ac^cfb_bZchei\ae`aecgihdg`dkaaag_h`ae`[\dabkad^a^e]_chjcicaiafieicifefa`d]^hgjicf_cc_\cbih`a`ah_ebch]`mbfdd]cadhhfdj_d_gbdbcdfb]^VRY]WY]XW[VaYY]Y``ghfaiccffd`gak_`abc_d]e^[bb`fefhd_egldfadc[d^ea_b^cdb`da`fba`ae`_dchfga^fdfbeehdjkm^kfijohdgli[``^c_ea`^ddcfb`hdc][]ca_dc\bf]c^[_X`^`^_WS[YWVZhhefa]bdc`]aabaeae`]ifcgeiakehedc]ebiadj]fflah`]dgcg_fljtlhkhnkhgfb^cd\ijeacb^ecegmhkdhhdgacgiiegf^_gddc]\]g^c`ae`bahbdd\fh`gh`i`]eegaab`b`a]bc\cbpbehi`baedee`ab\e]\_]]egZYY`b]ba_]bajd`Zea```cicZ\_de\c_\\a`[_\b````acei][cfba``edm_bedg^h_Z^dcbf_gbbhedf`eejfbdggchbef`ebcccdbg\`eb\`_ac^[]Ydabg[aa\]Z[facjccaac^dbb^e\``bbeijd`a`fe[cddd`cf`daZa\ddfc`^^a_]kgkkhkmemjhhan_ededbcaef[dXfda`eeecebc_`cZebf_b_\gf`bgb_fch[gfcddkgeaaeib^d`bc_b`c\g`dbf^bc]dgbc[d_cgcbd``fd]ide]iglcbjjeacbclcbgdbfcdfanjgceehcgY^^[fa\aZ[X[Zbb_cc]\eaab_c`ca\`g_gY`fegbef``j`[edc^\eael`cbbb`]ija^\ebbdaf_gaffb`]^]]``\ZhV]^[bad]ad_ag]aeh`hicbf`\bbb[cfdacad\bedflej_gmecgfgaibcg]d_af_bcda]efcgfcinmgmijoihppecbbf]^ehc]c]_d_dfeYh\bfiaccdif`eeZ`badahc]bc`a]cie_edco`acemgmnfelfecclajbcimmef\a`\^ieddcc_c^_hjbjlfieihmbkefh]glbbc^ceibdgfegfa`eg\ebfdd^^cfdighbcbedb[e]cagchbi_\\a_d^`_baaacab[_c]f[`Yfbdc\ehfb^b`Yg^eg_cfjiolfijdffgnmhhfdcdb^_acgfabb^`dZYYTT^\[U\[UY\^SYkacZf`hcckhdhcaggidd_b]dhe`iaiadad`eibdacfahieb``bgfZcihb^cd]bgdba^]^`\cb_[e[^dYjcadddifbah`feeh\cch^cciad]dc_l`ildihhmflblhnkfggdakcfihh^ebhdha]Z[X`Y[X_[_Z^]_[beiaa`hch`cdcaagbe`hfbbhdcee_ag`aefdbdcad\a`bhadb_^]h]ab^[Zf_`]]`d`_legifd_]fbaeUV[ZXTUWU^aV\ZPS`dhelhgbg\bhagkdfa]fmhaf`^ca^aafeej`abhabcagc`_b^a_cgjd_^faf`dd_el_djnec[^ec`^bgghconfgileegc_keehfc^cehc^`bba[ib\^`cc][`aoa^eadaafZcdfh`fb_^eeeaffbc\a\bc^eZc``cad`c_chf^]aeb_edeb]ddi[c_face_h[^`^d__bkd][Zace^df_``dbZa_ae_jddfh`cbagce`_h^b_jcehjbZddicg_hdd``bZdaeb^bahbgc`_\c_d\d\Y`^\a[]^a^e_d\e`^c[_]ahZ_\\aag^\a][`\^SZ`\^[`a^^h]]fe`dabee`ebb_h`ai[bh^gcZe`b`heca`eb_da`dbc^b]eZ^[`abaYbc[_[\ac`Z`[bd\abef`biedece\`dbhfd_fi`cafghcah_^`d\a]f`c^\ec\c_`\Yg]b`_hc^][c[bgd\d`ibcecibbaYnaebg^`f\Ybidfdacjfcailoikjhauiimmibfifddghnabddd_dd]\]gaY\\[ddd\fpiilernsaeqomjqgdfiekcmhfhhckgkdgjc`oegb\faibbefji]kdofhgehhgffa_Za\gg^hfegdcebaag`ahpe`jhif_feddbada`eccgcecgbdbhbd]f^aacfba^^bahagedagjZkefhedfa]da_f^]da_bg^ddg^`e_\c`dfbbf`^`ddfaaddahbk^b^a_dbX]^]X\\\a\_Wabafbabei\d_cd_ccba[kddeb_`^f`abb\dZ`a_b]]__^]f_dfg`ifhegc`edfcfgredcijdjlciijjf\YZ_WY[VS__Y_ac^dfphoplkhheogrbh_g]\^c[`djadbfhc_ekh]cdaiaacklgabbif\gb]c]a`c_a]dcb\cbe^abdg\dcdjdddecdddge_haf`h`ih]gcfjdcabefeg_cdhcj_a`[dh`\aiddcbejnmcdnmlohaef_faehd`fdbef__ccdc]fbba`lbhegh^`egefc[^^``dadfcgjfbdabadgfmcf^`b^fcXca]fb^ce[`bada`cddgaf^aeicc_^`hbcc^cZcaa^\`^V^Z]a`T[``g\^cca\ed\c`_fbhd`ggihl`jfgfabcibc\ddhha`d`eb\ddd_dcjcacddcidajcogdb[gaf_a\d`___]Z_khedib^`^edfa]ddddfcbecfcaihc[[bg`hdc_lcbdgeagk_]\j^ddhfc]ea__eebb__dc`b]^^`aae_eaiaefacocaef_jbbaa[aabecd_daa``aebcg_fghZdhl_h]ajcefcdiabdflca`h`bg_jcjhdec\l`a]\d[a\Y[e^aad\_^`fiefe`e[e_ee_`]^]e\a_cb[cae^\_ahnooijceholhkllaecdaZb_Z][^d`b\\b\affdbeobahfdadg_e_]djege`ad_fbjad_cdadfcZgb]ce__d_dcdj`abdf`fbbf```beah\c]d`egadbec_`cfcbe^g\il^a^c_jcca_eaeebdcgecab`ebcabb_gjao`cjiegijhhgfh_h]dbfhefaehg_iakedeafbdb^cichdcm`eaahagdb`gafcaa^`dhccf^^f^hdaieidfgdqjdk^cdkacjda`ad_a]a_Y]a\[khifgchlecjddgbddaiijiefjehd[bhciibegcimmhi_eiecqlllhrrlgpgjkgmc_Zccaagc]^i^`\hehaad__d_h_bZ^`gdbcd`h`cedd\cefb`Z[`\XYb\^\Wc[XWa^d^c``g_hbb^gcceg`cad_bc]g^d_c_`dc_]b`adaa_b`ibbgg_ia_mld\bgaecgdcgebf[chj]abb^b`^^^hf`idadb_^bZdfedebbab]\_b^a]ehnhmglfeiedhcdhg`dijjofbghkfbcib]\dabddd`\gZc_af^``ac]^Z^bdab\c_dcb^g_f`f_ddd_bjifhkccjaghdohebdch]bea^gaccc]jc_bde_Zc]b]bach]aejcffek_dm_gbdf]kjdbegcfjjib`ihdee_afdba]__bd^`had\fabgY]^]aa``kg_]d`gf`chac]bedgbg]c`bfhedgakfic^i]ffj^belfjfdeaeb]^adeceabd^`f`caefbagceec_dedc`a^bcb`b^\`ZY_dd[hdcicdf_dj^`_idaachc`ee`cjc`c``_da_acceZaf_akegb_dgdhXdlai`dfca`a_dgf]ae^a`bd`cad``hbeaV^bdgf_aaac_b`a`adb[aUejilfmpplnqiikmdbjeq`bekkjntmilfihc`aeka_dejb]c\dhcefagdeca_edf\bc`e`c_e_ab`ba_bbebdged]cgeggf_cbhipfuhrlhhjengkjj[bgbbkfdihadfeffde`kefdffagidkcead^_[`h_bbdd_b`bd`mb_cgaZahb_bfc`d^bh\bddclh`caaabbffaebbgdjh`[i`e^h`dkebbj^dfece\`ai`ca`cbi]c^aajigb`cdabc_]j`aab`mbfdXf_gb[]ghnpjdtjkqcfgedbeZhba`ac]`b^dbe`febibchg[__`ac`^d\ia`__\Z\`\gccWdebeikj`iciibsgcfa`dabcecdc`dbke]akd]]f[bedee`Z^b^`c__]bYdY`ecg`_dlbacaXh`b[ZaZhYffhmggdibdlghdfdiai^v`fiabie]h`eebhc`gdia`Zedflab`aaaffi_iba\dg^jhc`\cbc^hb_beif_be_`fe`j`^dbdeZca_fifcchbciae^gkhhgchfjffpafhecgea_[hdh_c`d[`hdcghbajikfbd^`fabgc^cfigf\bfbepbfim[\\affda``biZh`^jaffacd^`ab]d^afjefad]e^a]`]bafibjsddckghdcfliXZU[]Z\_T^b`W^cVffe]fa_hd^]^b]\kc_icedda^jbc^`d^ddac^ef^_bibe_WcgZh\bcZ^]_`d]i^]jgkbmdiohfbihfck_da]acbX\_b`\ZZ`^_`c^\]c[]^]Wa]edeechgfdec_fbf]cjc_dfia]`ag^\a[hfdbhfeebddecbi^ib]d_[hebhe\`iafb^fec[i`kb]dbhabcaYdY^`\XaY^_\W]`aaa_]^^\```_ace^eb]f]`^^[_`jb]f_c]ediaaY`bch`b_cfaf\c[ea\^\a^f_ac]h\aibgfhjehdn\hcamib_fe\fagdd``ccba`gcch_g_Zaechacchcfh^khhht^ldghhhkfecjjfmmjeijpmejhlhoinigbbkhgfjeilkmjncgjbefbafd`f`bbfegda_fbjfZ_eb]bc]]\ffeaa^ahhf^habeegb`dcficbi\b`dc`iambddgca^c_eae_\V^]_`YY`T\_\XZ_TYUZSTSZYRW[YTnSddeeaadh^becdfheirmagfiidgebgafccnfhnmcgcmefiihjhajie`h`^bahh_`cagebbec`e^b^dg_beja_[eecda]f]_[agojhihbjmifsgmid^`ice]dcbcbdbeba^[]]`Xb]^Y]\]\cXa[_^a`f_h_a]bab`hgd]\cdfjgna\haf\XX\aSaYWZZSTVV\e`\Zbcbgc]dh`f]fg_b__a^b\]k]]b_``ef`^]_fbbccbdbebgfdi`fcff^dg_dfa`ba^e[c[_\fb`[[igg]hfec]kcehfegabeZbbc]`eeb]aefddcbc`cacfahjibd_`d`\bdbbf\^Zbba`^_f`ibcb\jc`b``hcdcib`bgiigbicdbbddakcbg__^`gl^cbabea`ebcc]^ea^^ce_eai]eebd`^c]a^cbadbch^jk_edd][a]c]aa^Z[\b`a[nilnflpiqjnjgilhab]fb``d^fbiebcggagibfa]g]^eadabaggcic__mkbdeecfhh^a`c\`bhb`d_`aiiechf]]dh`\acdh_\`ab\cag`_jddada^Y]_bbc[]a[^a`a\`]X_ZYTYYR[\UYZ``d__bb]]`^bbcg_b\b`[_Zbf^ba`kbc]]ekidfcla\ejaaekfcdbb[dlbf^lefc]hgecabc]]^b^cbdcfbZdb`d_[ai_]gVmjajflrnhinelpcheig\]abg```^\`i^`_i__^]]d[\bZa\ai\e^bfgide\bZbdaa_bcedd^dcfddec^behg]defa`Z`dZcbdkhbh`fandf`dhmahhcaedfhcekdicffb^`fdj]kc__bcaah^cfabagX`_[`b]ebjib`jfe_afficdeadecfgaeiaedgafcamh]`habf`gfb`Za^gcj^_dcbncc^eggcidfbhcfbdf`ddcdffdidehiabda`chide^a_^`abbaaeag_]jlgbc_bcdghaa_nc\eeckehih_bd[aa\abac`^a]fadddcbfja^]dch`cYjfgc^cf^g]fcka_ghhecece`cc_\hed]a`cc\ablfleebkcfdeddcbcefddbd`iegfeYag\ac]_ba_V_V[]]Ta^`fabc[b\\hddd\a_[ZYY^_^WW]`abZ`e^g^dfafdecaf^emlebdah`h_ffi`klida_Zcc`d_^ba][]bfiabmfagdcleagickab]_^hfc`daa```iolghjh`eckhhoddgbea[d^cf`\_\c[cad_`feekcgjd^fhhffd_`_hdc[^^abbchhlgcilljihkcgqfe^f[e]fdbaY`ke`e]``aY[b^YZ\\[`daaifdbcbhf_c`dh^ccbd_Zam`dedgghd`c`]g\ca^f\eadZe_\[WRXhZ]\Y[d[\^Tdcfbhefaaaea^ci]bb_edc^e^\^fYdgb`ca[afb`jbbcc_dd[fcccjade[a\cc^bd^m[cbbf`Y`eib_c`cfiddjf\gbfkgdceedgeeidabkfdfhagjindkmmkmjinstdehdcefeb_djc`ljbaabdab`[YY^_]_djh_f`acc]]^gbfdcciofmhii^ifrinnjgd^^haaia`Z[dab`edhh_`dd\_bigddabhgafgjfhncieecj^edbcf`bef`hpeca`c]d^_ib\gbg`jbflhh_gdah[dbehe_gdZXXY\[X^YUb]X^dZ]e_chddedahdehfd^caah[c^\ad`_`gacb`edddhcbmkfkldfcgfacd_dbfcfg`fjd\`a_h[g^eghaeg]cdieecgicb^b`eecd`ed^]ag^f_\cj`iguehjgggjohhhjo_`eacm[aldcf_^\gdhfaeadbdg`deh^fjdcd_b`^`egZbbjmfeVb_]bhabfaba^_g^bba^]a``WgabY^cgi[aeiffdadbh]bmaaecdfed_ie_[ee`]baepa`]bcbfaX\`a^_]hd^a^jb\bgb_]][[\\[UT\\^ZbZb^d\`g]a_^fhchgc\^c_^lbea\Y[`ea^a[`f^b`[_a\b[a]dcbb\```ab]ace__^cd_Zc`g``aZ^c``^aefS_`jh^]ibYb`d`gqiehpigliihjniiajbebj`gffiao^cccbdd]adfae`ce_eXZYT_[a^\XWYXV^U^Z\[[aS`_Z_V`\[ag\]`[iceedbb_dY]oaia]a^`d^e`_jad_^^XU[TX[RTYWW^Wicifcacebhahfbbhpiaecickmlfligegfafe^bd`gZcf_``_daf]`c]c\`]bgbcd]a`abhkfe`e^dadda_fcfab\bebf]_aejbi_bchcc`b_ed]hfd`bdgeb^^_^egicec`ci``d_abe_b\ff^`ieh^`fe]iedcech^`agidl\```cbefe`ghkglkprjeihbb__b\hf_b_`\b`]^k\c]badb___a_`dceg[cebh[__cfqg_cV_dRZZ`[[Vd]V\VX[Zbc_`b`]_[]a\aaa]``ck_ah`^a_ce`fjbhdl`cahegakm]a`caide_ebakdibclci`c`Ybbeccebaaafg_haga^_dcec_bjjicbdedd_dghedicbgeg`gcbie\h_gde_e^]d_\ca^aa_dchhdijmkgnkmgjisihg`]_dchZ`[ae_cb`g^\e]bbdec^_ccblaiae]ef_c^jd`dcjqdhpoljndmflfqkadj^e`]acdcinfhdY\W[\[VYTXVZZTQ[bbdbXYd``c^^`dfee`fheid^jbjae^ddcfgbf`eeaeifa^]fdfgaege]ih`biifcbkbhchfbkogd`igdbdgbjca`hah]g_eabacdhad[dggifcabbacbed`ife_gdda`e`Z_dfhhhcdbdebaji``gafdddf^c`c]c^abeca]idYa`^`ai_]^`^^aa\Ye_daege`gc`abffkcibjbfjnljjjfqrklfilma^dagUca_\a`a`^`cb_\e^\c`[cfeeagac_hfdbd^cl_^`gbaacddace\a`eeacdhaepgfherehgiieabba]bce_`ab[]bib\`\]d\`_e\d]ca]`epbhgriihpd`gksm_`acfh`agg\h\eXcaYa\bdedd`badfa`cecccdf]b_`[j_ed]]X_aY\^^\Z\YU]\diddYbfg`Ya]ebadeb[dfccda\e^\dl[ccmdchhbe`]ddckjbg\bie\c_d_`cccfkaaead`dacfechdb`\f\d`\c_d^aca[fgaf_abdfb`aac_ahg^`ggedcfd`bbcbbe_dcdcakc`cf_^[]````eff]d`h[afac][\`c\ZZZ^\X_cbcdj`kb`fdehcaaabiianhabijccaccciaiadegf]^ec^^_`fbjdhgidh`hiceghqgdbegcbackd`dpcehkccifegb_aah_bikd_gjfZj^`ab\h^_bd^pidfceehph_jckfdfcgkhgkbcg^eec`c\]\_daeba`dcbc`^_[_^`c^Xe]^ifa^afdefel^g_`i`]babh_``d^`^_`[a\`ddccaib[baahchag[`b[ddc\`d`^]_dbdYc]XZa`_[`YWZa`[^\ZYd^_`[__\___cefca_hb`jbbfhgbXY[[XR^ZU`R\YZZY]ihb_gc^ebedb\agZba`^adde\^ebd`hejjbifohocfdindh_hb[c]gci[cg_\badcfd\e]f`ccffhkgf`fah\]da__\fcYiefccgbc]ccgdhfbb^ccZfbal^a\b`af``]ab`acb\aebiagdihe`ejbiafagmghn\]]`ak_c[aba`ea\hbddh``a```ca_ida`bb\_ccdhfa_`bZbaedeabdfcdZba]cmjbgjfcielheljoa_ackddd`cc`c\cbe`a^Xddb`]cb`eY_^`bafi^_]ie_gmbbd`j_`_edgacbh^eadh`]^fdd[d_bdgb_d`fb]dfcdai\e\bcf\g\[ceghieeifacddeahccn`bebegb`ibbd`abed`fhbY]edecaddeah`bbadeeab`iifbacfe]``bcaappnagpn_jccgfkjfkq_iigbsbehfieg^`dc`_e\bifdbdac]ada^a[Y`^acfbed`dei]baba^adfa^_adefhgcaecn_gfem^bhbdod_`hedf^apf[_b^k`]bdbddhefaa]_deeg`b`agbd[himghd^`^n\dmfgd\\^ifceaefaa_fd\a_kfedfa_aaaZh`[e`e_e_`dcdecb_^aceb`bmhbhfbgfeibcY_dZ\ccd^Zea`[aabfbbZ_gc]cddaaed]_cbdfe`^`dbf_ab`b\le\gae^`c]i]adY[`cXab[bc\b]Ya\[ZZe`]YYSR\cX\`bgak`\]^d\]aabXd`c\bb_a\ca`b][]bdabfcZ]c\haec`gnjihfcee_bfbf_ddbgfaf`cbbhdfeddcdodkkhjkhmhlnijied_cZa`fdeec_d`hgcdkghbgihbbicghe`gbmbce\egd`dc\\idb`\fbgd\aef]fe_idmheahneeblbffb^aaadfgg\g\eiacdeb_]]cd[]ee[a__aegc``_a_e\c_bhfiffhgiigfheknm`[ZZYVb_[ZZ\`]^[[ebhf]dc]afabch^_\aec^a_bbl]bc_edfahdd^fagd`g__ge]WXSRcTXRYTRQXRUfg`\fdbcb`^iahjifcc`bb_gdcbbaaje_ec]eccb_gZfiahbc`f`T^g[bZ`haYibf[YZ^a^_efdedade\dbg]]c[_^dfeYcf`]`]^a_ZZ^[\_]\Z`gffbbe^fchbpfjmdbcbaebhf_bgea^afg`_kgb_dd`f`aibgihbidfghdejebfdqfikiammliekjpmjagbh^edgiadfhbi]d__^eadd]]Xf`\jdc^nfh\d`heedbidf]]`X`\^cXVU_][WZa`^`bch\cbgf]^be^]\]X^_YYZT\UYXUbeag`e`hc^`cbedeh`c`debaeheddhiead[j\fg`[bc_^_aZ_`jaYaca`Y_]^[Ychgf_cdcbb_iciajbdedbjad]^jZj[e`cghegjgbefbb_icfb\da^f`^aa\`a`]ah\\]^b``a_bf^f\`ca`cchgg^fa^dechceijh^ipgmhnghjee^b]e\efbd]`d``_fbadZcgV^e^blf]`]hhf^jcfcfg_aabc_igdfihfhofohngkflesldljlhccgnkkme^`^c`_db`[f\c`bieicdbc`bbagfZe^dbcehdbYYfeacd`ab^bd`b^d`ea[bab^``cdbacbcbgdfcdcZ_`]_a_[`Z]e]Y\]ceh]`_a^eca^e]^d[db`bagaaac_kbbadebba_kdadcafaibea^`bbfaggefji\g_\accb`^aaZWbbaabehaih\ah]dbbbbjcdage`^bbcbab_iaeea`e\f]Zd\fcbbec_c\`_bg^`gcbaa^adhh_\debg_^e]ibhfccgfdchg`jcfc\hcfd_ebc^]cg]be_ic`dab]_b\``_c`cdf\^dcd_fd]cd_`^aafckchjagcaae`c^`d_b_a\_a^`jc^ac``^abacX_[ac^g_edikfcf[dfa`i`c^fZf_bfj^b[f_^`i]hbecc_cf^j_fgeeca]b^cd^[`baa_d]]YW[^\WUW\Y_TUXpZefdb`a]i_cflcfccjibelghjkjk`kqohhekdcbacqd`iZhfhi_^Yhe`fbe^bege\fea`bjfe_bgec_eeaejemfehgnhgifchace\bj_g^daeehmccabi]ca^h^[k`idcZ]_X[^aYX\XXR]aZbmkfgakhjlcmjdkb]jZ]cc]`^dcba]cdbdbbcnd_db]bc_]^pqedgjafih_i]lkekgegqolmpjitnmpo_\\[YX^ZYT[^`V[Ugddcbda\abdb_abaacccf`abbigggeda`_]d]a`kb_\ddkc`TWVYYYXYWWa]RWVXb]babea^ghbddbf``e_d`dh[_eZ``h^`ghm_h`kbgeda_abecafhici`aa\ebajad`d]`^_hbc\^iddg`c_jddihfcbddcbmaae^hadfa`\j`g`^`b_`d]]ac\]`d^a]`k]^_bb`[a[bdbcaia__cghbi^fa]^\`_ef\`^e_\iifegcgoonhffjkdpnhkind^ga^be]^\baefacbjc_ikhea`eggad^imc`g`bbebbdhgliae``[eab^c\bfa^h_hfjfiajaceikkddaa^e`je`ba_\`ab_^\c]^\a\VX[\]VYYYabi`db]ggcce`]ci`]iaee]af\`cba_jeajgeeaic`aaadfadegdcb`ba[abd_b`_`ea`ab^l\[ba`[`ih^bbbee_Z^]beidabaZ\a]_dcda_]e`ngd_ea`_ec`fc^hf`cddjddbcjlphfac]\cbb^_a_^b\Z]g`hficj\hdbi`cgf[`h^d^bbdca]d\e^Zdf_bc]]ab`fZaa_a]e`c`bdc`aZa_c]]c\ifcf\a`e_e`^_ebhd]f^aficlchcbhc\fi]aeaedbbehlgmfei[`ee^^d[jd^fede_\efhea^gf[[hacc_f[abdi_]_[aabab_fcddb]e_ek\d[`fc`^\f`[abhgaee_db^ad^_ccgfh\aebae^e]]bhg]a`[a^fegahf^^a`]bdha[bbfe`__ba[cbf\Yb]bd]c__`c_]agZ\_fljcgnklmkpegemo\_b[a]WU]W^d[UdTiibjejpgbnidhclh[ac\cZbbV^a^`bhZddbdd`ce_f_\f]icdb^c\_bdga]][_cZgdimdeigfcebciiija`ddbdbeaccc[gdhd^ba`h`abhgb^fi`\hX_d^b\bae]^^h]bh^b`g^__[b__aY^dfhi_`hadbbahidfedhaecf`d_aegecdgjhhg_]e_i\gaebdegeeeb`cfejkkabiijckejheiblfjdeihhcefjeheac`fi\e]gaah^ccbcb^`bdcefegg]hfdbhabbcdlhlfcehciegib_`e^egchchbf\b`bb`[SUXYTcOYVUYZZ^Sfbeieddb^ica_\fdc_a^fb_\]da`a_`da_i`ba`b[b^c[a\bg^bacid_\d\bcb]fbihbacbadgaidbcacfkdgceda[\id`g`gb_^cbe[^ecab]]aacdbeacb``c`eb^]bd`^[a`f_bff`\^ddgi`\i_a`_ea_b`god^ggakidhff_chbk\`a[ea\[`dida`cee\cb^\bgc`db[c]dfiagcj]_hegfjafeebfdchea`_kaifhnjfoodhikdgjsfemc`b]a`bbhebhd_fbbcfdb_ciejegdeebjlalgoekkaoheefhYY^[Z\a\[]a]aa\]iefa^c^al]`b\edfaldddda[defaacfeghbaieikjfekdhkfcce^^cadjg[iagcch\b``_f]cb_e^cYbebociabb\nheh_jc_fg`negad_gcc[cbkhbidlkikfsiglkfbb[ech`af^e`ia_`hnlklgcheaidkmbebk_Zi^`cdef[`Z]lb`bdfb]bYd_fae`chfecpeiidfgddde_``ff[`^]]ba\^`bbdaa_]]^[_bakd`behgclbdj`cmeendhlbcadd^cd[aac`e^b]c_`Z`[a`b_]_`^bi_b_\ice`fagb]agd]bcabdbag`^eb`cngfkmiphmhfqfhhebcfdahdcbbd`_YahZ[UR[^bV[[UY[Z[Zbd^f]^_`a_Xbb_a^g`c\h_b^g][`]Yb[chk]ib_d``eghddmfac\eaaba_fkihhcbd`behfc`bdame]bihelcaiem_fgfecbb_ehbfeda_a^\abYihjafkhaegnckecjai\dcm\bheiifcdhZg^`b`W[]XZWZ[]^]^Z^bb][a]d]]Z_Xldl_ff^f`dd_b^jdfacda__hc^c^bck`dZ]ffgefddacb\efcgobgbjgbfgoclei_RX[Z^XXPQWUY\_Vhcd]``]eabjd\ddagbdljloligkpokhidfh\dhfbfaedehcdcff]aaaac_[adadd_[b^Z`]`be]f_`cXd`a_Y`daf[dda\^ffeejqfadjcehaf`c\ec_aeWa]cacd__\dfef^]cfeaZgaf[achdebdbbagbc]^ffhlcbbdbdd`^b]``Z[`^abi`^]e^f[f_^laklbbbfjbdgkmdcbjcdZ^hd^hgjghb_bb]ebbecb_]bgabilrdgekhimhflmduj]b^a]c_`caa`e`]adalah`a`h^_bi`a[f[a[[aZc\ZW^`_^Xbhfeb\aab`ffeebki`ffeafhaZ\jdabcddbed_[]`jld^ecdckjaddhgjlkhmbfihalqibkfg]lfelhfc[cb]f\gZ]fhac[aiddeaahaf_fdfZc^fffca_ae`hcfbib]blabcff][fhhabcadbbedahaZd^dajabgedgcgfgdfdikaffdcg]ee\`ik`[cik[_bi]c`f`dc`iccdbcdbfiddj^__eb_cbeb[eah^cf^^febbgbcebcabo\acif]ghd`_]_[Y_^`gd`c]afgmhgjro_jlfnmkfb`bdaf]_f`cabcb`c\Z[[he[\acai_`]W`[adS^a__]]ZR[`ngdjkfjfekoddcchaZehb_dja]e_acjabaad`ddc`bccfbecdgl___hcg]ah`dig`^\UZT^\YWZQbZS^`eafachbbeddfdbbcee\fh`e^dbf_ad``^db`g_b[abde`Z]aikdkibfbiiej`addic_icgca_efhdeba]f]dadd`ace`\abbim_gdcogdlbhichaajbabf\bd[gaceahbca`dab^ddea]ae__fcbdcg`a`Y[[_hjoji`mmlcdmmynqjd^ce^^_^dc\bdb\d[_^Y_Y]Z\]`_`Y_\fda_bedab`ddg^Zeh`aa\e`fbaa^\`dgfigdhecbih_hfdge_cf^gbgefc`gfkddeaa`jejjffibeaffelci`fafbYg`bdd\i\qoimjfpfhkkieikekbi`fYb^jcfd_bfac]b^aihd_ibaidgfafdbed`ahbcijfkgbenifcedd`b`bcdcicnamhk`hafebiee^bhcd]hhahjhdeeaeebedheinapafnb_bYdb_`bac`fddcagibbi_`cf\gfdebqh`fhhpekhdhhc\\^ac^X[`[^Y_^\\`[eggbd_ebadd_bedba\d]gabcaahde]j``ac`ce``_`eb^][_ge]hadcad]d`d^ia^hac]bbejfebjcfcc[cab`h_`ffkchfba]_`hd`da]\cgcYVncbdbgiffg`_jfagcad[gccbXc_caa[^iccdgcaaabflfbZcb^gd_ice_d^bcdabaaefcb`V`]Ubeebcfcbehfa`ddf\`\`b^bihcdc`aad[hpebg_eehdafeia`gfeba^^[__jb`d`bd^afbcf]aed\jb^ba]`hX_a[\b^W``_`[Y[faddb`^_c``Xb]debbdhbbgdebhdhk_idac`ai``_cjbWc^fbgdcedie`fcbege]jid_]\agdadb__``^nllpklihcihcglkcje\a\Za]``ad^_g\bbad_c`\bib\eab`h^g]_]^a[ca[bbZebh^^efb^acc^`h`^ddkbbgchb`aa`fjgcdgdceedjba`ec]aV_YW]^a]\Z]]_]]Vagbakgg_g^ib_ddfhebihg]f\iibejhbd^^Zb\aa_be`\ef\YZZUX][S[ZZTTZZYfd\eaeikfceddbh_ecfbcdgabfhmjicddahd^^abhhne`aibge]`f``eca`gj`_abf[fecaaedjbcfaea\^\Z[]\]Rcd^`Y]bU\\`_aZ]`ZXa[]`^\[`fadg\a]`add[ddaabgc_h_\^^cd_fidhaf]bhheeckfbefbidddegc`bbgkcbbj\d]cbdea_^ce\eckieojedll`amhee^d``ei``_ddffbf`cdede`_aca]c`ea^gc_c`\[``b]`]e[cc^edeihecdaf^dgc^f\]d^g_[``VY[[_]fehdgffgc^c]afec[dgaehcga_\_fageibfgeaigbdi`d^`db_bedda`a``ZccZa`[^`]^eZce\dacbbc^ghgef`cafgi_fa`]jfb`hfldfa_aggebf^gl`^chgbda]Z^\]]Y^_^haaagbidccZd^cbgcj_c[d_ae`ac^hbf`ch`bdb\aX`c^aacebda^g`ffgac`dfabfg]jgd\e`lh_hhhae^eeebagcc^ldib_[hdaa`]g_djdiba`]\^\badacckf^fa\cZcb_`W_Z_b_Z\S^_Y_TVdb`bcc^]e`_\d_ccb[Z_kcdedbc\fdg][aaegedfceg`a\aegag`Ya_acfca^a]]ce]fkacd[aac\d]f_ai]d]gecb`_baiffhc[bab`akYdbb^eb`a`dgclifeabg_fdkh^fdddajgd`jdeedqbhmcbbegddifcb_\__a^^^
+// ninfer::ops - RMSNorm launcher: finite semantic dispatch over general row geometries.
+#include "ops/launcher/rmsnorm.h"
+
+#include "ops/kernel/rmsnorm.cuh"
+#include "core/device_launch.h"
+#include "core/pdl.cuh"
+#include "ops/linear/gguf/ggml_bridge.h"
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+
+namespace ninfer::ops::detail {
+namespace {
+
+// Past this many blocks the gated epilogue gives up its hoisted loads. Below one block per SM the
+// prefetch is the only source of overlap and those kernels run at 0.83x to 0.96x; above it a
+// second resident block already supplies that overlap and only the register cost is left (35 -> 50
+// on the warp kernel), which measures 1.02x to 1.14x. Swept over grid size on both gated shapes of
+// a 170-SM part the crossing sits between 176 and 192 blocks: one block per SM, so the cutoff is
+// the SM count of the current device, cached per device index because a model split over several
+// GPUs launches each stage on its own device. A failed query keeps the swept part's 170.
+// On the 3090 (82 SMs) the per-device cutoff measured indistinguishable from 170 at the timer's
+// 1 us resolution for gated27 T=8..64.
+std::int64_t rms_prefetch_blocks() noexcept {
+    constexpr std::int64_t kSweptPartSms = 170;
+    constexpr int kCachedDevices         = 64;
+    static std::array<std::atomic<std::int32_t>, kCachedDevices> cache{};
+    int device = 0;
+    if (cudaGetDevice(&device) != cudaSuccess || device < 0 || device >= kCachedDevices) {
+        return kSweptPartSms;
+    }
+    const std::int32_t known =
+        cache[static_cast<std::size_t>(device)].load(std::memory_order_relaxed);
+    if (known > 0) { return known; }
+    int sms = 0;
+    if (cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device) != cudaSuccess ||
+        sms <= 0) {
+        return kSweptPartSms;
+    }
+    cache[static_cast<std::size_t>(device)].store(static_cast<std::int32_t>(sms),
+                                                  std::memory_order_relaxed);
+    return sms;
+}
+
+// Whether the route launch_rmsnorm takes for these rows can also write their q8 form
+// (gguf::Q8Sink): the D = 5120 and 512..3072 CTA routes and the one-warp-a-row routes.
+bool q8_route(RmsEpilogue epilogue, std::int32_t d, bool aligned2) {
+    if (!aligned2) { return false; }
+    if (d == 5120) { return !rms_has_gate(epilogue); }
+    if (d == 2048 && epilogue == RmsEpilogue::Plain) { return false; }
+    if (d >= 512 && d <= 3072) { return d % 512 == 0; }
+    return d >= 64 && d <= 256 && d % 64 == 0 && !(d == 128 && epilogue == RmsEpilogue::Plain);
+}
+
+// The consumer launch: the native form where it is compiled, else the arch form
+// (core/pdl_arch.cuh), whose kernel releases its dependents before it waits.
+template <class... KernelArgs, class... CallArgs>
+cudaError_t consumer(const pdl::LaunchConfig& launch, void (*kernel)(KernelArgs...),
+                     CallArgs&&... args) {
+#if defined(NINFER_PDL_ACTIVE)
+    return pdl::launch_consumer(launch, kernel, std::forward<CallArgs>(args)...);
+#else
+    pdl::launch_arch(launch.grid, launch.block, launch.dynamic_smem_bytes, launch.stream, kernel,
+                     std::forward<CallArgs>(args)...);
+    return cudaGetLastError();
+#endif
+}
+
+template <RmsEpilogue Epilogue>
+void launch_rmsnorm(const Tensor& x, const Tensor& weight, const Tensor* z, Tensor& out,
+                    std::int32_t d, std::int64_t rows, float eps, bool aligned2,
+                    cudaStream_t stream, const gguf::Q8Sink& q8 = {}) {
+    const bool quantize = q8.qs != nullptr;
+    if (quantize && (x.dtype != DType::BF16 || weight.dtype != DType::BF16 ||
+                     !q8_route(Epilogue, d, aligned2))) {
+        throw std::invalid_argument("rmsnorm: no q8 route for these rows");
+    }
+    if (x.dtype == DType::FP32) {
+        if (weight.dtype == DType::FP32) {
+            rmsnorm_generic_kernel<Epilogue, float, float>
+                <<<static_cast<unsigned>(rows), 256, 0, stream>>>(
+                    static_cast<const float*>(x.data), static_cast<const float*>(weight.data),
+                    nullptr, static_cast<float*>(out.data), d, rows, eps);
+        } else {
+            rmsnorm_generic_kernel<Epilogue, __nv_bfloat16, float>
+                <<<static_cast<unsigned>(rows), 256, 0, stream>>>(
+                    static_cast<const float*>(x.data),
+                    static_cast<const __nv_bfloat16*>(weight.data), nullptr,
+                    static_cast<float*>(out.data), d, rows, eps);
+        }
+        return;
+    }
+    const auto* x_bf16 = static_cast<const __nv_bfloat16*>(x.data);
+    const auto* w_bf16 = static_cast<const __nv_bfloat16*>(weight.data);
+    const auto* z_bf16 = z != nullptr ? static_cast<const __nv_bfloat16*>(z->data) : nullptr;
+    auto* out_bf16     = static_cast<__nv_bfloat16*>(out.data);
+
+    if (weight.dtype == DType::FP32) {
+        rmsnorm_generic_kernel<Epilogue, float><<<static_cast<unsigned>(rows), 256, 0, stream>>>(
+            x_bf16, static_cast<const float*>(weight.data), z_bf16, out_bf16, d, rows, eps);
+        return;
+    }
+
+    // The hoisted weight and gate cost registers. Measured at 512-thread blocks, only the
+    // gated epilogue loses a block per SM for them: warp 35 -> 50 and the wide row 38 -> 48, both
+    // three blocks to two, while every other instantiation stays at three. So only that epilogue
+    // consults the grid, and the un-prefetched instantiation is compiled only where it is reached.
+    constexpr bool kGateOnGrid = rms_has_gate(Epilogue);
+
+    if constexpr (!rms_has_gate(Epilogue)) {
+        if (aligned2 && d == 5120) {
+            // Fixed width removes the dynamic pair-count predicates. Ten pairs per thread
+            // with hoisted gains wins the hidden-row sweep through prefill. The q8 form (decode
+            // widths only) splits each row's stores over five CTAs: on an RTX 5090 one CTA
+            // writing all ten trips' q8 took 3.24 us a call, five take 1.55, against 1.04 without
+            // the q8 plus 0.88 for the separate quantization.
+            const auto run = [&]<bool Q>() {
+                constexpr int kSlices = Q ? 5 : 1;
+                CUDA_CHECK(pdl::launch_consumer(
+                    {dim3(static_cast<unsigned>(rows), kSlices), dim3(256), 0, stream},
+                    rmsnorm_cta_bf16x2_kernel<Epilogue, 256, 10, true, 5120, Q, kSlices>,
+                    reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                    reinterpret_cast<const __nv_bfloat162*>(w_bf16), nullptr,
+                    reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps, q8));
+            };
+            if (quantize) {
+                run.template operator()<true>();
+            } else {
+                run.template operator()<false>();
+            }
+            return;
+        }
+    }
+    if constexpr (Epilogue == RmsEpilogue::Offset) {
+        if (aligned2 && d == 256) {
+            // One warp per row, four rows per CTA across both query and key projections.
+            constexpr int block = 128;
+            const auto run      = [&]<bool Q>() {
+                CUDA_CHECK(pdl::launch_consumer(
+                    {dim3(static_cast<unsigned>((rows + 3) / 4)), dim3(block), 0, stream},
+                    rmsnorm_warp_bf16x2_kernel<Epilogue, block, true, 256, Q>,
+                    reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                    reinterpret_cast<const __nv_bfloat162*>(w_bf16), nullptr,
+                    reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps, q8));
+            };
+            if (quantize) {
+                run.template operator()<true>();
+            } else {
+                run.template operator()<false>();
+            }
+            return;
+        }
+    }
+    if (aligned2 && d == 128 && Epilogue == RmsEpilogue::Plain) {
+        // Plain per-head D128 is latency-bound for Q32/KV8 rows. Four rows per CTA follows the
+        // measured lower envelope from T=1 through the 1024-token prefill point.
+        constexpr int kBlock         = 128;
+        constexpr int kWarpsPerBlock = kBlock / kWarpSize;
+        const auto blocks = static_cast<unsigned int>((rows + kWarpsPerBlock - 1) / kWarpsPerBlock);
+        rmsnorm_d128_bf16x2_kernel<Epilogue, kBlock>
+            <<<blocks, kBlock, 0, stream>>>(reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                                            reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+                                            reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+                                            reinterpret_cast<__nv_bfloat162*>(out_bf16), rows, eps);
+    } else if (aligned2 && d >= 64 && d <= 256 && d % 64 == 0) {
+        constexpr int kBlock         = 512;
+        constexpr int kWarpsPerBlock = kBlock / kWarpSize;
+        const auto blocks = static_cast<unsigned int>((rows + kWarpsPerBlock - 1) / kWarpsPerBlock);
+        const auto run    = [&]<bool Prefetch, bool Q>() {
+            CUDA_CHECK(consumer({dim3(blocks), dim3(kBlock), 0, stream},
+                                rmsnorm_warp_bf16x2_kernel<Epilogue, kBlock, Prefetch, 0, Q>,
+                                reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                                reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+                                reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+                                reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps, q8));
+        };
+        if constexpr (kGateOnGrid) {
+            if (blocks > rms_prefetch_blocks()) {
+                if (quantize) {
+                    run.template operator()<false, true>();
+                } else {
+                    run.template operator()<false, false>();
+                }
+                return;
+            }
+        }
+        if (quantize) {
+            run.template operator()<true, true>();
+        } else {
+            run.template operator()<true, false>();
+        }
+    } else if (aligned2 && d == 2048 && Epilogue == RmsEpilogue::Plain) {
+        // The 512-thread CTA is faster than 128/256-thread alternatives at every measured DFlash
+        // extent and reaches the same-topology payload floor at the prefill endpoint.
+        rmsnorm_d2048_bf16x2_kernel<Epilogue><<<static_cast<unsigned int>(rows), 512, 0, stream>>>(
+            reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+            reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+            reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+            reinterpret_cast<__nv_bfloat162*>(out_bf16), rows, eps);
+    } else if (aligned2 && d >= 512 && d <= 3072 && d % 512 == 0) {
+        // 30 -> 34 registers at Block=256, which is 6 blocks per SM either way under the
+        // 1536-thread cap, so this route pays no occupancy for the prefetch and is not gated.
+        const auto run = [&]<bool Q>() {
+            CUDA_CHECK(pdl::launch_consumer(
+                {dim3(static_cast<unsigned int>(rows)), dim3(256), 0, stream},
+                rmsnorm_cta_bf16x2_kernel<Epilogue, 256, 6, true, 0, Q>,
+                reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+                reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+                reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps, q8));
+        };
+        if (quantize) {
+            run.template operator()<true>();
+        } else {
+            run.template operator()<false>();
+        }
+    } else if (aligned2 && d > 3072 && d <= 8192 && d % 1024 == 0) {
+        if constexpr (kGateOnGrid) {
+            if (rows > rms_prefetch_blocks()) {
+                CUDA_CHECK(pdl::launch_consumer(
+                    {dim3(static_cast<unsigned int>(rows)), dim3(512), 0, stream},
+                    rmsnorm_cta_bf16x2_kernel<Epilogue, 512, 8, false>,
+                    reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                    reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+                    reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+                    reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps, gguf::Q8Sink{}));
+                return;
+            }
+        }
+        CUDA_CHECK(
+            pdl::launch_consumer({dim3(static_cast<unsigned int>(rows)), dim3(512), 0, stream},
+                                 rmsnorm_cta_bf16x2_kernel<Epilogue, 512, 8, true>,
+                                 reinterpret_cast<const __nv_bfloat162*>(x_bf16),
+                                 reinterpret_cast<const __nv_bfloat162*>(w_bf16),
+                                 reinterpret_cast<const __nv_bfloat162*>(z_bf16),
+                                 reinterpret_cast<__nv_bfloat162*>(out_bf16), d, rows, eps,
+                                 gguf::Q8Sink{}));
+    } else {
+        rmsnorm_generic_kernel<Epilogue><<<static_cast<unsigned int>(rows), 256, 0, stream>>>(
+            x_bf16, w_bf16, z_bf16, out_bf16, d, rows, eps);
+    }
+}
+
+} // namespace
+
+bool rmsnorm_q8_route(std::int32_t d, bool unit_offset, bool gated) {
+    const RmsEpilogue epilogue = gated ? RmsEpilogue::Gated
+                                       : (unit_offset ? RmsEpilogue::Offset : RmsEpilogue::Plain);
+    return q8_route(epilogue, d, true);
+}
+
+void rmsnorm_launch(const Tensor& x, const Tensor& weight, float eps, bool unit_offset,
+                    const Tensor* z, bool sigmoid_gate, Tensor& out, cudaStream_t stream,
+                    void* vector_input, std::int32_t vector_k, bool transposed) {
+    const std::int32_t d = x.ne[0];
+    if (d <= 0) { throw std::invalid_argument("rmsnorm: ne[0] must be positive"); }
+    const std::int64_t rows = out.numel() / d;
+    if (rows > std::numeric_limits<int>::max()) {
+        throw std::overflow_error("rmsnorm: row count exceeds CUDA grid limit");
+    }
+
+    const auto x_addr = reinterpret_cast<std::uintptr_t>(x.data);
+    const auto w_addr = reinterpret_cast<std::uintptr_t>(weight.data);
+    const auto z_addr = z != nullptr ? reinterpret_cast<std::uintptr_t>(z->data) : 0;
+    const auto o_addr = reinterpret_cast<std::uintptr_t>(out.data);
+    const bool aligned2 =
+        ((x_addr | w_addr | z_addr | o_addr) & (alignof(__nv_bfloat162) - 1)) == 0;
+
+    gguf::Q8Sink q8;
+    if (vector_input != nullptr) {
+        const std::int64_t n = out.numel();
+        if (vector_k <= 0 || vector_k % (transposed ? 128 : 32) != 0 || vector_k % d != 0 ||
+            n % vector_k != 0 || n > std::numeric_limits<std::int32_t>::max() ||
+            (reinterpret_cast<std::uintptr_t>(vector_input) & 15) != 0) {
+            throw std::invalid_argument("rmsnorm: the q8 activation needs K a multiple of 32 (128 "
+                                        "transposed) and of D, whole columns, fewer than 2^31 "
+                                        "values and a 16-byte aligned base");
+        }
+        const auto columns = static_cast<int>(n / vector_k);
+        q8.qs = static_cast<std::int8_t*>(vector_input);
+        q8.ds = reinterpret_cast<half2*>(static_cast<std::byte*>(vector_input) +
+                                         gguf::vector_activation_scales_offset(vector_k, columns));
+        q8.k          = vector_k;
+        q8.transposed = transposed;
+    }
+    if (z != nullptr && sigmoid_gate) {
+        launch_rmsnorm<RmsEpilogue::GatedSigmoid>(x, weight, z, out, d, rows, eps, aligned2,
+                                                  stream, q8);
+    } else if (z != nullptr) {
+        launch_rmsnorm<RmsEpilogue::Gated>(x, weight, z, out, d, rows, eps, aligned2, stream, q8);
+    } else if (unit_offset) {
+        launch_rmsnorm<RmsEpilogue::Offset>(x, weight, nullptr, out, d, rows, eps, aligned2,
+                                            stream, q8);
+    } else {
+        launch_rmsnorm<RmsEpilogue::Plain>(x, weight, nullptr, out, d, rows, eps, aligned2, stream,
+                                           q8);
+    }
+    CUDA_CHECK(cudaGetLastError());
+}
+
+} // namespace ninfer::ops::detail

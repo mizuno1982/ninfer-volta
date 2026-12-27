@@ -1,1 +1,34 @@
-jddddbehb_d^^Ydhf`gbcebe`\jacfabfbd\`d`\a[aa^ebhi]hed`e^bh`_[cb__hdiehf\ghjbaajcb]e`b`i]i_bd`c_]gZc_iaZcdca`eaadfaj`edcjccbd_fh_fdgj^d[db^bhgfd_aeded^ddhcdd`b[ebhib\bb_adem^a^``n^]\ab`cbhndY`acc^a`^ahdaj[^\fdbcdfdeb\iea_afc^]dba]ccbag`_cbdechdggdh`dbfbcb]m`bd]af_]\c`_a^abX\YRZ_Y]\YZVUYU\bj`f`acic`j^g`ejcebcchhechdfhdibfillhh`dicah_djfecfeiaddidadgiccabcif`ahebfba_cek^\\dadaa`\aah_ah]Ydebgajb]hgd`edemhe`ehcjahegecd`f^bfdgfdke_aec`jde]ead`^dfgdhmgjdcca^]caa^^ehb_adg_dj_cadlgcacdda`bd`_hbbepe`]chjie^ebbgkded^b`ejh`eba^bZ\_caffgcbhbejfddmddea^_ef]`dcdhe]ffdea`ckhbdcdec]fb[cekkj`^ff`fmdqjpg``VWa]\Z`_][^_]ccbfdcfa_a_kfecffdcgc\ebaef[fZghcdej^a\cbhbb\faabceg_bbh`ehaemhcfc`Zba__``cbba`id_`cac_a``dfjc^decdfbdbdfccdbc_dfb\`_f`jdhcdedfefadjickbd`be]ibahfb_^hcabdbih`^hha_eg^bhclf^d\dfbjckeg]fccd]]cihjcaeaff`eb]hgi__hblcgahbcdd``dd_^hdgcdjalagegcheifd]jeeclg^f^ingc`X_cfafe[dc]`^c^fclbjck^o^cgbdddedifhdkdcbcfjghiacdbf_hbbfbgbib`bddffgadekec^cibaab`bb_cdbdf\bbaZ^XZXX\[ZX]a[\YZccbkefhhd^_ffdgfdb^bhfj^behhhccbgckachcabe[]gajg_d^dib]ggf]gmc`[fhhdg_`e_dfeh`biadgfahk\_d`^ecihahg`eaae_aae]b`acfh``f]a`eb\agbc_\b^dcc\^iifg`db\\d]Yb]Y\c^\j\Y]^]aZ]Z\Z]XY__YcYdhac`ba_]^dd^\]bfahb`bbegah^g`gfg]^Yacfeh_ea`dgi]g[_`fh\lh`e]c_aX^UXVZbV[]YYPVY[fbbjbaad
+#pragma once
+
+// The GEMV form of the runtime-shape BF16 route (bf16_general.cu) for several products of one
+// activation in one launch.
+
+#include "core/tensor.h"
+#include "core/weight.h"
+
+#include <cuda_runtime.h>
+
+#include <span>
+
+namespace ninfer::ops::detail {
+
+// Whether the runtime-shape route runs x [K,T] against `weight` in its GEMV form: T up to 16, K a
+// multiple of 8, x and the weight 16-byte aligned.
+[[nodiscard]] bool bf16_general_vector(const Tensor& x, const Weight& weight);
+
+// Whether the route runs every width 1..columns of `weight` in that form given an aligned x.
+[[nodiscard]] bool bf16_general_vector_columns(const Weight& weight, std::int32_t columns);
+
+// A BF16 weight and the first row it writes in a contiguous BF16 or FP32 output.
+struct Bf16VectorProduct {
+    const Weight* weight = nullptr;
+    Tensor* out          = nullptr;
+    std::int32_t row     = 0;
+};
+
+// Each launch computes up to four GEMV products of x. The row interval of each output
+// receives the bits of the same product in a standalone launch.
+void bf16_general_vector_together(const Tensor& x, std::span<const Bf16VectorProduct> products,
+                                  cudaStream_t stream);
+
+} // namespace ninfer::ops::detail

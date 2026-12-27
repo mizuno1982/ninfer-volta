@@ -1,1 +1,122 @@
-jj`hihjseg^cebirdfheeiihoekleihb]a``_`c`u[\fi\Yidrggbckkehgghea_gdiedagbfdkgccbahijianeelgaaefoci^ccfbegbhgceegemdqgifefebaikbfbei`gcqmjecfcmbi^[lcg_^egqfabdefahkjhgcl\edde_abiiceeagbilhfhibkdjlhfh^fecdhahiegh]cbja_kbkdegcbdkkee^j^jkffbhfhfsmhfeaghfbihbnb`meefdhgebrbhlbicbd_dm^dfhmljf\ifhbmkeggrlbqbe_hccecjgfq`fcedeheafhfagefbhf_kiddhikdggmgxmh`ehhaidcggiiik_ailcdikfbbegaeh`elmhbeg`jiegdbhgijfgfgdcgchraigeeadgbhdaab\ngicbebc`djbieclisfkobueqvmvdg]fm\cYid^ig_Uejkbagbakjjkfaddg]aaaheihjf_cd`^^_bgf_dddabghniegcdhflaidfkfigcddhfekdieahliijd\acdfelbh_hghfedfhpgjbfeabkja`dggmlkhtnrakn[ifdeipgeiidcmn`fhaa`b\dkdbcandd]aggbcfjh`ohg]fjchhj]igdbmaqfmrjdidlh`rekjfifac`ckdiiki]gafdpde`hgjhhb`gihkdaihgjihbhllkakimdeaed`]\gdchhbkgbki`ijad`eiibh`eccpmeiepdjdlldigk`od_gbj_b`dfaefdaaufefaijbggfgb`jbjhjh``ed]eailhgfmdgc`eegfgfeigjbbnbgqggifZagldkldadliojchhecgejgkjaddfbbjfc_dedcacigagaa[^ff\chX^X[c]\_Xfj\`kcg^ajdei_cdsfhbcbggkhhnkhcddcifbfianj`da^dggcb`adrbceaifdh_gbcahldgaefd`ohfurmhrebfhjtgkkcaficafecghfg`ddfbfh_Zc]dfbicd`a`fcnfhiamhececegnnboqciibgbh`_eabgbjecgd^i_jdidhamgifiaakldfhkgefheeflcejbedlfehci`hahjbjachg`gbhehhpkiffddfmleedhfdhm^beaahdbiflfkdeenemgmlg[iigi^n_acgekklhi`gc]em_jdegcggjaahe_jkichfhfaeeaijccffgbgmmhfebkfgfmkfkkccinh^bdjabajdhdhgdfZgcf`agda\mailjhi_^]eddbfnjgdif`idcdah_ieecfcbgfn^fakf_cklfej`dfccegafkcaigej_[\jehkahhcmqklgce_fbbacde``fjjjecddi`fkecclieljfijfgiiagagopebmhjgechbfdff`ccajfdgkf_ehbaegejkicjojoiilk`jimjagjfefai[mbdifdi]rgm`lfidgid`bbcfdfccihgeacceeadgedecfjhdec[amgfajdeidgfbedglidih^jdhec`kjjepk_iwfqhcldnmokhZkjhjcagcdhlchlia]]ehcdchdgedlfeha`fdcelbbh\abafxcbajhgbj`debigceehleffhcgjdacdg]idgakae^bchbeiehdb_c`^ddhpacbcdd[]c]_Y_`g^[f]cao`l`ae`al_fedh_egmgkpjhctg_ldgbaiflbfgofeli`dkabdi_dhe]_gfkggg_gjfdc^icf`gjbjge_uegfaihjfiagghgnn\bljhehdageggbdccaldeicghcfhhadi^idaciifcegajdffcgfdfidjghldchbjejg^flhaghicmjhpllddgadf`meaimjf`ibeebba_gcadbhlebbdbcbfjhnegbb[gdeifphekj`hhahnf\caj]aac]edZ]agkiimehge^imccbihqokq`gilibpciicdgbehfdffdchih``j[\`]T^_\c]Vi[Zaeii]cdgfd`dofbmhbkbkahb_i_accfbcdjijmjlhgjglllcciccadmligilg]ggdbchfeecgfhdeaqehkjlmfjhaeggqhgbjeph_ek^[eb_ac^b^jgjhldfc^bggckfkldhgchhajdhfj`gfqe`jliefdd_]fjfgdciheelchn`fdccl_fjkhfjkjneefghffieajkgoiehkdfjmkpdijkpbihxegqbcbfg_diegmeemdbfjhdnccbaladdmehb_efeadajgeejjfhfida\`g^^_VjZ]^Z]bchpeedejhep`kh_eclfbhcej`]kbafabhf`eemao^fgqhkchcihcbal`]Z]amggboibgcnhbfpfdbeibaa\htcflffb^ddgbihcdcdec_qcbghefgdefefmjeanedacbffdfi_cehdfcddfi`ngg`jdkdggfbhafahejnd`ieeeeighibehbdfeflfjdfhcbhalnslmgjddlimlahfihkal^gdchdfbekaregcmebnjcclidlfinpkdgdekbohc^iejibf`cd_jgcf]demeigdi`k_behekjcjifjfje`ckfgbiedhmf\`fldigdiefb`c]ecp\afbckecadffibfi[lehcdleehf_`kcdmfahkehd`ihijhfkgcg_bfcdcaegjhmeijtqnlkfbhb`_ec]gcbbhkjhdcbchef_fhgehiaebhg\fachhrfqekeedflkicej`ieenjeffbedfei_bjkfgckhkgedcd`beblfc`iea]glffhff`gbib_d_dabciiedaihpaefnfjeogmdsiicdrfljabfejbb`ljdmmjbci`ecgihhfcggfecdece_ccfcchleab_ec`hgbjlacacl_dhbidbg_gijbeidcdacibeej^iimfjfklcl^fbgi_aagncfbebgch]afe_cd`fhc[bfk]ihmmfhgifjegdaeg[`c`c\]]Z\Zd[[Xatmnpdibqydkoelnfdaefc\ofkgaceleojkehhjcnckigfehgtshqfjaigkgrqlb`dcnoogdidepfzl_dfieljfoonlbkhhbhgjk]]gb^jbkhhbiifhbfbabgccdlqdeakbj^_^b\b_[ba`dZggdfeklhnaccfgfj`\cm`YdbpfgfdbfYhlkch\hmhbfjhddmdiiohhfagibdjjfhlhglia_fmhndifjedoi^a`aeg^f`c^`hiicdaddfcbe^jhhjgaa_ebck_edffbibgagiceihade``\ic`Yce`^[\db[a\^gdkdcj^kjbejdim_h_bgfmdhajmlmp`fgedeafacbffkffkfafbeaffeeb\ffdia^bh[gdcijjbhe_e`eoddl_fdggkdi]hcieej`edccffaehdeir]kjh_bdfgq`hhed]ph_oZohmtmlglggjfjapakgacefiede`aelbbeb_hjdd_bcg]hbfkfgiiifgecofbdj_iccddneafdaaceeijdbdhdrcdkikkdll`fij`d_iiiicfegqgnbokfsqikstefahgbg^djgfaceohgeibaeebcbhggkkheijifj_m`hghabqkhlnkhiwafrpnqdfbfck^grcbieigehcabb]ckgg\gdjk]]jgbbg`epgfifedbflc_^^ahhga`f\e_amfdedvckbihdcdafje]c^Zdkbej[ji_b_dia_nhd^ibliblafcci_efecgjcadbcbhegkd`bhfgcadbiaaacagci^__bck^iajhgbdijfgffbfn_fc]ildeacbcadjekckbeifhchiaecfibkdherdgjendmfhedjgfabhijhoibbh`ehanoecejffgchgmcfghjfbeeejg[hjakehhjdfccdikhfceai^clelbdbtnrokg^jkmkj__kcixqnrmcajdqdjbmichidfdc]ghchgbjhad`e`ieaj^cghc\eem_gebeeif_lhfcdghgdcicniah_hadiad`ehae^`edbghjcjiclgha_kkdbjcglihkbigni`_acfY^^[dZbbZaggmgjedckefodcgbajfeaf_p`bmdfagehmkhddh^meaaeheb^dfkfaafbgjfqg`dbfiaeeikcmheckeech[frkidkdbfcbildfhcdeleidaicbcihaaiefcgecba`b_cliiclimjgenojilimne`fcdbqffkiopealgddeihgmhhchcbcgbafhcjirb^hdh]acbifgfcbelgfbdeigheagfe\nafchh`gfkcbheemhbmd`f[dhii`kfcfmdeje`dchdj]pe^bdiejidbYccblmhml^obin]dklihldkfdldgbgmig^]]`Y]\\j\]eabfk^amhcehgbgbckhdiab_`obcickg]ec`ai]ghdelcci_egfeb`_jdjcoabg]becja^hafhradkbdejdghcg`gidmaadeecbbhcgiigbic_dhddpcikdejhe^ppakcdlmncchaibl`cehqebbfklbkbe`khilsgomucmaddhdf`ndhjgdhlefedd`clkhic^h]ffo`degkccgigbaaeccbekrchdgfcab__gmggeeajgecbcffrcjZjndjedmjhhdieghkgfkdbdd`hkgce^faagedfp`dcepah`eibifcebifkig`^jhcfada]kcbfhckglfdeegefkbldepfcfhgaccfhgehfbfakbcglfdbklfglggedhb^c^agocf\_gd]ddcaeeed`ikbcbc`[hfmohilkhhdfegjckfoejg_eahidehacc`ajdjbafb_dnajlcifjalffZbi`ihibheqldaddac`gcigcdhkeegifdfefjfk]fcfabi_gjbbcjcfepanjfffacecdcegdhai`iahaelhoid^e`lamgcigsa_ebicidchidbdjfbfhgiofckgibcdmlkfagccfkcgjdokbid``ceceulilghedddfbefch^hbcelcgmiabagludenncglffceedijjbida`hfgdlbhdgZ]`\_\\\Z`\Ta]Tce`iddceddebgdeqe`fabgdaii]bfanicbc`cedf`bahbh_`_bbkiabmjiefcidijgdafgengaifggbcjnicehfnchgdkeah]ckifl`hagffphmjckg`fd^iab`boh_ge[echegdbhddhiiii[kbbcjcgcqbfehcah^iddkeaXccclh]ddrkgjkimoonhclhdoirgbfdifegvdjlegdafeejgqbaoecigceabfjgfk_caeedid]cdec\Uaf_`a\[Zggkphcldislogehdghidnflkkfnjbladiheck_haeabccfgb`dhehffehqkbhae^iihhqbgffdbhgldcqjhcichkhdcgb`hiacd`fmahckhbdj`di`jfcbca_dflfemgkgeacjg[geikeecbicdogbilh``hfmaicdeecid]ccdfikhfikileeilelekdol^fjm\_efibhcc`dmbaffcajfehemmcggeg_diajeaid_ggildamditgcjmgicd`che`l^_cjahh_kdgh^hcad`hkhbkhfedhodp_glid``gh^die`obcabhhlmcfoidbmifid]lfmgimcecnbhcgchejlgfegmiikt_habadphhdkdmgciiblbegkapbgjgdkbghifdigkcmklijh\_gdcgbgcqqfddddcdedes`hbldefkahe_caddd^bkgbf`gdjiieah_ecfmafhcbelcfckfjfeh]joiif^`befdfiedacg_cgklbkdrfkd[vhbutefja`xhkcccbjdghfadkh_aefjedkigc_ghccdancbclagechee`mg`n^lli_m_ajgjllflefeeeii`dk`ccihhdeed
+#pragma once
+
+// Device side of the 128-wide KV planes (row128.h) over the engine's row codings
+// (kv_row_codec.cuh): a warp encoding one row (one KV head of one position), and the eight-value
+// chunk reads an attention's tile loader makes, the coding known at compile time or read from the
+// plane. The run-time reads come in two sets: chunk_word, chunk_bits and chunk_decode cover
+// Int8G64, Int4G32, Lloyd4 and Mxfp8; their _wide forms cover Int4G32, Fp8Row, Nvfp4G16, Int4E8 and
+// RootE8, for kernels instantiated for those planes alone. One switch over all of them raised
+// Inkling 2's prompt kernels' spills on sm_86 (far_attention_kernel<1, 2> from 16 to 104 bytes).
+
+#include "ops/kv_cache/kv_row_codec.cuh"
+#include "ops/kv_cache/row128.h"
+
+#include <cstdint>
+
+namespace ninfer::ops::kv128 {
+
+using kv_row::Chunk;
+using kv_row::chunk_bits;
+using kv_row::chunk_decode;
+using kv_row::chunk_word;
+using kv_row::hadamard128;
+using kv_row::mxfp8_code;
+using kv_row::mxfp8_exponent;
+
+// One 128-wide row per warp: lane l holds dimensions l + 32 r of the row in x[r]. Encodes x into
+// the row's codes and scales; reading rows back happens in an attention's tile loader, which
+// decodes eight-value chunks as it needs them. `scratch` is the warp's 128 floats of shared memory,
+// which only Nvfp4G16's encoder uses.
+template <KvCoding C>
+__device__ __forceinline__ void encode_row(const float (&x)[4], std::uint8_t* codes,
+                                           std::uint8_t* scales, int lane,
+                                           float* scratch = nullptr) {
+    static_assert(C != KvCoding::F16, "a quantized plane coding");
+    kv_row::encode_block<C, 4>(x, codes, scales, scratch, lane);
+}
+
+// Chunk `c` of a row with the plane's coding read at run time. F16 never reaches here.
+__device__ __forceinline__ uint4 chunk_word(const KvPlaneView& plane, const std::uint8_t* codes,
+                                            const std::uint8_t* scales, int c) {
+    switch (plane.coding) {
+    case KvCoding::Int8G64: return chunk_word<KvCoding::Int8G64>(codes, scales, c);
+    case KvCoding::Int4G32: return chunk_word<KvCoding::Int4G32>(codes, scales, c);
+    case KvCoding::Lloyd4: return chunk_word<KvCoding::Lloyd4>(codes, scales, c);
+    case KvCoding::Mxfp8: return chunk_word<KvCoding::Mxfp8>(codes, scales, c);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+// Chunk `c`'s stored bits (kv_row::chunk_bits) with the plane's coding read at run time, and
+// chunk_word's word from them. F16 never reaches here.
+__device__ __forceinline__ uint4 chunk_bits(const KvPlaneView& plane, const std::uint8_t* codes,
+                                            const std::uint8_t* scales, int c) {
+    switch (plane.coding) {
+    case KvCoding::Int8G64: return chunk_bits<KvCoding::Int8G64>(codes, scales, c);
+    case KvCoding::Int4G32: return chunk_bits<KvCoding::Int4G32>(codes, scales, c);
+    case KvCoding::Lloyd4: return chunk_bits<KvCoding::Lloyd4>(codes, scales, c);
+    case KvCoding::Mxfp8: return chunk_bits<KvCoding::Mxfp8>(codes, scales, c);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+__device__ __forceinline__ uint4 chunk_decode(const KvPlaneView& plane, uint4 bits) {
+    switch (plane.coding) {
+    case KvCoding::Int8G64: return chunk_decode<KvCoding::Int8G64>(bits);
+    case KvCoding::Int4G32: return chunk_decode<KvCoding::Int4G32>(bits);
+    case KvCoding::Lloyd4: return chunk_decode<KvCoding::Lloyd4>(bits);
+    case KvCoding::Mxfp8: return chunk_decode<KvCoding::Mxfp8>(bits);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+// The codings only the _wide run-time reads cover.
+__host__ __device__ constexpr bool wide_coding(KvCoding c) {
+    return c == KvCoding::Fp8Row || c == KvCoding::Nvfp4G16 || c == KvCoding::Int4E8 ||
+           c == KvCoding::RootE8;
+}
+
+__device__ __forceinline__ uint4 chunk_word_wide(const KvPlaneView& plane,
+                                                 const std::uint8_t* codes,
+                                                 const std::uint8_t* scales, int c) {
+    switch (plane.coding) {
+    case KvCoding::Int4G32: return chunk_word<KvCoding::Int4G32>(codes, scales, c);
+    case KvCoding::Fp8Row: return chunk_word<KvCoding::Fp8Row>(codes, scales, c);
+    case KvCoding::Nvfp4G16: return chunk_word<KvCoding::Nvfp4G16>(codes, scales, c);
+    case KvCoding::Int4E8: return chunk_word<KvCoding::Int4E8>(codes, scales, c);
+    case KvCoding::RootE8: return chunk_word<KvCoding::RootE8>(codes, scales, c);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+__device__ __forceinline__ uint4 chunk_bits_wide(const KvPlaneView& plane,
+                                                 const std::uint8_t* codes,
+                                                 const std::uint8_t* scales, int c) {
+    switch (plane.coding) {
+    case KvCoding::Int4G32: return chunk_bits<KvCoding::Int4G32>(codes, scales, c);
+    case KvCoding::Fp8Row: return chunk_bits<KvCoding::Fp8Row>(codes, scales, c);
+    case KvCoding::Nvfp4G16: return chunk_bits<KvCoding::Nvfp4G16>(codes, scales, c);
+    case KvCoding::Int4E8: return chunk_bits<KvCoding::Int4E8>(codes, scales, c);
+    case KvCoding::RootE8: return chunk_bits<KvCoding::RootE8>(codes, scales, c);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+__device__ __forceinline__ uint4 chunk_decode_wide(const KvPlaneView& plane, uint4 bits) {
+    switch (plane.coding) {
+    case KvCoding::Int4G32: return chunk_decode<KvCoding::Int4G32>(bits);
+    case KvCoding::Fp8Row: return chunk_decode<KvCoding::Fp8Row>(bits);
+    case KvCoding::Nvfp4G16: return chunk_decode<KvCoding::Nvfp4G16>(bits);
+    case KvCoding::Int4E8: return chunk_decode<KvCoding::Int4E8>(bits);
+    case KvCoding::RootE8: return chunk_decode<KvCoding::RootE8>(bits);
+    default: break;
+    }
+    return make_uint4(0, 0, 0, 0);
+}
+
+} // namespace ninfer::ops::kv128

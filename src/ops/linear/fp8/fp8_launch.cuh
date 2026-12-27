@@ -1,1 +1,95 @@
-jegdcgdjjgcecbcg`igihjedeosihmngcdajd`]_b_acebbbghmefifciefdeehjekalladigkbgcdjc[X]Ub[[^_a^_[`^Zjkehijhokelffcmi`fchcjbfcbiejiddeeljhjlkgmdlneckcdidghjaleidcceg`dfd`dbegekgedihjidkl`ekhflcidiiffkhaeecdggfbnghcmdsqsofljgmfenjef_fce_b`alddfgmeiejafppdhallqkgdihib`hbcahdibj\hhgjhjjegifanffhgcecijdkgidehilafhdkbiddcihmflhcjofggddfjecf`fddjikhkhljlhqqghhedcgffdceje\\h^dgeidjdimbhhoec`bk[USa\[\YUZ_ZYcX[hofjfffiagi^fee`ddilba`cihhdi^_ia`bcr^bigegjffi_dajafhddafg^ghebhdaifbldknidfgcrgljngjakegiiddgc^Z\`]aab^f[bc`^Xgmbljihufjfegikn`ehgihchhfiifdhen\b_ahcehh^a`jg^ed^lcceelhfdgbhkjkhljdaihinjfehible_cabkgjjh_cfgmgkekgnlhilji_mmhlfmfgimdgngeieeh_ae\gd``if`hcjbdchfg_bkdklcbaglggdijhdd^bijdngk]ZR\V[ZYZY]][]_Rgkeciaebhfjdhaidgidecigdjgedchb`didgi`alcc_jghehbjjlahcddhhhdkdedhrhcieipvmeehesjpkcefomhpmhnkhie_bdj^hhga^fkefice_ddcedic_bpbd_^U][YVe\a^ZYY^_Yhhhgieejiiddaffbdgdcgmihegejjidllirnfdkgehejciglghilfkgjdiihhkjkjiihggcejflbdgfhclnkpelodlemnloscabhbi_ifcdinefi]bagdsifffdcfhcddfhcfleeifdaengncehflliieflkgeijg]b`idcac`[e`igd`daceakcifbaec_j]gajcdY`ega`e]kbkjlehgbdbigigkdnee_kdgja`o`agaaegjlejdieilgcjggpnklchidfgbmd^ggddbbhfjd[edaca`lddadda_]]ehb_hdhgffjfgfahebbbcdfhibckcdhhfdficibieedaib]deg_`ged`ojmliidijigjmllkkdcfhdhidgciealhf_nifeddlhcekkbg^dcohckd`i`kfcjcbhhifiifgideahqfjhichcckicpe^jf^ffhbi`iiigdfdcikrkahondpliiihllqhmh{pnhqlnifsciqc]f[ed^ad_h_fbdjfcfbbmbebdhabemgbaihndcbdc`cebfbbbhabecdgcdfcbjbhjgdejghigbdebdkbb\e`^dYcb`^aehcbeiflaaagg`fab_cdhccefee`ef`gihecijqkhgmqmjjmiigiedcahcblh`dkdhbjioegiojiilnopdfae`acamhhbhakfgfcjijj_holggiffjed^jdifidbblhfdfclmijiedjcg`ilchdijccgjellkggilblfcigfahhnigfkhfjiiegkkindilegrkpbd^feac_hhicjde`ih^hebjnjilcnpacieheidbcdidbbgeclmffdgacoajd[jhdajbadcdacgfcfgalbhcejieibbgabfecjohrj`iiiilhjlghdh`kijdfhdi^imij\XZZ^Y`[YW^WW_b]highjlbihbcejeiqhinnedinijhfsokhkkneklonnjknhpjkcmgice`afb^ihh^cjeiagdhibckiaehbfdifdcdefjdflffijgedfbdhenc^becdklcjnrkmilioprjkabihhfemnfkjjfjd\^\fW[dbe]a]`ab`o_gh_gkgigejbelkhnfmhpdbifhkijafhdbW]chlfjdbf_ed^Zg[_a`b\h^ab_hddokdkkieajgkiijpa\]^Z[[_c]\_^`_Zoflikkenpkikjhfmhejjfflpicqhghjabcgeoiikcgfhhibjbbci]eddeffdcihbinahjlihhgojbkjfngfndflohkjnmgkof`ebhofechgchigbceajicfnjbbekblckjbnfmllifhdm_dmc`bdkb_cca_`hcphcchfkddilhdmcgghdj`maj_daah`dhfhgce^aadfifc^`cdlommhlddddchifdbhbhefbggj^gelidil^nfn`ghaehfecdnedfbfaebihe_ahlcgi]fa``\idee_c_cbfhlcgjd^gihojrik[be`aa``b[feeadihbd^`]ahg_ghZ]d`adkieldbecche_hffhldalgdchfbifdebcjdfidkdc_`kf`ifkhfafgjhh\f^jebbjcicedeimdchbfdeoihblpkbfnfjjhndeed`iicgdeebrkjacad]caeeeedaa`gkbcgdai_hbe`gdhbbc_hcjcbgehbibfiiknojmdolhnomikkkicdillkcejqknikg[fbi\adaahd`odimifmdlnnkhcpjhcjonqiijddgimkoilkknhqplgpkkfmnfjkjhifjilmneecekkeh`ccbedaibfebffgfkmilibmoloheejgefchepfdeghffhahgecm]ki`ccfdid`bligcjfilijmorkhdafed_cgelbgnliihcfmfilmjmk`pgnfikd^eggddihbdlhajagahebcgfcgigqidjkm_okgmlhliimenbbee^cldgehcm_hraa^ebedaZgWb_eh`majeiipigemmfnhjdmlglpljmldlqkkkcd`ee^`^bdbb_heaibjhieoqkhqmeofidld\ecgfjnjfihaemkgiqfscjhj`elfegeaijii``ilnjdjfbkhfcjhgbefjebafgephedge_kmhdigpbnhdfjgfiibipmgmhhhcbebcdgheid_gqfmqopsimpenmljdbcjdcdige`jfghdfbelddjkbdcbigiajiiedahhijgedcfncfgbbghbiddcdchgf`i`fehc_lhcalgagla`hedfeebgbbldfegbbdgef`eh[cgghbi_h]`bbg[hc^hZ]ife`hhbgafdhgokcgljikikfgiieehjd]d]fjfgikcejdfhjjagiijineiigimgdb[[ac`^c^afaaf_ha[`ded_]edgfaiiaccgliaillccecffhljhhikejljhgijfgbjdcea^hdichbabgddf^h^aaffcehai`_`fnedjfdgb`eeddgddemdjifheejgeefdoififffdienfdeeiejjkihegliloenedgbddl_hhebeigefbhgagghofie`tlhnmhcb`gmikieggfe`f^baefj__gaY_jdkdivzjskdicdjl`fcbfejgcgeicaafee^d]ilaabhgdcghhifcfbfdcmfedgdjimca^a`fae`fgcghdcggdhebhjhfghifbgjf_kcmerimhbnbjfeabedifpjpdacjfkecgngke`jlah`ggbdjighacbgcd`mjdefcjdlfmjijfhjebmgchehhigeiidmjdifeijhmiejjhimlehlhcdgmlljlngnkqogd^baceicajbf^ghqhiqpmnilgdemjpm`^c`efjedeb`abigjlnimjjlilfokbjkmfjciekfhhfdgibfmbihkfehpjiqfhdiuggpmqbekcdkmoph`ebkcea_dbbihhefajbhegobgcfefghhaldefcbjfjf`ofm_]_b`[b_\_ce]ba`admdidccdigbigfgidagee_hcf`j`bdbjdfdhhbcfbfcabbhdik_hehckhfoedlcgfhjgbd`fbjkcgidegeiggdnfgdfdienhhohmlkiekpeinymiphht|rtidkdkpjmjlskhkikkkjhmolnjei^lccd`efffai`halfekc_hialbeafgccccaaicndeedmjeojceiljfiaeehigi`gehpajiheeghlpfhfa^jg_dfng^c\i\dfjffbcddkhelkkbffpgjkhvqkhhhhfhpbdffcg_`jcfadf`^efemaef`dhad^ca_abbicchdcekhadccd`djcckicihbefhckefksfgedifionffmblcfhbfgfe]bfadkdcbcce^_ggdgafea_igiejfpe_dbmdgoifgi`gigbdekiihkjjlmdoojbighghbkaggacdmdbjeb^decdehjkegdkcidfmfbfairalenmkhoihh\hfebecbhiajaaaklf`gnjieeejcmjfrggrnmqidiihqsmrrdcl|hdmhkdcojidhlidnmffedhjmdeioij_nheheefoihbhlfcgdgkihhgmdhceckcfadgcedeipccdilmpflolklkpnlhhhhjhcjihickfibeilmidrdlhljljhjkecghdcdenbhjdghkkklnbpi`ckkckcfcdibffjfgefjkjdmkj`_bal]daifhiheg`llidkigbpmfdlflehd^iihcmbddceebdlffdfhedeidcdj^dcaehibeeddp`fa_jojjnlnmmfpitlokhibggdhchfhhiddagieafmfihd`dihjfemehfe`eflheb`gbbmfffogimmepbgcdfiafgbjjcbcb`dbgkgcepiagfhheokggi`l`g`cdidgf`khkebadddi_jjgd`gheginjhbdclgnpqfglgjnogimhdkllmoecmibmijehoifhgcaiekjblheb`egccdhhfiielcjgiqaqgejinmefgnefskijfeed^bidkjmlegfgiemkhnqhlfmgkomeiijnke]jdec_`ecebc_hejadk_ab]ffaegfgqciim
+#pragma once
+#include "core/device_launch.h"
+#include "ops/linear/fp8/fp8_launch.h"
+#include "ops/linear/fp8/fp8_gemv.cuh"
+#include "ops/linear/fp8/fp8_simt.cuh"
+#include "ops/linear/fp8/fp8_output.cuh"
+#include "ops/linear/fp8/fp8_a8_schedule.cuh"
+#include "ops/linear/fp8/fp8_a8_plan.h"
+#include <algorithm>
+#include <stdexcept>
+
+namespace ninfer::ops::detail {
+template <class Geometry, class Schedule>
+void launch_fp8_gemv(const Tensor& x, const Weight& weight, Tensor& out, cudaStream_t stream) {
+    const Fp8ContiguousOutput output{static_cast<__nv_bfloat16*>(out.data), Geometry::kOutputRows};
+    fp8_gemv_kernel<Geometry, Schedule>
+        <<<Geometry::kOutputRows / Schedule::kRowsPerCta, Schedule::kThreads, 0, stream>>>(
+            static_cast<const __nv_bfloat16*>(x.data),
+            static_cast<const std::uint8_t*>(weight.qdata),
+            static_cast<const __nv_bfloat16*>(weight.scales), output);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+template <class Geometry, int Capacity, class Schedule, bool FullColumns = false>
+void launch_fp8_simt(const Tensor& x, const Weight& weight, Tensor& out, cudaStream_t stream) {
+    constexpr int blocks = Geometry::kOutputRows / Schedule::kRowsPerCta *
+                           ((Capacity + Schedule::kTokenTile - 1) / Schedule::kTokenTile);
+    const Fp8ContiguousOutput output{static_cast<__nv_bfloat16*>(out.data), Geometry::kOutputRows};
+    fp8_simt_kernel<Geometry, Capacity, Schedule, Fp8ContiguousOutput, Fp8IdentityEpilogue,
+                    Fp8GemvIdentityRows, false, Fp8SimtFinalization::Elementwise, !FullColumns>
+        <<<blocks, Schedule::kThreads, 0, stream>>>(
+            static_cast<const __nv_bfloat16*>(x.data),
+            static_cast<const std::uint8_t*>(weight.qdata),
+            static_cast<const __nv_bfloat16*>(weight.scales), output, {}, {}, x.ne[1]);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+template <int Chunk, Fp8Launch (*Select)(std::int32_t)>
+void launch_fp8_a16_chunks(const Tensor& x, const Weight& weight, Tensor& out,
+                           cudaStream_t stream) {
+    for (std::int32_t offset = 0; offset < x.ne[1]; offset += Chunk) {
+        const int count = std::min(Chunk, x.ne[1] - offset);
+        auto input      = x.slice(1, offset, count);
+        auto output     = out.slice(1, offset, count);
+        Select(count)(input, weight, output, stream);
+    }
+}
+
+template <class Geometry, class Schedule, bool FullTokens>
+void launch_fp8_a8_mma(const Weight& weight, Tensor& out, Fp8A8Workspace workspace,
+                       std::int32_t tokens, cudaStream_t stream) {
+#if defined(NINFER_SM8X_COMPAT) && !defined(NINFER_SM120_FP8) && !defined(NINFER_SM89_FP8)
+    // fp8_mma_kernel emits the block-scaled mma.sync...kind::f8f6f4 in a 120a image and the plain
+    // e4m3 m16n8k32 MMA in an sm_89 image; neither instruction exists before sm_89. A build
+    // without 89 and 120a instantiates no image that can run it, so its launcher must not
+    // instantiate the kernel. A8 is never admitted there (prepare.cpp maps every stored policy to
+    // A16Only); see fp8_sm86_stubs.cpp.
+    (void)weight;
+    (void)out;
+    (void)workspace;
+    (void)tokens;
+    (void)stream;
+    throw std::runtime_error("FP8 A8 execution requires an sm_100a or sm_120a GPU");
+#else
+    static_assert((Geometry::kOutputRows % Schedule::kBlockRows) == 0);
+    static_assert((Geometry::kInputRows % Schedule::kBlockK) == 0);
+    const int row_tiles   = Geometry::kOutputRows / Schedule::kBlockRows;
+    const int token_tiles = (tokens + Schedule::kBlockTokens - 1) / Schedule::kBlockTokens;
+    const int blocks      = row_tiles * token_tiles;
+    const Fp8ContiguousOutput output{static_cast<__nv_bfloat16*>(out.data), Geometry::kOutputRows};
+
+    if constexpr (Schedule::kSharedBytes > 48 * 1024) {
+        raise_dynamic_shared_memory(fp8_mma_kernel<Geometry, Schedule, FullTokens,
+                                                   Fp8IdentityEpilogue, Fp8ContiguousOutput>,
+                                    Schedule::kSharedBytes);
+    }
+    fp8_mma_kernel<Geometry, Schedule, FullTokens>
+        <<<blocks, Schedule::kThreads, Schedule::kSharedBytes, stream>>>(
+            workspace.codes, workspace.scales, static_cast<const std::uint8_t*>(weight.qdata),
+            static_cast<const __nv_bfloat16*>(weight.scales), tokens, Fp8IdentityEpilogue{},
+            output);
+    CUDA_CHECK(cudaGetLastError());
+#endif
+}
+
+template <class Geometry, class Schedule>
+void launch_fp8_a8(const Tensor& x, const Weight& weight, Tensor& out, Fp8A8Workspace scratch,
+                   cudaStream_t stream) {
+    launch_fp8_a8_quantize(x, weight, scratch, stream);
+    if (x.ne[1] % Schedule::kBlockTokens == 0)
+        launch_fp8_a8_mma<Geometry, Schedule, true>(weight, out, scratch, x.ne[1], stream);
+    else
+        launch_fp8_a8_mma<Geometry, Schedule, false>(weight, out, scratch, x.ne[1], stream);
+}
+} // namespace ninfer::ops::detail

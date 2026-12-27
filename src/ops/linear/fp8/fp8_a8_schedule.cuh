@@ -1,1 +1,25 @@
-lhiffnkhcehmmjimbggcf`jdgedd`feec_]_hbad`ecb^d`chokjhjimimhfilcj_^`f`[b\cc\`ga]cc[fbebgib`aafda]_d]`^`fa`Zcd`ad]```]`^`[\^_a`hf^X_XYO[ZZYY\ZVZ\\i_\ea]gifgijdggbYf[a_c[^d`c]k_c`hdag^b_acafbe``_``a^a`ZY_`]a_ZWdjolkfeloqhipgfdjfbeg`ibcnaabafffad_g`aabea\]f[^cbadehhlahacbbl`fahe`]ehababd^gahgaia`c^ec\b`_bb_cdbc`^]ah\dg[e_Y[[[c\`]j_aZe``]c[a^^XeZd`e_da]g\f_digg`eaafadhdf[YV^_W\^ZX\`U^ZUpec`h`gehdc_jbabgccfbcaabcbc_edaY_Z]c^[\U]d^a`[dekbhcibgd`ffaibge]`\]gibeaee[eccZfia`aaacd^`]bW`ejbefdehjbe_cccaaaeaj`_fdcda_ifgccbe`cadcc\Yba]bU^UYQ`XVZU[]Z[YYfhcg`cca`b[_`aZ`e`cbadheia^fb^ga]ZWTYWZ\\VPXVY^]aaee^cbd`cc]fdg]c]Za`_iac]`icdcaieXfchc^dedggegdbhdlkkdehemkkfjlg]d`b[eg`c]`a^faW][Ya[WTW]SYZ\W^fbheb^dhldg`ekj`]\^a`[Y\^\cYW\Y\mdcdceicbhbihecbc^i`bcddcagigcflabdheaalga]cegggc^bib`bkdbde_fg__`Z_]Y]e[V]X_a]Tdbagafebec`g_becfb^^ca_cg]_``\i]hhba]i`ngd`edbbeea[cfc]ebe^^dla]fa`i]da_b``d_Zf_bdgddlfdbadcefhif]bace`ebcfeede_lcefeaaglcfdedaajcfcd`aaeeaiicg`ba`bcd`hg`dhcgadggfjhdicbid^eech^`dhc_fZac_Ycbjaisjkhfnfqehmhgeg^d`d`dg_ccZgf^`i^_Y[Z`d^^_^X``_^]U^VSa^XWW[\X`W^ppikgpmgjghjkhkga]gahbecfgecb`bdijaedh_gcfbalbahgga`cdb\bcedde^]a\a^c`be_f^db`e_e\^b``\\aaa[_pb^`dbe_^fae`\be`ih_aa_\]dhbbb_[`d]daccfaaahdkdibadajlddfgacibbeigeb_cdk\ccibdhebb`chZhcd_e]a]d_b`cbdfcifiifogfkfdmjhac\bedidaacbggkaZ]acaY`]f\eefdid]d^dcdfcdhcdgcceeeegbb`eiblheekmlihihmneoiehmkcbae`a_ce]b]^dcgcgdg_jdb[ffgW`gf\`cb^]b[aaa``^[`aZZUW_U^UXVbXUYW\ec_h_dadhc]afb_ihaefi`efbjh^hdeb_ehcdh`dd`echh]kfdcbi_c^Ygfcbcadfcfgkbgcfff^ffecbZabcZaZ\\d`hfhabae_edee`]`d_^`cfbjb\egZadcd`b`deg^afcfgbgmf^bbccgedc_edgjga[`\aZ^aX^[]a][a[a^`a``f]^g^a^^chcb`ceece]
+#pragma once
+#include "ops/linear/fp8/fp8_a8_mma.cuh"
+
+namespace ninfer::ops::detail {
+using Fp8A8DefaultSchedule =
+    Fp8MmaSchedule<64, 128, 128, 2, 4, 2, 2, Cache::cg, Cache::cg, Fp8MmaFragmentPipeline::PingPong,
+                   Fp8MmaRaster::TokenFast>;
+
+// Per-range A8 winners measured on the unlocked RTX 4090 (bench/ops/fp8_a8_schedule_bench.cu,
+// suite 20261105-185306: cold L2, median of 9, 11-candidate sweep). The 120a-tuned default is
+// not the fastest at any of this model's shapes on this card; the shape launchers select among
+// these by token count. Names follow the knob moved from the default.
+using Fp8A8Rows64Schedule    = Fp8MmaSchedule<64, 64, 128, 2, 4, 4, 1, Cache::cg, Cache::cg,
+                                              Fp8MmaFragmentPipeline::PingPong,
+                                              Fp8MmaRaster::TokenFast>;
+using Fp8A8K256Schedule      = Fp8MmaSchedule<64, 128, 256, 2, 4, 2, 1, Cache::cg, Cache::cg,
+                                              Fp8MmaFragmentPipeline::PingPong,
+                                              Fp8MmaRaster::TokenFast>;
+using Fp8A8Tokens128Schedule = Fp8MmaSchedule<128, 128, 128, 2, 4, 2, 1, Cache::cg, Cache::cg,
+                                              Fp8MmaFragmentPipeline::PingPong,
+                                              Fp8MmaRaster::TokenFast>;
+using Fp8A8Warps1Schedule    = Fp8MmaSchedule<64, 128, 128, 1, 4, 2, 2, Cache::cg, Cache::cg,
+                                              Fp8MmaFragmentPipeline::PingPong,
+                                              Fp8MmaRaster::TokenFast>;
+}

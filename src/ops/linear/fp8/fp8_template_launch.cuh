@@ -1,1 +1,132 @@
-nnjkckjhlhenqjgefehcjgjicgdidlijgbhklphehlgillcblgilhljrmkjnemnpcbbfidccabghdon`jd`i`aggebjekfceeafdfa_edhcghkbilfabek^gbgdhcdhhc]`Z]a`Z`[f^Yee\hjgjefihdhfidfbgcadhbda]eggdg]diihefcd`cifdc`eb\`a^a\`hb[hdcbokgcjhkdefgjkaaqbbikgmifkeemlhnnkijhich\acbm`f`k^bbemdghkmhiihikgjdkkblgncbekblhjhjhchdedbb``[cgdbf_dZgb_gccajacggddeh^`iffakfcgb`aaeffdchkc\cdckdkdcfckhh`jegimjrjgZ[Y`^ZX[XXcb_]Vdgiecjagfdefkgmjdjiebeacbeeiifljl`bbaZ`bYfh_gcddgbokilaihkjjfggedc\cfafhigecadgjffaia^h[cbfeckillhihikiebcialbhhimgcrbcjejdmimffcdkbfhba`dgbdhab\Ub[W[_YaX^VW[`Ybjdfdkbmehcdk`hjhgnijebe_ea_cgalT\Z[Z]`_[]XY\_a[fc`adblhidggggfg`hfk`iihhjhd_i^ojkehgbigekdbdedcgokaeofqihmdqkkmblfjjobckchijbdgb\V^Y`_a\Y[U_ZaYaldichgjcimhobgig\^h_ae_acjZaagaaiggcghgiekjlhlgdlimkljmeihkfjfmknkckhigfgohrkcedfhdgfklgidhhhgi`]XZ`\d^^\cYbfa\fgojmejngkdf`dhg\`fdd^_hfgd`f\mbhdhkfgmdfihfmedldhgc\afdbeebifn^^a]hfcdjpdekecdlbhcenecoejdjfdicdacifcddbkidffdfbbjeldedcamahiidegmhnimjjgmhkfcfeee`c`hchceaaakgmjgekkniglmooejkaadcecdbgdd^gdeemqgkkgtmgfhhjdnne`hckbb\jio^aacfpgedche`ggfibpeb[`ZZ][\fZ[^Y`XY]jknljflijfjhlifeddmedbilfhifjd`g^qdcfknigidigfbkaejbdd]`lbhZdheeifhgd`jllg]gficiihnjcjmlphhfipldefefk^dfcgfdfg_cbhf_j^dgadjcjgiffjforrdfkehenfefjdlfefh`hgeoifhbhfcfqaibhbklcb]ibijdaeaf_hbfeccfnldkjhgjnihipmgi``iehbdbebfc]aecf`hficee`cecia`lefcifhkhhlilkdi`gdhkhfkhpimjjf_ehrlkiniosbfeqmgmeidjblidoaiggaa_jpigfhnjfifdcgdhfbbahhdbbhjfg`jgZZV\Q\]TTTX\W[Z^c_`daafjifbc]fecciiackdgigfhkgicgeibjjgfkdabhffligmleogfiifjlcjkffcohejeffmbhjkpebhheieeghfbapdebf[dedifcdehdacdcdbea`daejdbd^ebddfckfifhlfbfeieekpjiaikjdkd`bhk\b_ecab]\hgf[bfcd_iehcn`_bmahadaf[[ldedb_af`cjkfdeef\]dadfm]ecmbfjmfhhgdkfiipfbrefkidekhfcfhlgiiggiabg`fbijcpbffbfkjicfgfeekeoaoegiinfhailheijfdgnick_dccffbfghhY^VaYbbWXX^_Va_\babaZ`bg^bbeadiihhnhlklr\ghfkkkdihfdaedpgdefejihb]aafZ`acac^ecbjeialfkadngiihfimicejkdbgeeggfgkkdebjhb^fefhafhgdfdfefi`kb^mf_ogbe]Zecb]]`Yf`_i[dafaek]afaf\edeZgiikfmhahklqgjbce`\fbcdfdkhcifbacfjojkcolqhjooiee`acjcccfbfbdc`cb`^a_egah\ka\badisckidjmohecrjdhlhgckmildajlbd[dfgcfmjbghegjhgkekbdhd[c`adZcbheadedjgdcdlejbngeheoqmhfhcceeeligjbccbepkhfjfchjhaklhnqkgejdhahomil`lbblf^cedddj`bghhieekkhcebkkhmqrhjmkhgcijdnhjllRbU]WW]\VZYUVW[^cclgkdldhjdeheadcjgf^gc^ddeclifgeldfagdaahfhbifhfbfh`fcjdcfidhdh\_ecdcchabei`ggcdb\^fkidaj\niefd`e_ocefkggff^cffciggjfbhtdfjigaeifdgdahgjhd]gag`f^eedmbgihiejhjhslnhfeigpelhphmhbfepjefeclhejdkfidbgf\_d`hjeedgdqdiggokjhiehkqkhe\dicmlc`ijmkjegbcfede\mgbdfcfcbb`ab`^bc^_bibai_ndjfbgdfjjgef__ejfjnkeiffgrgopkegabdmdibfcjhijhgfcbbkeaenfddieace^ef\cifgjfedbegebbicd`gndbcgbfeifedhdbmhohgi\fdbecjae[bcfdbfhbcipijiphjmcljpmgrhghjhjlieclmidbsgeqqhimqjjfnnjepkheqklonlghfiefc_baeea_f]^aagki^igpkgimhkhkjafehelbdcidhkhdbrhkkehiolcbgfobfcbkfhmohmplfimdmicfjh`f[b]co_ifb]]ZcbdcchcdjgjdefdirdoehellgnecfeidhY[V`\V\X_^W\Z[\\acbdddifefegddefjoukfgjiffhdjggeeoffhgadmedffjhehgkhe^pejfpg`imifZd_d[ccdeiZc`f^enffn^eanfmpjfhlnnhhnqfgjhdhfllpdd`ig\cgelbjc^ehge\dl`dbca`fdekakfiaepkjkidihijmngognmsslhfljqdk`abbch^]abbbadb`jhkkb_^]ehgiidihi_cg`fYahccfidjicgfmbjdmlmeaefelcgdbcddfgkdegghdcdihgcffgifacedfelfbpdffdkabhfa^md`hjh`fnghebdaee`hb^`a^c_h`_gbbcc\eg`kaddb^`ffdiafbjbok_ekjhhijgfiafgcdicdagfbkbdbgd^fjbdefebcidjpemkpoplfolggi]XU^_^`]b[WZX\_^bhdbibdZcccfdalghfggfkbbddbgfddcj`fkidnkkekflmhkibdfdjegbkdcbgehedfafb^eijg`fedaede^feadbhgfghadegfhicmjfdc_ddgf\UY\Y^^^V[YZW]][c`cab^amfacahbjdgjgbg_bgleieihde^fcbggcchcgafbfc\X[[_[_WW\]]XbcWgeifjhgjk_diglcdjd`ef`c_gfffaajhkkkjhcmidbaeiibebehhocdbefi_hhgjmnfdpckiifohliafnhbpjeijdfkhfhjjgge^abeghalfkehbhbhddhebficdifi]jifbncbdmbdbgefaglch`ijifhfhojl`kldiihcgjgicjhidffhlpiihfehgqjicdc\i[aeacdiabgdd_idhhgedi`eef`fd[`Y`WR]W\[_Zd]YYeaghecgb`dabfchaehekhmicffam\gceddgihegkcdmhjdgje`kfbcefapjldbe`fklpgijfgipdhgcicc\agdf`fejeeh_ejcdjjc_`mfhhbbaipkmllhkoaluqtlhoiqhke_lhdmqjvgbjdhlkaldiieihaljlkfp^bedaggcjgedadgd`aadfeeed_`kccfigij]c_]babfj_qyqrplopurmuqllrqroomskvrropqtrprmromsqolonnniqqnroqllryjpmvoqstqswtslpntvnxqqrnwkunsspxjjmoplnpymulpuqszqtppssnlpqinlnusmposonjsjrtmsuurorjoqlvqnmpqjmpmnoxpklixiukt{rosqmspokqmqptsnmqklmrjsvotljquklqymphrrqqtnljnxsknmoqnmisnqpiomtknqskmowqqrnklsqplnrlqiuulpjxopovrknrurnpqonjrrtwsnmhslxoqoikljtrjnqwjnjsstkntlrnpqqxskppynltmsmrpoktourxllipqrwlplmqrkmuppprwqpsjlmqrttotsmkqqnilinioqtksvnrmvsrqotgplsqlppvnxvmtjrqjxrvmllqryroknnvqtvwpxmsuplokmqjrtltpnorvjqpvqzourzsmmrtnslplsysqmjmkrkoksrmqpqnlmulkqrtnngmkilknlhlnqmiqvmlppoqpqqplookhtroykljjlqnkrulmskswpmhtostlirsooelunkplqpkivlnqvsqllrtrhmonjltqnlklnskpmtqikkplmfnekejeugdqmtyjjniqnorkrjnvrpnkxnpxnmtmplqokmrkjkqnuqroqnnxpkqsutwnpnjnqlqlppipixqijqqmxkmqqpklssmqntlpsnppmqllosrpvvytuwulmplposlwlxtmjlphxmllpsyllorqhuptwroqkqsstsqotrjmtsuunpkrmrkllvpiisxfhlinlimijtolqnrmupumjqlokokfgijegahel`ddheimlwhmlkpngojnmlkofqppqmprqnnjrkuxwqsqqqrmnromvuwkxojqnrpsqqolmtnihqhcicngmihhmknsqmrltqsnqnqopilsnnlrosllrjvnpkonpjqpnotuqkpotnkrpnpnnutqjlpuqkmlnppqoksqpmnmmrqqtqltkqojlzrjgsnipxvpmrqjoslokku}kvriilrnkmygmqluwlhslllrnlpklqopmjzqqpxtvkmripkyipsmmjiqoorsqmmgteshxmjllrqomkpsnpuqrkvojnqjqmqnlnnnltvvjjppnklskuuqosns|tospqnmmqljnorltnrrunpnrsrmootnqiumvqklb]hikfdheqkifdkmqpumjnsjoltmkmlnnsjrlqhomkqirtnmplnmvfcpdikqimolnripisk|pqnpmgpostmnolnmrlnrqnoqnosilrqxlnxotprijhmgocjkmnecdhltkqspvnlrjmqstnwupvpvworpqgorvltqqwururqrtrsstqjnszonzsxknmopvsqmproqifnnpjrmsujiunksnmnuqlqsknpoqoqxrszlvntqsptgrnpspjsniromjpqsrrknlrokksjmppqilfkgjeelbfihkkirjrqipokqqkuoqtulslztslupoqrvntqtrhckt~qoopnvqvtqqsioppojppnprqmxpjjssmtonoutppmrnjllqmusoxukrssrlslvxp~orqqnj{qikoqszpnvootpwtoqluqxqrmunponqvukqroktlkstgzmruorlooqrsngoqrsqsnymrpqskkotjpqoppowkwopsuqnttnprpkwnuplnorpsnkopsqsupslonutlnmttqqiroqlnnotkrluouqpoqmpmvpirnopooutmmktqnjopormnnhe`eeieetiomdegfpkottpipnrrsnmprqurposmupnqrlrrmturqtpruyqkymonqntnlmrslrnmholsxmprhnyprpdjlrqpnouymqqooptpksrmkmultknuujqkjtxkqnqotnuomuqtolrrpoksutylqmtpomqlrimmopqnrqqvnmpsjorkpjumoqnwkpqqtnsnprnoxqomqqoqqoqspntmrpnrryurvoxlqsqqjssrnqluppkbwsplqnnjrmqoppwknrlnirturrstjoknmkujknvinqiiumpouprqoqtqopslisojrswnlopmvmjlrprmsojomrqypqkstmltppqmpounqnxqonniqjkrrpngsrhrnvlqnmlqqosnnzloqqoqmqrgkrrpollzrismplppuuqqiiqks{jjomoslrlqsmwnosonnqjnpopinqonlqqvpwzmlmovyrsqpljlpmslktporpqrtqvmrtqronpjnnumnjzopuqrmosnskwpqoslrosqvmkkkrnvnsotkqlllunxolontljstlrpmslvrlkirqrkrktllsttqqolqjijupoqumqnrkmrqghbg]edgmffiijebmornpqpjkmfsiqlossxjmjrqokrqssoqvnrgmrrtlnflsmsppiminlijdoqmilhhmgidhaiikipklagivtloplplqqorsqjsoxprpqknslkpnojphmlogijnnhnnldkhlqtpmsritlxqsnowiknkqqlrjofjpqkpddacabea`fbrefh`oojlpyjkrrrrgkwowuntopoqsnmyqnjn~jr{rrsslumjnpmntusprurnknkmskklmorpolnuletpskqnllomqrptpnspjrqnsljrljjjnhxnloplwnfiiokqjkldbqktjvmpmovktnlpqpmohrr~mlqqkqrlmoimtsnqnpssyolrkptomspidlrqsn{onmtioiroplmksjzuvqipjjnolumrkronxjukjlstooptspjpjqrrphqpputrornspsoqnswqokwinpmlrropqfqigqljphophvtnrpqtpusopnopqpkqnjjlkoknvlwmonirpjmmpukixjmqoolnmjhmmslquqpopollsvqnqoworun{llnqupptmnsnrpvrnrqlppqvpnrmup}htqpnosmsmtrynsonrrlponrjpoirkprrlnutomtnrmroqpvmtpsmtmulpnkqumopqoopqmslrotspnjsjwpqoiopoomqppqkttruoqqpkvntrolonrtslsvmunwpoqnlqjqoppksnlmqnptnpmrpgeefcedpfiojeeecqyxnpttomvtkiy|joqinptrtrqvmnq|lpyontnotgpqvysrxpkorljkmoqnrlrirmqkosqqqnrlpkotutoivisjsppimvjklppuooopqktyxuopo{prsimnqvulrqptqqpnunkeproimwnjjmsmjqysyqotpqmtlljupkljpullskpmpj
+#pragma once
+
+#include "core/device_launch.h"
+#include "core/pdl.cuh"
+#include <stdexcept>
+#include "ops/common/math.h"
+#include "ops/common/token_slices.h"
+#include "ops/linear/fp8/fp8_a16_gemv.cuh"
+#include "ops/linear/fp8/fp8_a16_simt.cuh"
+#include "ops/linear/fp8/fp8_a16_mma.cuh"
+#include "ops/linear/fp8/fp8_a16_sliced_k_mma.cuh"
+#include "ops/linear/fp8/fp8_a8_mma_unified.cuh"
+#include "ops/linear/fp8/fp8_a8_tma_mma.cuh"
+
+namespace ninfer::ops::detail::unified {
+template <class Schedule, class Output, class Epilogue, class Rows = Fp8IdentityRows>
+void launch_fp8_a16_gemv(const Fp8A16Operands& p, Output output, Epilogue epilogue,
+                         cudaStream_t stream, Rows rows = {}) {
+    validate_fp8_operands<Schedule>(p);
+    if (p.tokens != 1 || p.rows % Schedule::kBlockRows || p.k % (32 * Schedule::kValuesPerLane))
+        throw std::invalid_argument("FP8 GEMV requires T=1 and complete row/K tiles");
+    fp8_a16_gemv_kernel<Schedule><<<p.rows / Schedule::kBlockRows, Schedule::kThreads, 0, stream>>>(
+        p.x, p.codes, p.scales, output, epilogue, rows, p.rows, p.k);
+    CUDA_CHECK(cudaGetLastError());
+}
+
+template <class Schedule, class Output, class Epilogue, class Rows = Fp8IdentityRows>
+void launch_fp8_a16_simt(const Fp8A16Operands& p, Output output, Epilogue epilogue,
+                         cudaStream_t stream, Rows rows = {},
+                         pdl::Dependency dependency = pdl::Dependency::Serialized) {
+    validate_fp8_operands<Schedule>(p);
+    if (p.rows % Schedule::kBlockRows || p.k % (32 * Schedule::kValuesPerLane) ||
+        (Schedule::kTokenCapacity && p.tokens > Schedule::kTokenCapacity) ||
+        (Schedule::kExactTokens && p.tokens != Schedule::kTokenCapacity))
+        throw std::invalid_argument(
+            "FP8 SIMT requires complete row/K tiles and matching token capacity");
+    if constexpr (requires { Epilogue::kRowTokens; }) {
+        if (p.tokens != Epilogue::kRowTokens)
+            throw std::invalid_argument("FP8 row epilogue requires its complete token interval");
+    }
+    const int capacity = Schedule::kTokenCapacity ? Schedule::kTokenCapacity : p.tokens;
+    const int blocks   = p.rows / Schedule::kBlockRows * div_up(capacity, Schedule::kBlockTokens);
+    CUDA_CHECK(pdl::launch_with(dependency, {dim3(blocks), dim3(Schedule::kThreads), 0, stream},
+                                fp8_a16_simt_kernel<Schedule, Output, Epilogue, Rows>, p, output,
+                                epilogue, rows));
+}
+
+template <class Schedule, class Output, class Epilogue, class Rows = Fp8IdentityRows>
+void launch_fp8_a16_mma(const Fp8A16Operands& p, Output output, Epilogue epilogue,
+                        cudaStream_t stream, Rows rows = {}) {
+    validate_fp8_operands<Schedule>(p);
+    if (p.rows % Schedule::kBlockRows || p.k % Schedule::kBlockK)
+        throw std::invalid_argument("FP8 A16 MMA requires complete row/K tiles");
+    for_each_token_slice(p.tokens, Schedule::kBlockTokens, [&](int offset, int count) {
+        const dim3 grid(p.rows / Schedule::kBlockRows, div_up(count, Schedule::kBlockTokens));
+        const auto launch = [&]<bool Full>() {
+            constexpr auto kernel = fp8_a16_mma_kernel<Schedule, Full, Output, Epilogue, Rows>;
+            const int bytes =
+                fp8_prepare_shared<fp8_mma_shared_bytes<Schedule, Epilogue>, kernel, true>();
+            kernel<<<grid, Schedule::kThreads, bytes, stream>>>(
+                p.x, p.codes, p.scales, output, epilogue, rows, p.rows, p.k, offset, count);
+            CUDA_CHECK(cudaGetLastError());
+        };
+        if (count % Schedule::kBlockTokens == 0)
+            launch.template operator()<true>();
+        else
+            launch.template operator()<false>();
+    });
+}
+
+template <class Schedule, class Output, class Epilogue, class Rows = Fp8IdentityRows>
+void launch_fp8_a16_sliced_k_mma(const Fp8A16Operands& p, Output output, Epilogue epilogue,
+                                 cudaStream_t stream, Rows rows = {},
+                                 pdl::Dependency dependency = pdl::Dependency::Serialized) {
+    validate_fp8_operands<Schedule>(p);
+    constexpr int capacity =
+        Schedule::kTokenCapacity ? Schedule::kTokenCapacity : Schedule::kBlockTokens;
+    static_assert(capacity > 0 && capacity <= Schedule::kBlockTokens);
+    if (p.rows % Schedule::kBlockRows || p.k % Schedule::kBlockK ||
+        (Schedule::kExactTokens && p.tokens != capacity))
+        throw std::invalid_argument(
+            "FP8 sliced-K requires complete row/K tiles and matching tokens");
+    constexpr auto kernel = fp8_a16_sliced_k_mma_kernel<Schedule, Output, Epilogue, Rows>;
+    const int bytes       = fp8_prepare_shared<Schedule::kSharedBytes, kernel>();
+    for_each_token_slice(p.tokens, capacity, [&, kernel](int offset, int count) {
+        const dim3 grid(p.rows / Schedule::kBlockRows, div_up(count, capacity));
+        CUDA_CHECK(pdl::launch_with(
+            dependency,
+            {grid, dim3(Schedule::kThreads), static_cast<std::size_t>(bytes), stream}, kernel, p,
+            output, epilogue, rows, offset));
+    });
+}
+
+template <class Schedule, class Output, class Epilogue, class Rows = Fp8IdentityRows>
+void launch_fp8_a8_mma(const Fp8A8Operands& p, Output output, Epilogue epilogue,
+                       cudaStream_t stream, Rows rows = {},
+                       pdl::Dependency dependency = pdl::Dependency::Serialized) {
+#if defined(NINFER_SM8X_COMPAT) && !defined(NINFER_SM120_FP8) && !defined(NINFER_SM89_FP8)
+    // The A8 MMA emits the block-scaled mma.sync...kind::f8f6f4 in a 120a image and the plain
+    // e4m3 m16n8k32 MMA in an sm_89 image; neither exists before sm_89, and A8 is never admitted
+    // to a build without 89 and 120a (see fp8_sm86_stubs.cpp).
+    (void)p;
+    (void)output;
+    (void)epilogue;
+    (void)stream;
+    (void)rows;
+    (void)dependency;
+    throw std::runtime_error("FP8 A8 execution requires an sm_100a or sm_120a GPU");
+#else
+    validate_fp8_operands<Schedule>(p);
+    if (p.rows % Schedule::kBlockRows || p.k % Schedule::kBlockK ||
+        p.k / Schedule::kBlockK < Schedule::kStages)
+        throw std::invalid_argument("FP8 A8 MMA requires complete row/K tiles and enough K stages");
+    for_each_token_slice(p.tokens, Schedule::kBlockTokens, [&](int offset, int count) {
+        const int blocks  = p.rows / Schedule::kBlockRows * div_up(count, Schedule::kBlockTokens);
+        const auto launch = [&]<bool Full>() {
+            constexpr auto kernel = fp8_a8_mma_kernel<Schedule, Full, Epilogue, Output, Rows>;
+            const int bytes =
+                fp8_prepare_shared<fp8_mma_shared_bytes<Schedule, Epilogue>, kernel>();
+            CUDA_CHECK(pdl::launch_with(
+                dependency,
+                {dim3(blocks), dim3(Schedule::kThreads), static_cast<std::size_t>(bytes), stream},
+                kernel, p, output, epilogue, rows, offset, count));
+        };
+        if (count % Schedule::kBlockTokens == 0)
+            launch.template operator()<true>();
+        else
+            launch.template operator()<false>();
+    });
+#endif
+}
+} // namespace ninfer::ops::detail::unified

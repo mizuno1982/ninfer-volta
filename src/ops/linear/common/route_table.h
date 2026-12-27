@@ -1,1 +1,112 @@
-ZYdaV\[_\\\Y\X[al\ddY_ae`eaecf\hciajacgmhd`cc^a]daffW]b^aba_bhhgehtemhngnjjrpqji`d]ac``ddfgdbehdhb\ddedeZb_]^^abgb]hcacc^`jebZa_d\bcab^`d\a_cc^a\cha``a`ea`_^cbd]Z[`U]U\a[^]X]TTihhegca_gbcfadbadl\aa^[\_cdbe]`]^k[cf]ehdg`[]]e^baYabbh]b^`]^`_\d`ebaf]`hbceb^a]]^[aca`_]XYUa][\bc\a[e]ceaZg_b\[pcgehfoebighnbhj``bcd`cZ`c]egbcdgc_hdXa__]`g^Yd]]Ygaddhbgbbcabda]c_jbbj`fb\`a^hgeZ_dce\cgh^`gddaah\dib^]ia\eacaca``ocbhgad^cebhdee`gb_ahccfdb`^aepeljkjkmhkikkko`[fc]checfa`daa[cdbdlafbf`bc`ai`^ddb]ae^`a]iiebecj_chbWdb]\b]ga^c`]agfe^f`b_fcch^Y_`Y\W]`\[Y^b]Z_bjgdgc_`daaah\d\]daagdggde_e_g\d[e`]bhaai]ceif^bZ_\bcd```_c\\c`]YS_Q]TY^Y[]YX]Vic`db_e]babacYjfkpjnefnjeiddijfh_acbei`ge\d][c^ecghdfagd^cec[^bedeZcf`aj```j]dcecbXm`iabceYdcid\`YVXZU\]YY][\]]Zfcihbbagdabcfhgcbhddbc\cd\a\de_fd`e`bdibd_ad^ch]\behge``dc`c[cici`beb`hikca_ff`eec[a]`b^_dXebbh[nhflhnankhhkabiqaebb\jdb_e_b^g`b]idaea`fbb]e`[ieeaeeaf^ebgfbb]`^md`ejaadf`f`hjhbgi]facb`a`ahead]ilhkihjmdiihnhmt_gahc]]\ge^ceb]_faihglg`fihdikfdcfj]feicddhaa`_gZcdcdhhb`g``b]a_eagbbcca[kdbi_h`ed_\Zd`bbbdffbea^g^dmba]]a]d`be`gbgdfd`ep[_lgdfd^^Z]]dY`dbUU`[[aecbjebf]afdk`]^\kehaacckgedeiegbb`aieighce]ebcfaV_aZZ[^`^`Y^fU\^i^\XZaa^_cbkeda]dehdlbeceiffcdccedacaachefcdYhb`fadk__eiej\c``hbgbbidbc`efdb`afbaeechfdd`cej`d_cccaeged^`c\bjhd\cdd_icf_f``fbhahhmjejacjdga_clmkibfhdebcfdfecc`h^dbdde`\aa_bafce_[WSZ\^WU^]ZW`Y^dda^e`hba\ca^^_]bj_e^aiiheba_bfchnsolithgkgglkkddceaifbcgc\ibb`dhcked_hddcaibfcbfbccbebfibcdfde^\bTWca_]_Y_ea_`W``dhZ_ceabdijb]a_`d__c`b\`khbd]^eahihdhjgageh^gckpbmlfjcohledlifbha`]cbbd[bgff`fjkdia_hbiaa]dbddV[[\X]UZaY]\Za[Q^g`_hbcgcbjhacb_ll_dfccbf]cjfeb][beac_gf^dbmace^amjb`ijhibafachcaihhcbqcccfhfig`a[Z_g\eia^eieiZbage``[^e\`gdgj^]giigabj[fgcheiha^iae`eihagbhdhoegbeheadgfje]^eieg^b\a`_dhd^g]```]VXY\W[YTUVScXX]mfdifi`khifcbgaddcg_eiafmhebabcahgc]cfbdjc_kii`ebdgi`hf`bglgbajcdc`aihbd\ahkdeddhf]a_beggf]e\mfdY[\Z[WWRa^]Z^W_]ba__dca`da\c_`^^__[f[aV]^ZX[c`]ahphjhnptjmkngooqiba\d\akd^iaa]f]fghiec_gbim\beabbb`bcdga`b\\]b\aZUZYZ\X^[\Z^W\U_cfad^ckkebaa`aedbc^i_[ebei]hecbgb]^`c_ebh``fdbc`geZh`aj`cccga`ca^^`f`ec`eehdfbhb_fjfdc``abhdi\eb]le^`\ac\\\cg`^^^c]feafabegbeb`dhc\b\dcega_abacdge^e`e_e_`bki^l\^`_cidfa]`d]\dg\gbd`geaie_jdacigjf]c_]edb^jade\b\Yac[[\a^\YX[aZbhaf`adbad\`Zb`a`bbfebdb`j_`kf`echeialaeehfncafcbea[cice]fabbbcdfeahd`dedddb`d^`ad`bda][cg^fqdheilirjejlfljhmqplpbdchbbi^dfahhfeh\hechc^`Z]e^cfbf_a\ecaedme_b\^gccdfccegdieemgfcaa]]a`]]Ybc]^ba^\gh_bccdh]_h`febld^heiek`fa`\_`^dhbabc`chdhca`dbhsipphgknkihricmlignjgijpjdfnel`kcfbb`aeba^ad`c`_cacgeabgj]ecefb\da`_e_f_efadcla\`cfi`bc_cfbebd]d`fcbgbd`_[i`\^`adnhimffehkdbkch_ehghbd_flfhlfj]ee`bjhdgfcebhg^]_difiijiihlifhlidlhwcmlideiqdlpjlaf_g^`i``_Yf[`__gbg\hdggbh`afdaeknjimplilmgdgfbg_gbkefdfc`hggb\agdjclcc]jdfa`icbkfgrmijhillgidpgjpjeiijdjjgekgelbfdbkjifhegqhdl\_deaafafd`eaidccbgiigmlocmkhifecdiba`^ae_f_[]c``c_hg`bc`h_c`a`]gbf^cebifeg_ibecZkfhg`^\]bgcah`c]cd`dd\abd_bcaaabjd\ec`c[b^Z^bea^ebcch[bd^hhfcdadehidabdgffgadeece]^]_Y`[_[Uca[aaadb`qccceacghedca[[Y]_]YY[[a_^ZUicebhi`a\fcieab`ib]^fbgf\^acfc`db`]bdZhafbdb[ead_a^edbaiZed_[da[[adcfbcd`f_acbdbhgadaiiaoaebidjiflfjcdhadgcnefpfb^bj\aiabaaldgi\efd_ce]c`fcaib`bigfkhefdbdechhdlgb]]a_odfd_^h[bbh^Xd]`]]^_Z`]c_jd^a`aadY_cb\dadaaccc^e__dd^bXd\_]ba]_]_\aY`caa`a`db\`ic_[fdcX__achacdhbpb`_eg^g\f[_dbfc[agbbf_`Zif`eccdiaeheeecbc[]a]beagfd^d_\`cddchbjcaaa`gdgdnhdccidbiheebi]efhfdebbddabhhagcce_\ca]ad^af_b_aimohhjjudkljmbfelfZhcghe`d_jchdf\cca`ace_ibhifbgcia[`dg^hhd`adfddbfdeefc`gilcaf_ge^i[_`c_f_b^ad^[^UYU\X\^]Xb`[S_b`^`b_bead`bhdaa]dgaa]]c_hjeecj`ha\igbfgfibfb`ig]djfcYca_ch\^\gdifdfefae`aaeg_hgodqelfghmihhidlh]_cd^^_ee`__f_d]aghb^`ea`i`dedhb^]b\e`acfbdfa_cc]]X_PYXYWb_kcZTdebaaZ]cbb]Yd_gb[fZZZ_bjebab_d\dcefc`^a\bda]cfjedda]ib`^dlcacZcb_aYbgc[\f_ebcfih_edijecgabfa`Zeha`d^bc^ea_`^c_c^`d]fgfeage]`e_db`_WZWZ\Y[S\X_YZUXcbjbdjcdkikhgefd_UX[`X\^]Y`_ZXXZgfl_abaiejia]abatenmlrbilmillqfj]\^\^[_bdY`]da\^abfcej_`cebbcdd_gbac]bbe`]dbi]e_dah]`bac`daa_ccc`bcfc`cfe^ddhabfhcba`e`ilde_idbbi\bf]a^gc\f]aa_dliZ]c`bf_Z^``b\chl]i^hema]c]feh^dc`d\^]dc`de^\^egb`bc^dfh_bc^hdb`Z`]_dX[\b\]Z^b]accd]bc[c_cg`gZXffhcfeichjdfe`ddgacdgfegcaochhbdfaeacae`\bb_eb_\``[c__`gdhbaY_f`jeeheddhddc^cdffhcaeba^^cabcfhe`gh`ehjacgd^iddf`_afad\a^af_^ebkhZV[YW[X[U_X[W\XZ\ckie`ei_b]bjej__\bhibhei`bab\e_hldlgfjdhgemlghljhbcbdf`kdabieffdbgd\cbffcaeie\c^iea_jidhif\baed_la`hh^g`c`bd^cbae`fj`efbg_h^`dfah\[hfe\`dgdcdeeqgknovnfejgjjhkfbcad`V_]l]Zihdc^bd^``g^ecdb[`fajc^faiabb^f`n^daecaec`ibeghcab`]fedcdejkfbn_affcaadcbgcbbaa^pdaeg_\_`dbc_bd^[ad_adfgbbggabejabefbX\V[ZX[TTX`W^X\_^bg`d_dfhc_^ifcih_baa^`bb_[bg`g`g_bedab\g]hfaa[b\e_\`d`acbebahi]eebad`_b`cbe\^`Yfehaaiihjddg`gffX\SXa_[[a[a]\Y]\ikifgehikjddiidkhd^bffef`bhgdehichd^]`_]ehecbgj\aic_ehacedipbcgbbjfiffcadkibgcdhi]db``ceeafadeZagaacfh[gifalf]ebbiacefalgbgafegeccae`\b``]`hbagahf^djd^f`ja[ee_\edgddce`ab_\]e_c[YYSZ_\`YXY]]X[We^jkhc[dac`c``_ac`^habfeai]cafb^fcbece^aifdciabeeb^]Zbdhedc_cbigqfpbic_dcaecc`j`hjpiddolgmpjhqnhf]Yebcdaab^b_aj^dfad\]gg`daejdea\X[\Y\S\R[TZVY^[`\`cdhdddd``dhbgafe_]egjc`de__bheg`^beebhda^hcj`pljriqjhpjfejjdfcdaejfcb^a^cjabchjljcdhbbfihkacgae`abc_dcg]aafafeg_cdca]^`cb`dd[fabhigadg^daaehgc`daaai_ab`ehc]aaXdXb\```[]ZbX^^_ab`abaheebecYfgd`]b\fdihW_^fcd\`fdbdbga]ihbbbcggggcb^haafeef\dak^d`lbepcgakbe^kbd`ac]g_efe\ebdce]\b_eebabb_^gcdf^dgcf^c``^dcd[a^`c`i^adaX_^]fcgafca_`a^badafccfh_^bc`b``bbebba_rjjdofffhhjgmndeabide^cj]hjddae_`d_cbdfb\e_aca[aec[egf[`icafdjddd`_d]cfck_`d^cecbec[g`akbec`lg\deehckdffc]cbaab]cgfedgghieefbfj]jhnmjnigiqlfqllkhcc\^[^b^_]_\a[`c^jbdedh_fZce``_hdi`\d^id^a[c`fdd`]c`abb_c^ddhe`gblccbqbeeaa`eke`aZ\[Y]_Z]Y[_[`Z^ccc`eba_d\l\`k\dbjaddbgehjk]egdmef`midmomhidejfbfc\]g_bh[i]eZgfjghjhhlphggkmimbbgha_Zbdg^ba[bgdib`lhhcjje_jgf_gibee]^hdecdcchbhpd_g]fdabajeeiYdheomknnohhjfijhkdg`g^iabejbhddc_jndmkinblgmghhq`_aaca^d_Ye`_dbd`fbbad
+#pragma once
+
+#include "ninfer/ops/linear_policy.h"
+#include "ops/common/device_tier.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+namespace ninfer::ops::detail {
+
+// The route tables a pure Linear shape follows. The unified-template tables were measured on an
+// RTX 5090; the legacy tables are this line's routes from before those templates, over the
+// kernels they were tuned with.
+enum class LinearRouteTable : std::uint8_t {
+    Legacy,
+    Unified,
+};
+
+// Whether a card of `tier` can select the unified table. Turing (sm_75, 64 KiB) and Pascal
+// (sm_60/sm_61, 48 KiB) take the legacy table for every width: most unified schedules were sized
+// for 99 KiB of shared memory per block. Release builds omit their images of
+// the units that only this table uses (src/ops/CMakeLists.txt).
+[[nodiscard]] constexpr bool unified_linear_routes(DeviceTier tier) {
+    return tier != DeviceTier::Turing && tier != DeviceTier::Pascal;
+}
+
+// Whether any card this build runs can select it. A build for Turing alone refuses
+// NINFER_LINEAR_ROUTES=unified and forcing the table; a build of several architectures applies a
+// forced table on the cards that can select it.
+inline constexpr bool kUnifiedLinearRoutesBuilt = kBuildVolta || kBuildAmpere || kBuildBlackwell;
+
+// Whether the calling thread's current device can select it.
+[[nodiscard]] inline bool unified_linear_routes_here() {
+    return unified_linear_routes(current_device_tier());
+}
+
+enum class LinearRouteFamily : std::uint8_t {
+    Q4,
+    Q5,
+    Q6,
+    Q8,
+    Fp8,
+    Nvfp4,
+    Bf16,
+};
+
+// The widest width the route bands below and the fused Ops' profile entries were measured at: the
+// sweeps behind them end at 1024. A width past it that no band reaches takes the table its caller
+// names for wide calls.
+inline constexpr std::int32_t kRouteBandsMeasuredTo = 1024;
+
+// The table for one call: by default the unified table only inside the width bands where it was
+// measured faster on this device's class, `wide` past kRouteBandsMeasuredTo, and the legacy table
+// everywhere else; NINFER_LINEAR_ROUTES=legacy|unified takes one table for every width.
+// An FP8 call whose policy admits A8 (`a8_admitted`) takes the legacy table on a card without the
+// 120a image: the unified table's A8 schedule is its TMA route, which runs only in the 120a code,
+// while the legacy table's A8 route is the plain E4M3 m16n8k32 MMA that sm_89 and up run.
+[[nodiscard]] LinearRouteTable linear_route_table(LinearRouteFamily family, std::int32_t t,
+                                                  LinearRouteTable wide = LinearRouteTable::Legacy,
+                                                  bool a8_admitted = false);
+
+// The launches a fused projection Op (a Linear with its consumer fused into the epilogue) takes at
+// one width: its own, or upstream's move of the same routes onto the unified templates where the
+// device profile's `key` entry names "unified" for the width; `wide` past kRouteBandsMeasuredTo
+// where the profile has no band. NINFER_LINEAR_ROUTES and force_linear_route_table() force one
+// table here too. An FP8 family call whose policy admits A8 (`a8_admitted`) takes the legacy plan
+// on a card without the 120a image, where the unified plan's A8 schedule is its TMA route.
+[[nodiscard]] LinearRouteTable fused_route_table(std::string_view key, std::int32_t width,
+                                                 LinearRouteTable wide = LinearRouteTable::Legacy,
+                                                 bool a8_admitted = false);
+
+// A workspace query over [min_width, max_width] when each width runs on the table `table_of` gives
+// it: the largest of the tables' own queries (`query(table, first, last)`) over the runs of widths
+// each one serves, so that an interval reserves what its widths' routes use and no more.
+template <class TableOf, class Query>
+[[nodiscard]] std::size_t capacity_by_table(std::int32_t min_width, std::int32_t max_width,
+                                            TableOf&& table_of, Query&& query) {
+    std::size_t capacity   = 0;
+    std::int32_t first     = min_width;
+    LinearRouteTable table = table_of(min_width);
+    for (std::int32_t width = min_width + 1; width <= max_width; ++width) {
+        const LinearRouteTable next = table_of(width);
+        if (next == table) { continue; }
+        capacity = std::max(capacity, query(table, first, width - 1));
+        first    = width;
+        table    = next;
+    }
+    return std::max(capacity, query(table, first, max_width));
+}
+
+// Upstream's fused plans predate the integer-A8 policies: some reject them, others read them as
+// admitting A4. This line's FP8 and NVFP4 plans read them as A16Only, and a call forwarded to the
+// unified table carries that reading.
+[[nodiscard]] constexpr LinearPolicy unified_policy(LinearPolicy policy) noexcept {
+    return allows_a8_int(policy) ? LinearPolicy::A16Only : policy;
+}
+
+// The table an FP8 call takes past kRouteBandsMeasuredTo: an A16 call goes to the unified table,
+// whose wide ladder runs tensor-core tiles at any width, because the legacy A16 routes run a wide
+// call in 4-token passes that each read the whole weight. An A8 call keeps the legacy A8 route.
+[[nodiscard]] constexpr LinearRouteTable fp8_wide_route_table(LinearPolicy policy) noexcept {
+    return allows_a8(policy) ? LinearRouteTable::Legacy : LinearRouteTable::Unified;
+}
+
+// Tests run each shape under both tables: a forced table wins over the environment and the device
+// default until it is cleared with nullopt. Not for use while other threads launch Linear Ops.
+void force_linear_route_table(std::optional<LinearRouteTable> table);
+
+} // namespace ninfer::ops::detail
