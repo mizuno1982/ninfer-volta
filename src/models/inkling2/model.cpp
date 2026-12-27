@@ -87,27 +87,22 @@ ops::WeightInput Model::input(WeightId id) const {
     return ops::WeightInput{parameter.view, use.policy, use.activation_input_divisor};
 }
 
-std::vector<double> default_expert_split(const artifact::Reader& reader, const LoadOptions& options,
+std::vector<double> default_expert_split(const artifact::Reader& reader,
                                          std::span<const std::uint64_t> free_bytes,
                                          std::span<const double> speed,
-                                         std::optional<std::uint64_t> reserve) {
+                                         const std::filesystem::path& dspine) {
     std::vector<std::uint64_t> rank_free(free_bytes.begin(), free_bytes.end());
-    if (!options.dspine.empty() && !rank_free.empty()) {
-        const std::uint64_t drafter = dspine::weight_bytes(options.dspine) +
-                                      dspine::head_write_bytes(dspine::read_config(options.dspine));
+    if (!dspine.empty() && !rank_free.empty()) {
+        const std::uint64_t drafter = dspine::weight_bytes(dspine) +
+                                      dspine::head_write_bytes(dspine::read_config(dspine));
         rank_free.front() -= std::min(rank_free.front(), drafter);
     }
     return models::default_expert_split(
-        reader,
-        [&](std::string_view name) {
-            return name.starts_with("text/") || (options.dspark && name.starts_with("dspark/")) ||
-                   (options.dflash2 && name.starts_with("dflash2/")) ||
-                   (options.vision == VisionPlacement::Device && name.starts_with("vision/"));
-        },
+        reader, [](std::string_view name) { return name.starts_with("text/"); },
         [](std::string_view name) {
             return name.ends_with("/moe/gate_up") || name.ends_with("/moe/down");
         },
-        rank_free, speed, reserve);
+        rank_free, speed);
 }
 
 bool is_inkling2(const artifact::Reader& reader) {
@@ -468,7 +463,7 @@ std::unique_ptr<Model> load_model(const artifact::Reader& reader, const LoadOpti
     auto materialization = std::move(binder).finish();
     StoredExpertBanks stored_experts(
         reader, expert_references,
-        {.experts = e, .width = w, .input = h, .mxfp8_rows = true});
+        {.experts = e, .width = w, .input = h, .native_rows = true});
     if (options.experts == ExpertResidency::Host) {
         order_pinned_experts(materialization, device, reader, "inkling2", stored_experts.pieces(),
                              options.expert_pinning);
@@ -476,7 +471,6 @@ std::unique_ptr<Model> load_model(const artifact::Reader& reader, const LoadOpti
     auto backing         = artifact::materialize(
         reader, std::move(materialization), device, observer, nullptr,
         {.files_after_bytes    = options.expert_host_bytes,
-         .later_pins_bytes     = options.expert_pinning.later_pins_bytes,
          .locked_after_bytes   = options.expert_locked_bytes,
          .device_shortage_hint = qwen3_5::loading::device_experts_hint(options.experts, true)});
     auto bound   = qwen3_5::loading::resolve_weights(std::move(pending), backing);

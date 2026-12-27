@@ -82,8 +82,7 @@ ops::WeightInput Model::input(WeightId id) const {
 
 std::vector<double> default_expert_split(const artifact::Reader& reader, const LoadOptions& options,
                                          std::span<const std::uint64_t> free_bytes,
-                                         std::span<const double> speed,
-                                         std::optional<std::uint64_t> reserve) {
+                                         std::span<const double> speed) {
     // A DSpine drafter and its head-write table sit on rank 0 too.
     std::vector<std::uint64_t> rank_free(free_bytes.begin(), free_bytes.end());
     if (!options.dspine.empty() && !rank_free.empty()) {
@@ -101,7 +100,7 @@ std::vector<double> default_expert_split(const artifact::Reader& reader, const L
         [](std::string_view name) {
             return name.ends_with("/moe/gate_up") || name.ends_with("/moe/down");
         },
-        rank_free, speed, reserve);
+        rank_free, speed);
 }
 
 bool is_gemma4(const artifact::Reader& reader) {
@@ -454,7 +453,6 @@ std::unique_ptr<Model> load_model(const artifact::Reader& reader, const LoadOpti
     auto backing =
         artifact::materialize(reader, std::move(materialization), device, observer, nullptr,
                               {.files_after_bytes    = options.expert_host_bytes,
-                               .later_pins_bytes     = options.expert_pinning.later_pins_bytes,
                                .locked_after_bytes   = options.expert_locked_bytes,
                                .device_shortage_hint = qwen3_5::loading::device_experts_hint(
                                    options.experts, config.moe)});
