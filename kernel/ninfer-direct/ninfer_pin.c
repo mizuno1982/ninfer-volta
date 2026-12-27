@@ -1,3 +1,152 @@
-ughput_tokens_per_second":{"decode":0.0,"prefill":3583.9407753786872},"timestamp_unix_ms":1797950028162,"tokens":{"committed_decode":0,"computed_prefill":3584}}
-{"artifact_type":"ninfer_serve_request_log","context_cache":{"actual_transfer_seconds":0.0,"backend_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"captures":{"aborted":0,"completed":0,"skipped":0},"last_selection":{"frontier_tokens":0},"main_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"occupancy":{"device_backend_kv_lease_pages":0,"device_backend_kv_pages":0,"device_kv_tokens":648007,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":8589934592,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_owners_degraded":0,"shared_owners_evicted":0,"spill_pages":0},"salvage":{"published":0},"selections":{"private_endpoint":0,"private_long_anchor":0,"private_response_replay":0,"private_turn_closure":0,"reused_prompt_tokens":0,"root":0,"shared_stable_prefix":0},"state_operations":{"forks":0,"moves":0,"restores":0},"state_transfers":{"d2d":{"bytes":0,"count":0,"seconds":0.0},"d2h":{"bytes":0,"count":0,"seconds":0.0},"h2d":{"bytes":0,"count":0,"seconds":0.0}}},"decode_batch":{"average_size":1.0,"rounds":37,"row_rounds":37},"engine_recoveries":0,"event":"throughput","host_work":{"decode_device_wait_microseconds_per_round":0.0,"decode_host_microseconds_per_round":0.0,"decode_host_microseconds_per_row_round":0.0,"detail_invocations":{"admission_policy":0,"context_progress":0,"stats_publication":0},"detail_microseconds_per_invocation":{"admission_policy":null,"context_progress":null,"stats_publication":null},"detail_subset_seconds":{"admission_policy":0.0,"context_progress":0.0,"stats_publication":0.0},"device_wait_seconds":0.0,"elapsed_seconds":{"engine_boundary":0.0,"engine_commit_output":0.0,"engine_maintenance":0.0,"program_post":0.0,"program_submit":0.0,"total":0.0},"units":{"control":0,"prefill":0},"work_class_seconds":{"control_device_wait":0.0,"control_host":0.0,"decode_device_wait":0.0,"decode_host":0.0,"prefill_device_wait":0.0,"prefill_host":0.0}},"interval_seconds":0.999995839,"ngram_table":{"batches":39,"read_latency_us":{"p50":128,"p99":2048},"read_seconds":0.006722058999999891,"resident_rows":0,"rows":12480,"stall_seconds":6.656000041399546e-05,"stalls":27},"scheduler":{"capture_pending":0,"decode_ready":1,"materializing":0,"prefilling":1,"running":2,"terminal_pending":0,"waiting":0},"schema_version":30,"server_instance_id":"serve-1-1797949847401008","throughput_tokens_per_second":{"decode":66.00027462714273,"prefill":706.0029376782237},"timestamp_unix_ms":1797950029162,"tokens":{"committed_decode":66,"computed_prefill":706}}
-{"artifact_type":"ninfer_serve_request_log","context_cache":{"actual_transfer_seconds":0.0,"backend_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"captures":{"aborted":0,"completed":0,"skipped":0},"last_selection":{"frontier_tokens":0},"main_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"occupancy":{"device_backend_kv_lease_pages":0,"device_backend_kv_pages":0,"device_kv_tokens":652103,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":8589934592,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_owners_degraded":0,"shared_owners_evicted":0,"spill_pages":0},"salvage":{"published":0},"selections":{"private_endpoint":0,"private_long_anchor":0,"private_response_replay":0,"private_turn_closure":0,"reused_prompt_tokens":0,"root":0,"shared_stable_prefix":0},"state_operations":{"forks":0,"moves":0,"restores":0},"state_transfers":{"d2d":{"bytes":0,"count":0,"seconds":0.0},"d2h":{"bytes":0,"count":0,"seconds":0.0},"h2d":{"bytes":0,"count":0,"seconds":0.0}}},"decode_batch":{"average_size":null,"rounds":0,"row_rounds":0},"engine_recoveries":0,"event":"throughput","host_work":{"decode_device_wait_microseconds_per_round":null,"decode_host_microseconds_per_round":null,"decode_host_microseconds_per_row_round":null,"detail_invocations":{"admission_policy":0,"context_progress":0,"stats_publication":0},"detail_microseconds_per_invocation":{"admission_policy":null,"context_progress":null,"stats_publication":null},"detail_subset_seconds":{"admission_policy":0.0,"context_progress":0.0,"stats_publication":0.0},"device_wait_seconds":0.0,"elapsed_seconds":{"engine_boundary":0.0,"engine_commit_output":0.0,"engine_maintenance":0.0,"program_post":0.0,"program_submit":0.0,"total":0.0},"units":{"control":0,"prefill":0},"work_class_seconds":{"control_device_wait":0.0,"control_host":0.0,"decode_device_wait":0.0,"decode_host":0.0,"prefill_device_wait":0.0,"prefill_host":0.0}},"interval_seconds":0.999987145,"ngram_table":{"batches":1,"read_latency_us":{"p50":8192,"p99":8192},"read_seconds":0.0053867
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * ninfer_pin: keeps a window of GPU memory in the GPU's BAR1 for NInfer's direct expert reads.
+ *
+ * NInfer allocates the window with CUDA, registers it for third-party P2P access through the
+ * driver's NV50_THIRD_PARTY_P2P object under a key of its own, and asks this module to pin it.
+ * nvidia_p2p_get_pages_persistent() maps the window into BAR1 and keeps it there until the file
+ * is closed; the module reports the window's bus address, which ninfer_p2p then hands to the
+ * kernel's PCI peer-to-peer DMA layer.
+ *
+ * The module calls the NVIDIA driver and uses no GPL-only kernel symbol: the kernel refuses a
+ * module that takes GPL-only symbols together with symbols of a proprietary module, and the
+ * NVIDIA driver may be the proprietary one. ninfer_p2p takes the GPL-only symbols and no NVIDIA
+ * symbol.
+ */
+#include <linux/fs.h>
+#include <linux/miscdevice.h>
+#include <linux/module.h>
+#include <linux/mutex.h>
+#include <linux/slab.h>
+#include <linux/uaccess.h>
+
+#include "ninfer_direct_uapi.h"
+#include "nv_p2p_abi.h"
+
+#define NINFER_PIN_PAGE (64ULL << 10)
+/* Marks a window this module created: release() frees nothing else. */
+#define NINFER_PIN_MAGIC 0x4e50494eU
+
+struct ninfer_pin_window {
+    u32 magic;
+    u64 key;
+    struct nvidia_p2p_page_table* table;
+};
+
+/* Serializes HOLD and release on one file. */
+static DEFINE_MUTEX(ninfer_pin_lock);
+
+static long ninfer_pin_hold(struct file* file, void __user* argument) {
+    struct ninfer_pin_hold request;
+    struct nvidia_p2p_page_table* table = NULL;
+    struct ninfer_pin_window* window;
+    long result = 0;
+    u32 i;
+
+    if (copy_from_user(&request, argument, sizeof(request))) return -EFAULT;
+    if (request.abi != NINFER_DIRECT_ABI) return -EPROTO;
+    if (!request.bytes || ((request.key | request.bytes) & (NINFER_PIN_PAGE - 1))) return -EINVAL;
+    request.status     = 0;
+    request.pages      = 0;
+    request.bus        = 0;
+    request.contiguous = 0;
+
+    mutex_lock(&ninfer_pin_lock);
+    if (file->private_data) {
+        result = -EBUSY;
+        goto out;
+    }
+    request.status = nvidia_p2p_get_pages_persistent(request.key, request.bytes, &table, 0);
+    if (request.status || !table) {
+        pr_info("ninfer_pin: pinning key 0x%llx (%llu bytes) failed: %d\n", request.key,
+                request.bytes, request.status);
+        goto out;
+    }
+    if (NINFER_NV_P2P_MAJOR(table->version) != NINFER_NV_P2P_MAJOR(NVIDIA_P2P_PAGE_TABLE_VERSION) ||
+        table->page_size != NVIDIA_P2P_PAGE_SIZE_64KB || !table->entries ||
+        (u64)table->entries * NINFER_PIN_PAGE != request.bytes) {
+        pr_info("ninfer_pin: unexpected page table (version 0x%x, page size %u, %u pages)\n",
+                table->version, table->page_size, table->entries);
+        nvidia_p2p_put_pages_persistent(request.key, table, 0);
+        result = -EPROTO;
+        goto out;
+    }
+    request.pages      = table->entries;
+    request.bus        = table->pages[0]->physical_address;
+    request.contiguous = 1;
+    for (i = 1; i < table->entries; ++i) {
+        if (table->pages[i]->physical_address != request.bus + i * NINFER_PIN_PAGE) {
+            request.contiguous = 0;
+            break;
+        }
+    }
+    window = kzalloc(sizeof(*window), GFP_KERNEL);
+    if (!window) {
+        nvidia_p2p_put_pages_persistent(request.key, table, 0);
+        result = -ENOMEM;
+        goto out;
+    }
+    window->magic      = NINFER_PIN_MAGIC;
+    window->key        = request.key;
+    window->table      = table;
+    file->private_data = window;
+    pr_info("ninfer_pin: key 0x%llx pinned: %u pages at bus 0x%llx, contiguous %u\n", request.key,
+            request.pages, request.bus, request.contiguous);
+out:
+    mutex_unlock(&ninfer_pin_lock);
+    if (result) return result;
+    return copy_to_user(argument, &request, sizeof(request)) ? -EFAULT : 0;
+}
+
+static long ninfer_pin_ioctl(struct file* file, unsigned int command, unsigned long argument) {
+    if (command == NINFER_PIN_HOLD) return ninfer_pin_hold(file, (void __user*)argument);
+    return -ENOTTY;
+}
+
+/* misc_open() leaves the miscdevice in private_data; this module keeps its window there. */
+static int ninfer_pin_open(struct inode* inode, struct file* file) {
+    file->private_data = NULL;
+    return 0;
+}
+
+static int ninfer_pin_release(struct inode* inode, struct file* file) {
+    struct ninfer_pin_window* window;
+
+    mutex_lock(&ninfer_pin_lock);
+    window             = file->private_data;
+    file->private_data = NULL;
+    mutex_unlock(&ninfer_pin_lock);
+    if (!window) return 0;
+    if (window->magic != NINFER_PIN_MAGIC) {
+        WARN_ONCE(1, "ninfer_pin: release of a window it did not create\n");
+        return 0;
+    }
+    window->magic = 0;
+    nvidia_p2p_put_pages_persistent(window->key, window->table, 0);
+    kfree(window);
+    return 0;
+}
+
+static const struct file_operations ninfer_pin_fops = {
+    .owner          = THIS_MODULE,
+    .open           = ninfer_pin_open,
+    .release        = ninfer_pin_release,
+    .unlocked_ioctl = ninfer_pin_ioctl,
+    .compat_ioctl   = ninfer_pin_ioctl,
+};
+
+static struct miscdevice ninfer_pin_device = {
+    .minor = MISC_DYNAMIC_MINOR,
+    .name  = "ninfer_pin",
+    .fops  = &ninfer_pin_fops,
+    .mode  = 0600,
+};
+
+static int __init ninfer_pin_init(void) { return misc_register(&ninfer_pin_device); }
+
+static void __exit ninfer_pin_exit(void) { misc_deregister(&ninfer_pin_device); }
+
+module_init(ninfer_pin_init);
+module_exit(ninfer_pin_exit);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("NInfer direct expert reads: GPU memory windows pinned in BAR1");

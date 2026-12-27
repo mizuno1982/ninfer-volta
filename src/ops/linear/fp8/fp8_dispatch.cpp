@@ -1,1 +1,101 @@
-[[Y[\\_`[[YdW\_[_YZ_]\V]Z_ZZbX][gY`^Xa``_X]\e[]`ZZ^[]Z[[[U[`b\^bdWZ[X[\__Yeab_^[_X`YWYZT\_Z[Z]Rb\`ab]\fZ^c[_Zdg[\[_\dcZ^`^[`\\^_X\bba^^]d^W][`f\\]\[^c[\[\][W_W[[d]\Zc]Y\_Z[_a\__a]a`_\a^aba_eedabe`XYZ^^[b]`Y`\msb\i_ke~_eac][`_ba[X[S[WX]]d[XZc``\_d^d]bbf_]`ab]d^`_[^[\`_^\^bZb_^Ya]]Y\YcY[_c^ZZ[_[Y[]XZ^b[`Yai][k_[jgci`aWbk[]_bXf_\\Z\^[e[Z[\\_`U^b]^Tb__\\][Y]Z[WYWW^SbU\XX`^`UYaZ[^[`YZYa^\\Yd`^X_Xbba]]g|cclzjheje`chin\fj\a`^e[^gbhe_eea^bYa[\X]^d^d_bd```\`_bb[XUd__XcZb][Ya[\WYXWYYYbZc[`]a]aX[^_]\ZXiagablgn^cigdeji^[g_`[^`]c^[]_[]aZ^Z^X^`^b[]Z^ZdlelcddiihWhci_ee]hXgaabaic_gXXrj\SSST\TSSJ[_WVY[[a`_ZW]\\Z]^^\`fd\\a[YU]XbY`\]]aZ^aTb_\\_\`Ya\ab_W[^[aY_ZaUWUZU\fd]^`\bfb`a\\bddYX[UUXWXZSU]cW_aYb[`Z_[S]]Z^_V^Z^bZb_][V`\\e^Y]Z]]\]\]Wa[X`\Y`XaY[YZ\^\][_]_WcW^\Yb_bZ]\]]]bcc\``c\a_dc[d\d`_c`eb^]a`^Y]\\bZ`^Z_a_gaa[_gcY_eid__Y^ZZZZ^WZS[`]T\\[]]V[[[[Ze`WaebbXfh]faXje]^i`d_f]X`XW`\V\]\YTaZZd^a__[UZ\\\_TZ]c`\]ba`\Uf]_^\ZZb]jibfbebce`b\diia^d]^c\`XZ]`U_\ZQYWTUVSTXPNOW[OU]_b]X[a`\Z^^b^^Wcaebad_bj]adY^agZZfaaTZ[g[_``XaW`_[c`T__]XXY\X]]\[bd^Zbe]`aZ\^W_Z[ZZc]_\^b]^f]X[Y[T\]VX[RT]WY[WZY]b^``Y^V`a]^\_Z^^eY^[`ZYZb\ZWU[mj]ap]q\`mbj]ec^^][_\aX_W[\]`WZ]`\_^[c[\U`Zc]adab^^\Za_[__\b_[^Z[[]Sb[``Ya^^_W`_[[aZd\cZ`]\_`^_\\`f\`ea`^g]\]V[cbb\Y]QVVXPV[`QTUYXSY_[U_\`^Yc[YXb`[WZZ^bW[Y^[Y\a`^\[Y`f^T^W]a^^[`\^\^\`]Z[_b\ZW[aaafa`\]jb[a\bc[Zb`\XV^^ZMZWa_a_afVa]_^Y[`[YX\[a`_\_\e\]eZ\Wa\SYR`^TZ^YSZe\]]Y[Y[db]YXZ[W[\`U^]dZ\Zcd]^d`__`c_Ziaa]][dX\Z_ca``_eY[]\cVWc\X]ZYZ`_^^ZZ]Y]cc[`[ba_g``]_[\^[[]cY\[[Zc[]][eW]a\_a_^Z_c[[_U]d`[YVZ]Z\ZST`ZcY][^V_]]]aeOVYU]QQZVU[Z`YWT_c_cfehci``d[bdb]bb[\^Z][^Yc^]Y]\[][]\UdW^YZ\`Y]_][^Y]\]^Sa\ZbW^]ddba_`bZ]ic\\bb]Zd\_iV_Y]_\`aYaaV^a^]Z]``ZZ_XXeb]\^`]ZYcU\ZYWY`V__]Z]`_W^a^Y_[a[_`]bca_[b\[\c^^`_\ccZ_]b`^\\[a_^]^`[Y[\\\^]`ZWabW\]bcdVacgZYc_`[[^`bb_Z^aaX[Y_X]^\\a\ac]a\\[_`a]`_]^XY`]ZY`_b^]dcbjb`\Z][ea^^RbY\bbZ_^b\Yb]_V_Xd]h^^gda_af_]fbd`b\\ZW]_ZXZ[a_Zb^_`b]_bc`_[]\`c_Zd\f`bY^_bb[dZdfbbYa[cca^_\]`Zcc`ZaU_aV_^\a[]^Z\Za[ZabY\XX]]`]Z]\X]Za[Z`]``^ca_Z\a[Z__Z[`[__Z]Yc[``Y]ZdZ]U[`Y\YZ`c^ac`Yb__[^]bf_de[ddebab_`de[cd`c_\]g\Zbgb[_acY[`\[Zc_]b_]\\^\d]Xa\Y`Z`h]Z[`\V`^Zf[Z^Z^[\dX\]`^`Ya\Z`]Y[[`[c\[aa]f`^]`[[_Z\W\Za]VS]]TRU[VNa[YS`_`bbadZeadh``^Y`]Zc^a]_ZZY`c[Z[a[`a\`aY\eg^[d^[_pb[ic]bhW]fi^_feRWSV\_SU[R[WX^PWX[Y[]\YZ_\f^^]X\_U[\][Z`_]`\aY`WZg][Z\b]XTfTZ[Wbd`aj]bhje_bfmbac[]`\^a][]^^[]Y^eRSMT[OMMRQWOUSVS]Y`XZ\WYXVW_U[W\\ZaZ[^^]YY^[a[W_^`\_UZZVSZ\ZZX[__`a[]Y\^`_W]]Vcd]Y^\_W\X[]ZYZ^U^W^_YacTdc_Z\a`^Zgdag_e``^`gZ^`ia]]c_^`c[e^\aRe`a]_]XZY[\W`c^Xa^d\c[b]^b^\cf^cdZ^\X^^]^ZZ^[_]\Y`b\chX^Zhd_b^^j`Y[^Z[b]ZW]\Z^^Z[W`aVX[[YY^[\aW^`Z_`^^`e__W[`W_]_aZV[YZY`a_Za_`b]_^_\dZ``_`^^Va_[bebca\^bbc\fZegb[]_Z^Y]Z`]WZX_\]]Ra\bbd^ZY_[^`eZ\Y`^^^[XX[[Z\X\X\c]`aefaZ`_^^^_c]\ebZWZ\]U]ZZ[WYZ]^cdbbqafeg]c[inoXZ[_[\YYZ^_b^_\]Z_^h]^ibc`bcc`cg`W\Y`Z\^Q^Zc\^X[a_^W]\[\X^\^bc]]`Y[[T]X`aZaY_YV\\_XZ`a[Ta\cWcWUXf[bij_W[Za\a\a^a]\dbd]^]a\```X^Z[Z[WaWYVa[[\]a^dZ^aS``^Y`]Y\[bX^WZS[TPVUS^\UUYVZ`dbbb[Zb\\\X_]\aUXV]Ya^_TYa[__YU[Zc]]e]^`^aY`_[_c`^^cY_[\dUb]YZ`^``W^a[c[ac_\ab]Z]cdXc\_Tc^f`[\^Y\b[``_c\^^^_f\^YY[X_[_YT[]]`Xbb^[__`\c\W^`_`^`]aZ`]d_^[Z^]``\[^c_`Za^[]Y[[Za^VbcccZ`QlXZ^`Z[]`Wag`e\bdcdd_^_a`^e\ghce_g_eeddee^dZoeYh_Z[daeaZci`Ze```^][a_a^c]cW]d]]cZ\^Zc^]Z_a\[]c[VZ\aX\^_Y[\a^\YZUV^`Xcaa\WbWX^]\\`c[`W`b``[ZYUXRW]T_Y^XUWZX`[c\`]`Z`T_b`Z\_W^a__]_`Z][b^eY[d]XT\_\\`\\`hXYV^^__f_]`\WY[`W\``]Y^]`\[\V]\`Zg__Z`[^a`a^Y]abc^_]XW\Y\]]Z]d\b\T]Xe`[^__bZ]]ZVX[a_Y_]\dZa\Z\b]`^bbb^`[hd]a]__cbie_Y`bY_^[Z`Z[T[]][_`]j`VV`]]\]Y`Z__`\b^\`d_^c^\bbabZV``dZ`]\]c]^X[Yb[X_[YXYaZ``[aW[Xd\Z\d[ZZ_c\_Zgfebiiahehdb`c`iVYYWYTWXYUY`YXS`Y]c`_]Y[aZaeXX\c_c\c`^\dZ\``_c[]hidmekehha`gh`jd`^ch]_^^Z^f^]`ZaV`_]\\ZZ]_[_aVZ^^c]]Zb][WY_`Z]dY]``[[UTXX][a]ac``ZaZ]bY]\X`X[W[aZ^USa[ZNY[XWYWPX^bbca]Zbg]gfddak\bZ\_`a^Z_\`cd[]`^aa\`ab__c`_dbeW`i\e^]e`_[bb`[ZZ^`^jXRS[T```W[d[Z]a^[]_Vha^b```[`aa`^^]`b`Wb^Wa[bacbnghdXeecc`^[Zge_`daca_cZ\Za\\_`bd[`Zae\]]V[ai`_hidcfcib`hlfZZTV^`_TY[`d_]_[SZ^YaVU]V\d\U_^Z\[X[e\\`[_`[`\a]]\`_f[]_]ag^`di`_b]]X[b`c\b_]b^cbYe\^Y_`^`_a`a\_^_`[b]`\bahja`la`dcihheldei^djgd^[e[aWYYYcZb]`Wca}sfZczk`bafaehtdeafgdhdlb_\edhi\\c\WZ[Sb^\_]Y\S^bac[e\eU]a]\\[cYRQMRSROUQYTRXNS[]__`VZ^U^^Xaa\[Y[WYWRYYTXYXTSV]XaZa[eYa\eW^Ta^cb`cic`ca`b`cchfb_[a`\d^^W]^`g_fZ[`a\[b]c\\_\^ae`MYW]XUSWO`]ZZXYSaeehef`\``f^g_fa\aZ^[`WU^[ZXZ\XRa]f]`X^]]]\_bY\]\aa[_Ya\\`a[Z_Za]V]e^[_`]`[]]b^_X^cYb\n\a]ea\iTea_Z[Y`[[UZZbUXRTa_b\hVchd]aehZpf^aia[`idg`_`\Y]^QZZXSVWKdX\_]d\]_\aY_XTaZ^U_\]YZX^ZZd`[`_]Y]ca`\``ec_`]_]_b\W[gb\^]X\[]aZXVZ[\Y_U_]^YVaS]_WVW^^]^b\X_[\^^W]^`]d_ZaaY[\Y`[[]V`\_YWf^eb^iiha_g_d\b[YbXXa\WZT^\WZ\^WW[[bZY_[^^_Y^[]Y]c[^_Z[ZY\Zba^`^_\Z]aYYXYYZbc_^a`]ZbZ]]`c\`a[``_]^Z`_]Zd^[`bYf`]^a_ab]_]YZ^]ZU`aZ]W`^YTXc]_`\\Z]]d[\WZ]Yf]\]_[\\Xea_]ZZZ___Zadc]_`V`[X`Yb]]bba^a_lci]W`^hbnicbfefscickd`nnkmlfl[bdYaTYT]\W__ecbb][_\_^\_\^[_]\Y`[c][b_Y__c[^]^^c[][a^U]^^X\Y\Y``ia`fb`f``^e\bcbfb\Y_gegifc__^fm][hfa`f[bbabWWc[^_Z]]``a`[Y\_`YaachmudqddeefoghhY]Va_\Y\X\[[]]Y`ZaZa^[\]]b_Z[`_]f``bafm^i]ddi[aa`[^^_YZ[Z^ZX]aWda_f`[[`Z^[c`a[Z_bY^\]`a\Z[hXZYZ`ed\_V\Y`We]ZYacdfefcadkj`fidfbjdX^aX[_]Z^YY\aa[Yc^Y`[`]ca_cef^f`[^dZgbX_[`cYZaZ^\`Zac\`\^\ZWX]^\XZX\]XXYZ]X`Z^Ycgfkhd]_j_^^f`[b`_\\`XaYZa\Z`\Z]a[a\]Z^YcYaZY]]Y`MUWTNQNXYMQWTOXY]^_YebY`YcX][]_Z_[aagZf\]W]\aY[][[a_ba_]\[\Z^]Z\^Z\Y`^`\_]`[cZ]cZ^[^]WbY`[`b[^YY[]]b\ZaY[`ZZcXWZa\b``jea[\da^db][]aWW\^^\b\\]XX`iXc[\dYZZ[\[\UXc^XZ\^TY]^Z]_a__X^]faZ\YX`[XY_c\Z[W][b\\a^[^`_TY^[a`^`\bjiaX`\]Yac`\bY`a^[_c_WcY]`XZac[[^^^]a_Yb^a\ZX\[V\\Y`^a_Y_ckb]oaj`^]e_gffcabZZTZ[UU^UZYb\`^b^a^dc^^__]e^_]^]WYZ\V\b`
+#include "ops/linear/fp8/fp8_dispatch.h"
+#include "ops/linear/common/route_table.h"
+#include "ops/linear/fp8/fp8_shapes.h"
+#include "ops/linear/fp8/fp8_shapes_unified.h"
+#include "ops/linear/fp8/fp8_format.h"
+#include "ops/common/device_tier.h"
+#include <array>
+#include <stdexcept>
+
+namespace ninfer::ops::detail {
+namespace {
+const std::array kShapes{&kFp8N14336K5120, &kFp8N16384K5120, &kFp8N34816K5120,
+                         &kFp8N5120K6144,  &kFp8N5120K17408, &kFp8N248320K5120};
+const std::array kUnifiedShapes{&unified::kFp8N14336K5120, &unified::kFp8N16384K5120,
+                                &unified::kFp8N34816K5120, &unified::kFp8N5120K6144,
+                                &unified::kFp8N5120K17408, &unified::kFp8N248320K5120};
+
+const Fp8LinearShape& resolve_shape(std::int32_t n, std::int32_t k, LinearPolicy policy,
+                                    LinearRouteTable table) {
+    if (!valid_linear_policy(policy)) throw std::invalid_argument("fp8 linear: unsupported policy");
+    for (const auto* shape : table == LinearRouteTable::Unified ? kUnifiedShapes : kShapes)
+        if (shape->n == n && shape->k == k) return *shape;
+    throw std::invalid_argument("fp8 linear: unsupported shape");
+}
+} // namespace
+
+bool fp8_registered(std::int32_t n, std::int32_t k) {
+    for (const auto* shape : kShapes)
+        if (shape->n == n && shape->k == k) return true;
+    return false;
+}
+
+std::size_t fp8_linear_workspace_capacity_bytes(std::int32_t n, std::int32_t k, LinearPolicy policy,
+                                                std::int32_t min_tokens, std::int32_t max_tokens) {
+    if (min_tokens <= 0 || max_tokens < min_tokens)
+        throw std::invalid_argument("fp8 linear workspace: invalid token interval");
+    if (!fp8_registered(n, k)) {
+        if (!valid_linear_policy(policy)) throw std::invalid_argument("fp8 linear: unsupported policy");
+        return allows_a8(policy) && current_device_blackwell() && fp8_general_uses_a8(max_tokens)
+                   ? fp8_a8_workspace_capacity_bytes(max_tokens, k)
+                   : 0;
+    }
+    return capacity_by_table(
+        min_tokens, max_tokens,
+        [&](std::int32_t width) {
+            return linear_route_table(LinearRouteFamily::Fp8, width, fp8_wide_route_table(policy),
+                                      allows_a8(policy));
+        },
+        [&](LinearRouteTable table, std::int32_t first, std::int32_t last) -> std::size_t {
+            const auto& shape = resolve_shape(n, k, policy, table);
+            if (!allows_a8(policy) || shape.a8 == nullptr) { return 0; }
+            // A shape's A8 widths need not be contiguous: the sm_89 14336/16384 schedules run A8
+            // only at T=17 before T=32, a hole inside the A16 run. The span therefore reserves the
+            // widest A8 width it reaches (the capacity grows with the width), so the interval
+            // envelope still covers every point query inside it.
+            std::int32_t widest = 0;
+            for (std::int32_t width = last; width >= first; --width) {
+                if (shape.uses_a8(width, width)) { widest = width; break; }
+            }
+            if (widest == 0) { return 0; }
+            return fp8_a8_workspace_capacity_bytes(
+                widest, k, shape.partial_capacity_bytes ? shape.partial_capacity_bytes(widest) : 0);
+        });
+}
+
+void fp8_dispatch(const Tensor& x, const Weight& weight, Tensor& out, LinearPolicy policy,
+                  WorkspaceArena* workspace, cudaStream_t stream) {
+    validate_fp8_weight(weight, "fp8 linear");
+    if (x.ne[1] <= 0) throw std::invalid_argument("fp8 linear: T must be positive");
+    const bool registered = fp8_registered(weight.n, weight.k);
+    if (out.dtype == DType::FP32 && registered) {
+        const auto& shape = resolve_shape(
+            weight.n, weight.k, policy,
+            linear_route_table(LinearRouteFamily::Fp8, x.ne[1], fp8_wide_route_table(policy),
+                               allows_a8(policy)));
+        if (shape.a16_fp32 != nullptr) return shape.a16_fp32(x, weight, out, stream);
+    }
+    if (out.dtype == DType::FP32 || !registered) {
+        if (!valid_linear_policy(policy)) throw std::invalid_argument("fp8 linear: unsupported policy");
+        if (!registered && allows_a8(policy) && current_device_blackwell() && fp8_general_uses_a8(x.ne[1])) {
+            if (workspace == nullptr)
+                throw std::invalid_argument("fp8 A8 linear requires caller workspace");
+            return fp8_general_a8(x, weight, out, *workspace, stream);
+        }
+        return fp8_general_a16(x, weight, out, stream);
+    }
+    const auto& shape =
+        resolve_shape(weight.n, weight.k, policy,
+                      linear_route_table(LinearRouteFamily::Fp8, x.ne[1],
+                                         fp8_wide_route_table(policy), allows_a8(policy)));
+    if (!allows_a8(policy) || !shape.uses_a8(x.ne[1], x.ne[1]))
+        return shape.a16(x, weight, out, stream);
+    if (workspace == nullptr)
+        throw std::invalid_argument("fp8 A8 linear requires caller workspace");
+    auto scope         = workspace->scope();
+    const auto scratch = allocate_fp8_a8_workspace(
+        *workspace, x.ne[1], weight.k,
+        shape.partial_capacity_bytes ? shape.partial_capacity_bytes(x.ne[1]) : 0);
+    shape.a8(x, weight, out, scratch, stream);
+}
+} // namespace ninfer::ops::detail

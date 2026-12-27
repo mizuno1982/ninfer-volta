@@ -1,347 +1,216 @@
-  }
+#pragma once
 
-    if (missing_packets) {
-        avio_w8(pb, (RTP_VERSION << 6) | 1); /* NACK */
-        avio_w8(pb, RTCP_RTPFB);
-        avio_wb16(pb, 3); /* length in words - 1 */
-        avio_wb32(pb, s->ssrc + 1);
-        avio_wb32(pb, s->ssrc); // server SSRC
+#include "core/expert_route_bias.h"
+#include "ninfer/expert_limits.h"
+#include "ops/common/math.cuh"
+#include "ops/common/warp.cuh"
 
-        avio_wb16(pb, first_missing);
-        avio_wb16(pb, missing_mask);
-    }
+#include <cuda_runtime.h>
 
-    avio_flush(pb);
-    if (!fd)
-        return 0;
-    len = avio_close_dyn_buf(pb, &buf);
-    if (len > 0 && buf) {
-        ffurl_write(fd, buf, len);
-        av_free(buf);
-    }
-    return 0;
+namespace ninfer::ops::detail {
+
+inline constexpr int kSparseMoeExperts = 256;
+inline constexpr int kSparseMoeTopK    = 8;
+
+struct SparseMoeRankedValue {
+    float value;
+    int id;
+};
+
+__device__ __forceinline__ bool sparse_moe_ranked_better(const SparseMoeRankedValue& a,
+                                                         const SparseMoeRankedValue& b) {
+    // Bitwise, not short-circuit. `||` and `&&` are sequence points, and nvcc is free to lower them
+    // to a branch; on d2's single warp nothing hides a data-dependent branch, so the whole order is
+    // evaluated unconditionally and combined as a bool. Same comparisons, same total order.
+    return (a.value > b.value) | ((a.value == b.value) & (a.id < b.id));
 }
 
-/**
- * open a new RTP parse context for stream 'st'. 'st' can be NULL for
- * MPEG-2 TS streams.
- */
-RTPDemuxContext *ff_rtp_parse_open(AVFormatContext *s1, AVStream *st,
-                                   int payload_type, int queue_size)
-{
-    RTPDemuxContext *s;
-
-    s = av_mallocz(sizeof(RTPDemuxContext));
-    if (!s)
-        return NULL;
-    s->payload_type        = payload_type;
-    s->last_sr.ntp_timestamp  = AV_NOPTS_VALUE;
-    s->first_rtcp_ntp_time = AV_NOPTS_VALUE;
-    s->ic                  = s1;
-    s->st                  = st;
-    s->queue_size          = queue_size;
-
-    av_log(s->ic, AV_LOG_VERBOSE, "setting jitter buffer size to %d\n",
-           s->queue_size);
-
-    rtp_init_statistics(&s->statistics, 0);
-    if (st) {
-        switch (st->codecpar->codec_id) {
-        case AV_CODEC_ID_ADPCM_G722:
-            /* According to RFC 3551, the stream clock rate is 8000
-             * even if the sample rate is 16000. */
-            if (st->codecpar->sample_rate == 8000)
-                st->codecpar->sample_rate = 16000;
+// Sorts one lane's eight candidates descending, branch-free.
+//
+// This replaced a `while`-loop insertion sort, and the reason is measured rather than stylistic:
+// `ncu` attributes **15.25% of d2's active warp cycles to `branch_resolving`** and reports 22.19 of
+// 32 threads active per warp, both of which are that loop -- its trip count depends on the data, so
+// lanes diverge and the warp pays for every path. (The other 37.68% is `wait`, dependent
+// fixed-latency instructions, which needs more warps and is a separate change.)
+//
+// Batcher's odd-even merge sort for eight elements: 19 compare-exchanges in six dependency levels,
+// with every index a compile-time constant, so the whole thing unrolls into predicated selects with
+// no branches and no data-dependent trip count. The network is also *shorter* in dependent depth
+// than the insertion sort's worst case (six levels against seven).
+//
+// Semantics are identical, and that is load-bearing. `sparse_moe_ranked_better` is a total order
+// over distinct expert ids, so a correct sorting network produces exactly the sequence the
+// insertion sort did -- same set, same order -- which is what the callers downstream rely on and
+// what `ninfer_sparse_moe_test` checks.
+__device__ __forceinline__ void
+sparse_moe_sort_eight_descending(SparseMoeRankedValue (&run)[kSparseMoeTopK]) {
+    static_assert(kSparseMoeTopK == 8, "this network is specifically the eight-element one");
+    // A compare-exchange that leaves the better of the pair in `i`. Written with selects rather
+    // than a swap under an `if` so nvcc emits predicated moves; a branch here is the whole point.
+    const auto compare_exchange = [&run](int i, int j) {
+        const SparseMoeRankedValue a = run[i];
+        const SparseMoeRankedValue b = run[j];
+        const bool ordered           = sparse_moe_ranked_better(a, b);
+        run[i]                       = ordered ? a : b;
+        run[j]                       = ordered ? b : a;
+    };
+#pragma unroll
+    for (int level = 0; level < 6; ++level) {
+        // Batcher odd-even merge sort, n=8. Levels are listed explicitly because the closed form
+        // is less legible than the network and this is generated once at compile time anyway.
+        switch (level) {
+        case 0:
+            compare_exchange(0, 1); compare_exchange(2, 3);
+            compare_exchange(4, 5); compare_exchange(6, 7);
             break;
-        case AV_CODEC_ID_PCM_MULAW: {
-            AVCodecParameters *par = st->codecpar;
-            par->bits_per_coded_sample = av_get_bits_per_sample(par->codec_id);
-            par->block_align           = par->ch_layout.nb_channels * par->bits_per_coded_sample / 8;
-            par->bit_rate              = par->block_align * 8LL * par->sample_rate;
+        case 1:
+            compare_exchange(0, 2); compare_exchange(1, 3);
+            compare_exchange(4, 6); compare_exchange(5, 7);
             break;
-        }
+        case 2:
+            compare_exchange(1, 2); compare_exchange(5, 6);
+            break;
+        case 3:
+            compare_exchange(0, 4); compare_exchange(1, 5);
+            compare_exchange(2, 6); compare_exchange(3, 7);
+            break;
+        case 4:
+            compare_exchange(2, 4); compare_exchange(3, 5);
+            break;
         default:
+            compare_exchange(1, 2); compare_exchange(3, 4); compare_exchange(5, 6);
             break;
         }
     }
-    // needed to send back RTCP RR in RTSP sessions
-    gethostname(s->hostname, sizeof(s->hostname));
-    return s;
 }
 
-void ff_rtp_parse_set_dynamic_protocol(RTPDemuxContext *s, PayloadContext *ctx,
-                                       const RTPDynamicProtocolHandler *handler)
-{
-    s->dynamic_protocol_context = ctx;
-    s->handler                  = handler;
-}
-
-void ff_rtp_parse_set_crypto(RTPDemuxContext *s, const char *suite,
-                             const char *params)
-{
-    if (!ff_srtp_set_crypto(&s->srtp, suite, params))
-        s->srtp_enabled = 1;
-}
-
-static int rtp_set_prft(RTPDemuxContext *s, AVPacket *pkt, uint32_t timestamp) {
-    int64_t rtcp_time, delta_time;
-    int32_t delta_timestamp;
-
-    AVProducerReferenceTime *prft =
-        (AVProducerReferenceTime *) av_packet_new_side_data(
-            pkt, AV_PKT_DATA_PRFT, sizeof(AVProducerReferenceTime));
-    if (!prft)
-        return AVERROR(ENOMEM);
-
-    rtcp_time = ff_parse_ntp_time(s->last_sr.ntp_timestamp) - NTP_OFFSET_US;
-    /* Cast to int32_t to handle timestamp wraparound correctly */
-    delta_timestamp = (int32_t)(timestamp - s->last_sr.rtp_timestamp);
-    delta_time = av_rescale_q(delta_timestamp, s->st->time_base, AV_TIME_BASE_Q);
-
-    prft->wallclock = rtcp_time + delta_time;
-    prft->flags = 24;
-    return 0;
-}
-
-static int rtp_add_sr_sidedata(RTPDemuxContext *s, AVPacket *pkt) {
-    AVRTCPSenderReport *sr =
-        (AVRTCPSenderReport *) av_packet_new_side_data(
-            pkt, AV_PKT_DATA_RTCP_SR, sizeof(AVRTCPSenderReport));
-    if (!sr)
-        return AVERROR(ENOMEM);
-
-    memcpy(sr, &s->last_sr, sizeof(AVRTCPSenderReport));
-    s->pending_sr = 0;
-    return 0;
-}
-
-/**
- * This was the second switch in rtp_parse packet.
- * Normalizes time, if required, sets stream_index, etc.
- */
-static void finalize_packet(RTPDemuxContext *s, AVPacket *pkt, uint32_t timestamp)
-{
-    if (s->pending_sr) {
-        int ret = rtp_add_sr_sidedata(s, pkt);
-        if (ret < 0)
-            av_log(s->ic, AV_LOG_WARNING, "rtpdec: failed to add SR sidedata\n");
+// Merges the descending run of each lane with the run of its xor partner and keeps the better
+// half. The eight exchanges of a step do not depend on each other, so the warp reaches the
+// warp-wide top-8 in five merge steps instead of eight dependent reduction rounds. Ranking is a
+// total order over distinct expert ids, so the selected set and its order are the same as the
+// ones any other correct selection produces.
+__device__ __forceinline__ void
+sparse_moe_merge_ranked_runs(SparseMoeRankedValue (&run)[kSparseMoeTopK]) {
+#pragma unroll
+    for (int partner = 1; partner < 32; partner <<= 1) {
+        SparseMoeRankedValue merged[kSparseMoeTopK];
+#pragma unroll
+        for (int rank = 0; rank < kSparseMoeTopK; ++rank) {
+            const SparseMoeRankedValue mirror = run[kSparseMoeTopK - 1 - rank];
+            SparseMoeRankedValue other;
+            other.value  = __shfl_xor_sync(kFullWarpMask, mirror.value, partner);
+            other.id     = __shfl_xor_sync(kFullWarpMask, mirror.id, partner);
+            merged[rank] = sparse_moe_ranked_better(run[rank], other) ? run[rank] : other;
+        }
+        // The kept half is bitonic; three compare-exchange stages restore descending order.
+        //
+        // Written as selects, the same way sparse_moe_sort_eight_descending's compare_exchange is.
+        // This used to be `if (!better) { swap }`: a data-dependent branch per exchange, 12 per
+        // merge step and 60 across the five, on a kernel with one warp -- so no other warp ever
+        // covers a branch while it resolves. The sort was made branch-free for exactly this reason
+        // in #88; the merge that consumes its output never was. `(rank & stride) != 0` is still a
+        // plain `continue` because rank and stride are both compile-time after the unroll.
+#pragma unroll
+        for (int stride = kSparseMoeTopK / 2; stride > 0; stride >>= 1) {
+#pragma unroll
+            for (int rank = 0; rank < kSparseMoeTopK; ++rank) {
+                if ((rank & stride) != 0) { continue; }
+                const int partner_rank        = rank | stride;
+                const SparseMoeRankedValue a  = merged[rank];
+                const SparseMoeRankedValue b  = merged[partner_rank];
+                const bool keep               = sparse_moe_ranked_better(a, b);
+                merged[rank]                  = keep ? a : b;
+                merged[partner_rank]          = keep ? b : a;
+            }
+        }
+#pragma unroll
+        for (int rank = 0; rank < kSparseMoeTopK; ++rank) { run[rank] = merged[rank]; }
     }
+}
 
-    if (pkt->pts != AV_NOPTS_VALUE || pkt->dts != AV_NOPTS_VALUE)
-        return; /* Timestamp already set by depacketizer */
-    if (timestamp == RTP_NOTS_VALUE)
-        return;
-
-    if (s->last_sr.ntp_timestamp != AV_NOPTS_VALUE) {
-        if (rtp_set_prft(s, pkt, timestamp) < 0) {
-            av_log(s->ic, AV_LOG_WARNING, "rtpdec: failed to set prft");
+// One warp: the top K of the 256 router logits `scores` (larger first, lower id on ties) and
+// their softmax renormalized over the selection (alpha), the shared expert's sigmoid gate from
+// scores[256]. With `held` (the route bias, core/expert_route_bias.h), the top K by softmax
+// probability plus held.bias for a held expert, weighted as without.
+__device__ __forceinline__ void sparse_moe_select_warp(
+    const float* scores, int* ids, float* alpha, float* shared_scale, float* selected_logits,
+    const ExpertRouteBias& held, int routes, bool token_alpha = false) {
+    const int normalizer = token_alpha ? kSparseMoeTopK : routes;
+    const int choices = max(routes, normalizer);
+    const int lane = static_cast<int>(threadIdx.x) & 31;
+    SparseMoeRankedValue local[kSparseMoeTopK];
+#pragma unroll
+    for (int item = 0; item < kSparseMoeTopK; ++item) {
+        const int id = lane + item * 32;
+        local[item]  = {scores[id], id};
+    }
+    if (held.enabled()) {
+        float top = local[0].value;
+#pragma unroll
+        for (int item = 1; item < kSparseMoeTopK; ++item) { top = fmaxf(top, local[item].value); }
+        top       = warp_max(top);
+        float sum = 0.0f;
+#pragma unroll
+        for (int item = 0; item < kSparseMoeTopK; ++item) { sum += expf(local[item].value - top); }
+        sum = __shfl_sync(kFullWarpMask, warp_reduce_sum(sum), 0);
+#pragma unroll
+        for (int item = 0; item < kSparseMoeTopK; ++item) {
+            local[item].value =
+                expf(local[item].value - top) / sum + expert_route_bonus(held, local[item].id);
         }
     }
-
-    if (s->last_sr.ntp_timestamp != AV_NOPTS_VALUE && s->ic->nb_streams > 1) {
-        int64_t addend;
-        int32_t delta_timestamp;
-
-        /* compute pts from timestamp with received ntp_time */
-        /* Cast to int32_t to handle timestamp wraparound correctly */
-        delta_timestamp = (int32_t)(timestamp - s->last_sr.rtp_timestamp);
-        /* convert to the PTS timebase */
-        addend = av_rescale(s->last_sr.ntp_timestamp - s->first_rtcp_ntp_time,
-                            s->st->time_base.den,
-                            (uint64_t) s->st->time_base.num << 32);
-        pkt->pts = s->range_start_offset + s->rtcp_ts_offset + addend +
-                   delta_timestamp;
-        return;
-    }
-
-    if (!s->base_timestamp)
-        s->base_timestamp = timestamp;
-    /* assume that the difference is INT32_MIN < x < INT32_MAX,
-     * but allow the first timestamp to exceed INT32_MAX */
-    if (!s->timestamp)
-        s->unwrapped_timestamp += timestamp;
-    else
-        s->unwrapped_timestamp += (int32_t)(timestamp - s->timestamp);
-    s->timestamp = timestamp;
-    pkt->pts     = s->unwrapped_timestamp + s->range_start_offset -
-                   s->base_timestamp;
-}
-
-static int rtp_parse_packet_internal(RTPDemuxContext *s, AVPacket *pkt,
-                                     const uint8_t *buf, int len)
-{
-    unsigned int ssrc;
-    int payload_type, seq, flags = 0;
-    int ext, csrc;
-    AVStream *st;
-    uint32_t timestamp;
-    int rv = 0;
-
-    csrc         = buf[0] & 0x0f;
-    ext          = buf[0] & 0x10;
-    payload_type = buf[1] & 0x7f;
-    if (buf[1] & 0x80)
-        flags |= RTP_FLAG_MARKER;
-    seq       = AV_RB16(buf + 2);
-    timestamp = AV_RB32(buf + 4);
-    ssrc      = AV_RB32(buf + 8);
-    /* store the ssrc in the RTPDemuxContext */
-    s->ssrc = ssrc;
-
-    /* NOTE: we can handle only one payload type */
-    if (s->payload_type != payload_type)
-        return -1;
-
-    st = s->st;
-    // only do something with this if all the rtp checks pass...
-    if (!rtp_valid_packet_in_sequence(&s->statistics, seq)) {
-        av_log(s->ic, AV_LOG_ERROR,
-               "RTP: PT=%02x: bad cseq %04x expected=%04x\n",
-               payload_type, seq, ((s->seq + 1) & 0xffff));
-        return -1;
-    }
-
-    if (buf[0] & 0x20) {
-        int padding = buf[len - 1];
-        if (len >= 12 + padding)
-            len -= padding;
-    }
-
-    s->seq = seq;
-    len   -= 12;
-    buf   += 12;
-
-    len   -= 4 * csrc;
-    buf   += 4 * csrc;
-    if (len < 0)
-        return AVERROR_INVALIDDATA;
-
-    /* RFC 3550 Section 5.3.1 RTP Header Extension handling */
-    if (ext) {
-        if (len < 4)
-            return -1;
-        /* calculate the header extension length (stored as number
-         * of 32-bit words) */
-        ext = (AV_RB16(buf + 2) + 1) << 2;
-
-        if (len < ext)
-            return -1;
-        // skip past RTP header extension
-        len -= ext;
-        buf += ext;
-    }
-
-    if (s->handler && s->handler->parse_packet) {
-        rv = s->handler->parse_packet(s->ic, s->dynamic_protocol_context,
-                                      s->st, pkt, &timestamp, buf, len, seq,
-                                      flags);
-    } else if (st) {
-        if ((rv = av_new_packet(pkt, len)) < 0)
-            return rv;
-        memcpy(pkt->data, buf, len);
-        pkt->stream_index = st->index;
+    sparse_moe_sort_eight_descending(local);
+    if (routes == kSparseMoeTopK) {
+        sparse_moe_merge_ranked_runs(local);
+        if (lane == 0) {
+#pragma unroll
+            for (int rank = 0; rank < kSparseMoeTopK; ++rank) {
+                ids[rank]             = local[rank].id;
+                selected_logits[rank] = held.enabled() ? scores[local[rank].id] : local[rank].value;
+            }
+        }
     } else {
-        return AVERROR(EINVAL);
+        // Merge 32 sorted lists of eight. Each rank consumes only the winning lane's head.
+        for (int rank = 0; rank < choices; ++rank) {
+            SparseMoeRankedValue best = local[0];
+#pragma unroll
+            for (int offset = 16; offset > 0; offset >>= 1) {
+                const SparseMoeRankedValue other{
+                    __shfl_xor_sync(kFullWarpMask, best.value, offset),
+                    __shfl_xor_sync(kFullWarpMask, best.id, offset)};
+                if (sparse_moe_ranked_better(other, best)) { best = other; }
+            }
+            if (lane == rank) {
+                if (rank < routes) { ids[rank] = best.id; }
+                selected_logits[rank] = held.enabled() ? scores[best.id] : best.value;
+            }
+            if (local[0].id == best.id) {
+#pragma unroll
+                for (int i = 1; i < kSparseMoeTopK; ++i) { local[i - 1] = local[i]; }
+                local[kSparseMoeTopK - 1] = {-INFINITY, kSparseMoeExperts};
+            }
+        }
     }
+    __syncwarp();
 
-    // now perform timestamp things....
-    finalize_packet(s, pkt, timestamp);
-
-    return rv;
-}
-
-void ff_rtp_reset_packet_queue(RTPDemuxContext *s)
-{
-    while (s->queue) {
-        RTPPacket *next = s->queue->next;
-        av_freep(&s->queue->buf);
-        av_freep(&s->queue);
-        s->queue = next;
+    // The largest chosen logit: the first unless a route bias reordered them.
+    float top = selected_logits[0];
+    if (held.enabled()) {
+#pragma unroll
+        for (int rank = 1; rank < routes; ++rank) { top = fmaxf(top, selected_logits[rank]); }
     }
-    s->seq       = 0;
-    s->queue_len = 0;
-    s->prev_ret  = 0;
+    float exponential = 0.0f;
+    if (lane < choices) { exponential = expf(selected_logits[lane] - top); }
+    float denominator = warp_reduce_sum(lane < normalizer ? exponential : 0.0f);
+    denominator       = __shfl_sync(kFullWarpMask, denominator, 0);
+    if (lane < routes) { alpha[lane] = exponential / denominator; }
+    if (lane == 0) { *shared_scale = sigmoid(scores[kSparseMoeExperts]); }
 }
 
-static int enqueue_packet(RTPDemuxContext *s, uint8_t *buf, int len)
-{
-    uint16_t seq   = AV_RB16(buf + 2);
-    RTPPacket **cur = &s->queue, *packet;
-
-    /* Find the correct place in the queue to insert the packet */
-    while (*cur) {
-        int16_t diff = seq - (*cur)->seq;
-        if (diff < 0)
-            break;
-        cur = &(*cur)->next;
-    }
-
-    packet = av_mallocz(sizeof(*packet));
-    if (!packet)
-        return AVERROR(ENOMEM);
-    packet->recvtime = av_gettime_relative();
-    packet->seq      = seq;
-    packet->len      = len;
-    packet->buf      = buf;
-    packet->next     = *cur;
-    *cur = packet;
-    s->queue_len++;
-
-    return 0;
+__device__ __forceinline__ void sparse_moe_select_top8_warp(
+    const float* scores, int* ids, float* alpha, float* shared_scale, float* selected_logits,
+    const ExpertRouteBias& held = {}) {
+    sparse_moe_select_warp(scores, ids, alpha, shared_scale, selected_logits, held, kSparseMoeTopK);
 }
 
-static int has_next_packet(RTPDemuxContext *s)
-{
-    return s->queue && s->queue->seq == (uint16_t) (s->seq + 1);
-}
-
-int64_t ff_rtp_queued_packet_time(RTPDemuxContext *s)
-{
-    return s->queue ? s->queue->recvtime : 0;
-}
-
-static int rtp_parse_queued_packet(RTPDemuxContext *s, AVPacket *pkt)
-{
-    int rv;
-    RTPPacket *next;
-
-    if (s->queue_len <= 0)
-        return -1;
-
-    if (!has_next_packet(s)) {
-        int pkt_missed  = s->queue->seq - s->seq - 1;
-
-        if (pkt_missed < 0)
-            pkt_missed += UINT16_MAX;
-        av_log(s->ic, AV_LOG_WARNING,
-               "RTP: missed %d packets\n", pkt_missed);
-    }
-
-    /* Parse the first packet in the queue, and dequeue it */
-    rv   = rtp_parse_packet_internal(s, pkt, s->queue->buf, s->queue->len);
-    next = s->queue->next;
-    av_freep(&s->queue->buf);
-    av_freep(&s->queue);
-    s->queue = next;
-    s->queue_len--;
-    return rv;
-}
-
-static int rtp_parse_one_packet(RTPDemuxContext *s, AVPacket *pkt,
-                                uint8_t **bufptr, int len)
-{
-    uint8_t *buf = bufptr ? *bufptr : NULL;
-    int flags = 0;
-    uint32_t timestamp;
-    int rv = 0;
-
-    if (!buf) {
-        /* If parsing of the previous packet actually returned 0 or an error,
-         * there's nothing more to be parsed from that packet, but we may have
-         * indicated that we can return the next enqueued packet. */
-        if (s->prev_ret <= 0)
-            return rtp_parse_queued_packet(s, pkt);
-        /* return the next packets, if any */
-        if (s->handler && s->handler->parse_packet) {
-            /* timestamp should be overwritten by parse_packet, if not,
-      
+} // namespace ninfer::ops::detail

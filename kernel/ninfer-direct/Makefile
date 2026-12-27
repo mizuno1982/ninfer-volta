@@ -1,1 +1,33 @@
-:610884,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":6870269952,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_owners_degraded":0,"shared_owners_evicted":0,"spill_pages":0},"salvage":{"published":0},"selections":{"private_endpoint":0,"private_long_anchor":0,"private_response_replay":0,"private_turn_closure":0,"reused_prompt_tokens":0,"root":0,"shared_stable_prefix":0},"state_operations":{"forks":0,"moves":0,"restores":0},"state_transfers":{"d2d":{"bytes":0,"count":0,"seconds":0.0},"d2h":{"bytes":0,"count":0,"seconds":0.0},"h2d":{"bytes":0,"count":0,"seconds":
+# SPDX-License-Identifier: GPL-2.0-only
+# Builds ninfer_pin.ko and ninfer_p2p.ko for the running kernel (or KDIR):
+#   make -C kernel/ninfer-direct
+# ninfer_pin calls the NVIDIA driver. With the driver's Module.symvers (NV_SYMVERS, or found in
+# the DKMS tree) modpost checks those calls; without it they resolve when the module loads.
+
+ifneq ($(KERNELRELEASE),)
+
+obj-m := ninfer_pin.o ninfer_p2p.o
+
+else
+
+KDIR ?= /lib/modules/$(shell uname -r)/build
+NV_SYMVERS ?= $(firstword $(wildcard \
+	/var/lib/dkms/nvidia/*/build/Module.symvers \
+	/var/lib/dkms/nvidia*/*/$(shell uname -r)/*/Module.symvers \
+	/usr/src/nvidia-*/Module.symvers))
+
+ifneq ($(NV_SYMVERS),)
+EXTRA := KBUILD_EXTRA_SYMBOLS=$(NV_SYMVERS)
+else
+EXTRA := KBUILD_MODPOST_WARN=1
+endif
+
+all:
+	$(MAKE) -C $(KDIR) M=$(CURDIR) $(EXTRA) modules
+
+clean:
+	$(MAKE) -C $(KDIR) M=$(CURDIR) clean
+
+.PHONY: all clean
+
+endif

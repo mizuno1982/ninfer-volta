@@ -1,2 +1,29 @@
-serve-1-1797949847401008","throughput_tokens_per_second":{"decode":0.0,"prefill":4096.189485629416},"timestamp_unix_ms":1797950075162,"tokens":{"committed_decode":0,"computed_prefill":4096}}
-{"artifact_type":"ninfer_serve_request_log","context_cache":{"actual_transfer_seconds":0.0,"backend_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"captures":{"aborted":0,"completed":0,"skipped":0},"last_selection":{"frontier_tokens":0},"main_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"occupancy":{"device_backend_kv_lease_pages":0,"device_backend_kv_pages":0,"device_kv_tokens":828400,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":8581545984,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_owners_degraded":0,"shared_owners_evicted":0,"sp
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Unpacks llama.cpp's released WebUI into a directory for -DNINFER_WEBUI_DIR. The build itself never
+# downloads anything, so offline and hermetic builds stay that way unless this is run first.
+#
+#   fetch-webui.sh [tag] [dir]
+#
+# tag defaults to the release below; dir defaults to third_party/webui/<tag> (ignored by git).
+
+tag=${1:-b11165}
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+dir=${2:-$root/third_party/webui/$tag}
+url="https://github.com/ggml-org/llama.cpp/releases/download/$tag/llama-$tag-ui.tar.gz"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+# GitHub's release downloads answer with an HTTP error (504, or 618 on 2026-12-01) for minutes now
+# and then, which plain --retry does not retry: every error is retried, 1 s, 2 s, 4 s ... apart, for
+# up to about seven minutes.
+curl -fL --retry 9 --retry-all-errors --retry-max-time 420 -o "$tmp/ui.tar.gz" "$url"
+mkdir -p "$dir"
+tar -xzf "$tmp/ui.tar.gz" -C "$dir"
+index="$(find "$dir" \( -name index.html -o -name index.html.gz \) -print | head -n 1)"
+if [[ -z "$index" ]]; then
+  printf 'no index.html in %s\n' "$url" >&2
+  exit 1
+fi
+printf 'configure with -DNINFER_WEBUI_DIR=%s\n' "$(dirname -- "$index")"

@@ -1,1 +1,5 @@
-ure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_
+#!/usr/bin/env bash
+# Package the configured Linux build with CUDA, architecture and commit labels.
+set -euo pipefail
+repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+exec python3.11 "$repo_root/scripts/package-linux-release.py"

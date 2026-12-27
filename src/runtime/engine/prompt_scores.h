@@ -1,60 +1,54 @@
-(p.out));
-        });
-    CHECK(cudaGetLastError());
-    const double ops   = 2.0 * p.n * p.k * p.tokens;
-    const double total = t.quantise + t.gemm;
-    std::printf("  %-26s %8.1f %9.1f %9.1f %7.1f %8.2fx %9.2e\n", name, t.quantise, t.gemm, total,
-                ops / t.gemm / 1e6, p.baseline_us / total, relative_l2(p.out, *p.reference));
-}
+#pragma once
 
-void sweep(const Problem& p) {
-    //          WM WN MT NT ST  scale     MINB ABL
-    run_variant<2, 2, 4, 4, 2, kPerGroup, 3, 8>(p); // 128 x  64, 4 warps, three blocks
-    run_variant<2, 2, 4, 4, 2, kPerGroup, 3>(p);
-    run_variant<2, 2, 4, 4, 2, kPerToken, 3, 8>(p);
-    run_variant<2, 2, 4, 4, 2, kPerToken, 3>(p);
-    run_variant<2, 2, 4, 4, 2, kPerToken, 3, 1>(p);
-    run_variant<2, 2, 4, 4, 2, kPerToken, 3, 2>(p);
-    run_variant<2, 2, 4, 4, 2, kPerToken, 3, 7>(p);
-    run_variant<2, 2, 4, 4, 3, kPerGroup, 2>(p);    // two blocks
-    run_variant<2, 2, 4, 4, 3, kPerToken, 2>(p);
-    run_variant<4, 2, 2, 4, 2, kPerGroup, 3>(p);    // 128 x  64, 8 warps, three blocks
-    run_variant<4, 2, 2, 4, 2, kPerToken, 3>(p);
-    run_variant<2, 4, 4, 2, 2, kPerGroup, 3>(p);    // 128 x  64, 8 warps of 64 x 16
-}
+#include "core/arena.h"
+#include "core/device_buffer.h"
+#include "core/pinned_memory.h"
+#include "core/tensor.h"
+#include "ninfer/base.h"
+#include "runtime/contract/execution.h"
 
-} // namespace
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
 
-int main(int argc, char** argv) {
-    std::vector<int> token_counts;
-    bool shipped_only = false; // --shipped: time the installed routes, skip the sweep
-    for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--shipped") {
-            shipped_only = true;
-        } else {
-            token_counts.push_back(std::atoi(argv[i]));
-        }
-    }
-    if (token_counts.empty()) { token_counts = {1024, 2048, 4096}; }
+#include <cuda_runtime.h>
 
-    cudaDeviceProp prop{};
-    CHECK(cudaGetDeviceProperties(&prop, 0));
-    constexpr std::size_t kFlushBytes = 128u << 20;
-    void* flush                       = nullptr;
-    CHECK(cudaMalloc(&flush, kFlushBytes));
-    Timer timer(flush, kFlushBytes);
-    std::printf("GPU: %s  sm_%d%d, %d SMs; microseconds, median of 9, L2 flushed\n", prop.name,
-                prop.major, prop.minor, prop.multiProcessorCount);
+namespace ninfer::runtime {
 
-    struct Shape {
-        const char* name;
-        int n;
-        int k;
-    };
-    const Shape shapes[] = {{"mlp/gate_up", 34816, 5120},
-                            {"mlp/down", 5120, 17408},
-                            {"gdn/value_z", 12288, 5120}};
+// Teacher-forced prompt records (ExecutionOptions::prompt_logprobs). A prompt step that keeps the
+// logits of each of its tokens hands them here: column j holds the distribution after the step's
+// token j and so predicts the prompt token after it. A record holds what a generated token's
+// record would from the same logits under the greedy sampling config (temperature 1, no penalties,
+// no mask): the kMaximumTokenLogprobs most likely tokens with their log probabilities
+// (ops::logprob_topk), and the predicted token's own, from that top set when it is there and
+// otherwise its logit less the column's log-sum-exp (ops::target_logprobs). A predicted token
+// outside the token domain, or whose logit is -inf, has kLogprobSentinel. A core or Program holds
+// one only with EngineOptions::prompt_logprobs.
+class PromptScores {
+public:
+    // Buffers for calls of up to `columns` logits columns over a `domain`-token vocabulary.
+    PromptScores(std::uint32_t columns, std::int32_t domain);
 
-    std::mt19937_64 rng(20260923);
-    for (const Shape& shape : shapes) {
-        const std::size_t code_bytes = st
+    [[nodiscard]] std::uint32_t columns() const noexcept { return columns_; }
+
+    // The first prompt token's record: no position predicts it, so its log probability is NaN and
+    // it has no alternatives (top ids -1, values -inf).
+    [[nodiscard]] static RawTokenLogprob first(TokenId token);
+
+    // Appends to `out` the records of `predicted`, the tokens that columns [0, predicted.size())
+    // of `logits` (BF16 or FP32 [physical_rows, columns]) predict, a call of columns() at a time.
+    // Enqueues its work on `stream` and waits for it.
+    void read(const Tensor& logits, std::span<const TokenId> predicted, cudaStream_t stream,
+              std::vector<RawTokenLogprob>& out);
+
+private:
+    std::uint32_t columns_ = 0;
+    std::int32_t domain_   = 0;
+    DeviceBuffer config_, active_, targets_, top_ids_, top_values_, lse_, target_values_;
+    // Per call: the targets, then the top ids, the top values and the targets' log probabilities.
+    std::unique_ptr<PinnedHostBuffer> host_;
+    std::unique_ptr<WorkspaceArena> workspace_;
+};
+
+} // namespace ninfer::runtime

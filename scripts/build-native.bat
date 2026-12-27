@@ -1,2 +1,61 @@
-ending":0,"decode_ready":0,"materializing":0,"prefilling":2,"running":2,"terminal_pending":0,"waiting":0},"schema_version":30,"server_instance_id":"serve-1-1797949847401008","throughput_tokens_per_second":{"decode":0.0,"prefill":4090.391868229065},"timestamp_unix_ms":1797950039163,"tokens":{"committed_decode":0,"computed_prefill":4096}}
-{"artifact_type":"ninfer_serve_request_log","context_cache":{"actual_transfer_seconds":0.0,"backend_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"captures":{"aborted":0,"completed":0,"skipped":0},"last_selection":{"frontier_tokens":0},"main_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"occupancy":{"device_backend_kv_lease_pages":0,"device_backend_kv_pages":0,"device_kv_tokens":693104,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":8589934592,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections":0,"partial_tail_cow_pages":0,"private_owners_degraded":0,"private_owners_demoted":0,"private_owners_evicted":0,"search_budget_exhaustions":0,"searches":0,"shared_owners_degraded":0,"shared_owners_evicted":0,"spill_pages":0},"salvage":{"published":0},"selections":{"private_endpoint":0,"private_long_anchor":0,"private_response_replay":0,"private_turn_closure":0,"reused_prompt_tokens":0,"root":0,"shared_stable_prefix":0},"state_operations":{"forks":0,"moves":0,"restores":0},"state_transfers":{"d2d":{"bytes":0,"count":0,"seconds":0.0},"d2h":{"bytes":0,"count":0,"seconds":0.0},"h2d":{"bytes":0,"count":0,"seconds":0.0}}},"decode_batch":{"average_size":null,"rounds":0,"row_rounds":0},"engine_recoveries":0,"event":"throughput","host_work":{"decode_device_wait_microseconds_per_round":null,"decode_host_microseconds_per_round":null,"decode_host_microseconds_per_row_round":null,"detail_invocations":{"admission_policy":0,"context_progress":0,"stats_publication":0},"detail_microseconds_per_invocation":{"admission_policy":null,"context_progress":null,"stats_publication":null},"detail_subset_seconds":{"admission_policy":0.0,"context_progress":0.0,"stats_publication":0.0},"device_wait_seconds":0.0,"elapsed_seconds":{"engine_boundary":0.0,"engine_commit_output":0.0,"engine_maintenance":0.0,"program_post":0.0,"program_submit":0.0,"total":0.0},"units":{"control":0,"prefill":0},"work_class_seconds":{"control_device_wait":0.0,"control_host":0.0,"decode_device_wait":0.0,"decode_host":0.0,"prefill_device_wait":0.0,"prefill_host":0.0}},"interval_seconds":0.999496823,"ngram_table":{"batches":1,"read_latency_us":{"p50":8192,"p99":8192},"read_seconds":0.005072438999999873,"resident_rows":0,"rows":65536,"stall_seconds":2.047999994828076e-06,"stalls":1},"scheduler":{"capture_pending":0,"decode_ready":0,"materializing":0,"prefilling":2,"running":2,"terminal_pending":0,"waiting":0},"schema_version":30,"serv
+@echo off
+setlocal
+REM Native MSVC + CUDA build against a prebuilt vcpkg triplet tree, without the vcpkg toolchain
+REM file: FFmpeg is found through cmake\FindFFMPEG.cmake and CMAKE_PREFIX_PATH in the tree this
+REM script passes as NINFER_VCPKG_TREE. That tree is NINFER_VCPKG_TREE when it is set; else the
+REM checkout's vcpkg_installed\<triplet> when it holds FFmpeg, which `vcpkg install` writes from
+REM vcpkg.json in manifest mode (the only mode of the vcpkg that Visual Studio bundles); else the
+REM classic tree NINFER_VCPKG_ROOT\installed\<triplet> of a standalone vcpkg. `configure` fetches
+REM the pinned Mbed TLS release archive (cmake\MediaSources.cmake) into NINFER_MEDIA_SOURCES,
+REM default third_party\media-sources, and the build compiles it. Every path below can be
+REM overridden from the environment.
+REM
+REM   scripts\build-native.bat configure
+REM   scripts\build-native.bat build
+REM   scripts\build-native.bat target ninfer-serve [more targets]
+if not defined NINFER_VCVARS set "NINFER_VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
+if not defined NINFER_GENERATOR set "NINFER_GENERATOR=Visual Studio 18 2026"
+if not defined NINFER_CUDA_PATH set "NINFER_CUDA_PATH=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4"
+if not defined NINFER_VCPKG_ROOT set "NINFER_VCPKG_ROOT=C:\vcpkg"
+if not defined NINFER_VCPKG_TRIPLET set "NINFER_VCPKG_TRIPLET=x64-windows"
+if not defined NINFER_CUDA_ARCH set "NINFER_CUDA_ARCH=120a"
+if not defined NINFER_BUILD_DIR set "NINFER_BUILD_DIR=build-windows"
+
+call "%NINFER_VCVARS%" >nul
+if errorlevel 1 exit /b 1
+set "CUDA_PATH=%NINFER_CUDA_PATH%"
+cd /d "%~dp0.."
+if not defined NINFER_VCPKG_TREE (
+  if exist "%CD%\vcpkg_installed\%NINFER_VCPKG_TRIPLET%\include\libavformat\avformat.h" (
+    set "NINFER_VCPKG_TREE=%CD%\vcpkg_installed\%NINFER_VCPKG_TRIPLET%"
+  ) else (
+    set "NINFER_VCPKG_TREE=%NINFER_VCPKG_ROOT%\installed\%NINFER_VCPKG_TRIPLET%"
+  )
+)
+
+if not defined NINFER_MEDIA_SOURCES set "NINFER_MEDIA_SOURCES=%CD%\third_party\media-sources"
+
+if "%1"=="configure" (
+  echo vcpkg tree: "%NINFER_VCPKG_TREE%"
+  cmake -DNINFER_MEDIA_SOURCES_DIR="%NINFER_MEDIA_SOURCES%" -DNINFER_MEDIA_SOURCES_ONLY=MBEDTLS ^
+    -P cmake\FetchMediaSources.cmake
+  if errorlevel 1 exit /b 1
+  cmake -S . -B "%NINFER_BUILD_DIR%" -G "%NINFER_GENERATOR%" -A x64 ^
+    -T "cuda=%CUDA_PATH%" ^
+    -DNINFER_VCPKG_TREE="%NINFER_VCPKG_TREE%" ^
+    -DNINFER_MEDIA_SOURCES_DIR="%NINFER_MEDIA_SOURCES%" ^
+    -DCMAKE_CUDA_ARCHITECTURES=%NINFER_CUDA_ARCH% ^
+    -DBUILD_TESTING=ON
+) else if "%1"=="build" (
+  cmake --build "%NINFER_BUILD_DIR%" --config Release --parallel
+) else if "%1"=="target" (
+  if "%2"=="" (
+    echo usage: build-native.bat target ^<target^> [^<target^> ...]
+    exit /b 2
+  )
+  for /f "tokens=1,*" %%a in ("%*") do cmake --build "%NINFER_BUILD_DIR%" --config Release --parallel --target %%b
+) else (
+  echo usage: build-native.bat configure^|build^|target ^<target^>...
+  exit /b 2
+)
+exit /b %errorlevel%

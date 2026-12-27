@@ -1,2 +1,64 @@
-te_endpoint":0,"private_long_anchor":0,"private_response_replay":0,"private_turn_closure":0,"reused_prompt_tokens":0,"root":0,"shared_stable_prefix":0},"state_operations":{"forks":0,"moves":0,"restores":0},"state_transfers":{"d2d":{"bytes":0,"count":0,"seconds":0.0},"d2h":{"bytes":0,"count":0,"seconds":0.0},"h2d":{"bytes":0,"count":0,"seconds":0.0}}},"decode_batch":{"average_size":null,"rounds":0,"row_rounds":0},"engine_recoveries":0,"event":"throughput","host_work":{"decode_device_wait_microseconds_per_round":null,"decode_host_microseconds_per_round":null,"decode_host_microseconds_per_row_round":null,"detail_invocations":{"admission_policy":0,"context_progress":0,"stats_publication":0},"detail_microseconds_per_invocation":{"admission_policy":null,"context_progress":null,"stats_publication":null},"detail_subset_seconds":{"admission_policy":0.0,"context_progress":0.0,"stats_publication":0.0},"device_wait_seconds":0.0,"elapsed_seconds":{"engine_boundary":0.0,"engine_commit_output":0.0,"engine_maintenance":0.0,"program_post":0.0,"program_submit":0.0,"total":0.0},"units":{"control":0,"prefill":0},"work_class_seconds":{"control_device_wait":0.0,"control_host":0.0,"decode_device_wait":0.0,"decode_host":0.0,"prefill_device_wait":0.0,"prefill_host":0.0}},"interval_seconds":0.999981301,"ngram_table":{"batches":1,"read_latency_us":{"p50":8192,"p99":8192},"read_seconds":0.005383685999999832,"resident_rows":0,"rows":65536,"stall_seconds":2.047999994828076e-06,"stalls":1},"scheduler":{"capture_pending":0,"decode_ready":0,"materializing":0,"prefilling":2,"running":2,"terminal_pending":0,"waiting":0},"schema_version":30,"server_instance_id":"serve-1-1797949847401008","throughput_tokens_per_second":{"decode":0.0,"prefill":4096.076592536204},"timestamp_unix_ms":1797950023162,"tokens":{"committed_decode":0,"computed_prefill":4096}}
-{"artifact_type":"ninfer_serve_request_log","context_cache":{"actual_transfer_seconds":0.0,"backend_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"captures":{"aborted":0,"completed":0,"skipped":0},"last_selection":{"frontier_tokens":0},"main_kv_transfers":{"d2d":{"bytes":0,"pages":0,"seconds":0.0},"d2h":{"bytes":0,"pages":0,"seconds":0.0},"h2d":{"bytes":0,"pages":0,"seconds":0.0}},"occupancy":{"device_backend_kv_lease_pages":0,"device_backend_kv_pages":0,"device_kv_tokens":631364,"device_main_kv_lease_pages":0,"device_main_kv_pages":0,"device_state_slots":0,"host_kv_bytes":6870269952,"host_state_slots":0,"shared_active_references":0},"pressure":{"checkpoints_dropped":0,"historical_fork_hits":0,"maximal_fallback_selections"
+/* SPDX-License-Identifier: (GPL-2.0-only WITH Linux-syscall-note) OR Apache-2.0 */
+/*
+ * The ioctl interface of ninfer_pin and ninfer_p2p, NInfer's direct expert reads: an NVMe drive
+ * writes routed experts straight into a window of GPU memory.
+ *
+ * NInfer's user-space side (src/core/expert_direct.cpp) includes this header; a change
+ * here changes both, and NINFER_DIRECT_ABI with them.
+ */
+#ifndef NINFER_DIRECT_UAPI_H
+#define NINFER_DIRECT_UAPI_H
+
+#include <linux/ioctl.h>
+#include <linux/types.h>
+
+#define NINFER_DIRECT_ABI 1
+
+/*
+ * ninfer_pin, /dev/ninfer_pin: NINFER_PIN_HOLD pins `bytes` of GPU memory registered for
+ * third-party P2P access under `key` (an NV50_THIRD_PARTY_P2P registration of the calling
+ * process) into the GPU's BAR1, with nvidia_p2p_get_pages_persistent(), and keeps it pinned until
+ * the file is closed. One window per open file. `key` and `bytes` are multiples of 64 KiB.
+ *
+ * Out: `status` is the NVIDIA driver's return value (0 on success); `bus` the PCI bus address of
+ * the window's first byte; `pages` the count of 64 KiB pages; `contiguous` 1 when the pages lie
+ * at consecutive bus addresses, which ninfer_p2p requires.
+ */
+struct ninfer_pin_hold {
+    __u32 abi; /* in: NINFER_DIRECT_ABI */
+    __u32 reserved;
+    __u64 key;        /* in */
+    __u64 bytes;      /* in */
+    __s32 status;     /* out */
+    __u32 pages;      /* out */
+    __u64 bus;        /* out */
+    __u32 contiguous; /* out */
+    __u32 reserved2;
+};
+
+#define NINFER_PIN_HOLD _IOWR('N', 1, struct ninfer_pin_hold)
+
+/*
+ * ninfer_p2p, /dev/ninfer_p2p: NINFER_P2P_MAP hands the BAR1 range [bus, bus + bytes) of the GPU
+ * at PCI address domain:bus_number:devfn to the kernel's PCI peer-to-peer DMA layer and claims
+ * exactly the range's pages; a following mmap() of the whole range (offset 0, MAP_SHARED) maps
+ * them in order. An O_DIRECT read into that mapping is then written by the drive straight into
+ * the GPU's memory. One window per open file; the pages return when the mapping and the file
+ * close. `bus` and `bytes` are page aligned.
+ *
+ * Out: `status` 0 or a negative errno; `pages` the CPU pages claimed.
+ */
+struct ninfer_p2p_map {
+    __u32 abi;        /* in: NINFER_DIRECT_ABI */
+    __u32 domain;     /* in: the GPU's PCI domain */
+    __u32 bus_number; /* in: the GPU's PCI bus */
+    __u32 devfn;      /* in: the GPU's PCI_DEVFN(slot, function) */
+    __u64 bus;        /* in: the window's first bus address (NINFER_PIN_HOLD's `bus`) */
+    __u64 bytes;      /* in */
+    __s32 status;     /* out */
+    __u32 pages;      /* out */
+};
+
+#define NINFER_P2P_MAP _IOWR('N', 2, struct ninfer_p2p_map)
+
+#endif /* NINFER_DIRECT_UAPI_H */

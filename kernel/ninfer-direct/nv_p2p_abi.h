@@ -1,2 +1,50 @@
-rage":0.0,"reasoning_loop_detected":false,"reasoning_loop_thinking_tokens":0,"thinking_budget":null,"thinking_control_applied":false,"thinking_control_tokens":0,"tool_call_count":0,"tool_call_parse":{"duplicate_parameters_repaired":0,"empty_arguments_omitted":0,"fallback_reason":"none","forced_call_closed":false,"malformed_call_reported":false,"marker_seen":false,"recovered":false,"recovered_call_count":0,"recovered_from_reasoning":false,"schema_mismatch_arguments":0,"structured_call_count":0,"trailing_content_dropped":false}},"schema_version":30,"server_instance_id":"serve-1-1797949847401008","speculative":{"accepted_per_position":[44],"accepted_tokens":44,"backend":"mtp","draft_window":1,"drafted_tokens":62,"fallback_steps":0,"ngram_accepted_tokens":0,"ngram_archive":{"bound":false,"enabled":false,"generation":0,"published":false,"sampling_seed":null,"session_bytes":0,"sources":0,"total_bytes":0},"ngram_archive_accepted_tokens":0,"ngram_archive_drafted_tokens":0,"ngram_archive_rounds":0,"ngram_drafted_tokens":0,"ngram_rounds":0,"rounds":62},"timestamp_unix_ms":1797950030533,"timings_seconds":{"decode":2.115839614,"prefill":62.06109068,"prepare":0.088614112,"total":64.849666256,"ttft":62.73372786,"vision":0.0},"vision_overlay":{"evict_seconds":0.0,"evicted_bytes":0,"exclusive_windows":0,"restore_seconds":0.0,"staged_bytes":0,"window_seconds":0.0,"windows":0}}
-{"artifact_type":"ninfer_serve_request_log","event":"request_start","preparation_seconds":{"acquisition":2.5188e-05,"built_patch_bytes":0,"cache_hits":0,"cache_misses":0,"media_bytes":0,"media_items":0,"media_preprocess":0.0,"media_preprocess_work":0.
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * The part of the NVIDIA driver's third-party P2P interface ninfer_pin calls: the persistent
+ * page-table calls and the page table they fill, as NVIDIA's nv-p2p.h declares them (MIT,
+ * open-gpu-kernel-modules; the same in drivers 595 and 620). nvidia.ko exports both calls.
+ */
+#ifndef NINFER_NV_P2P_ABI_H
+#define NINFER_NV_P2P_ABI_H
+
+#include <linux/types.h>
+
+enum nvidia_p2p_page_size_type {
+    NVIDIA_P2P_PAGE_SIZE_4KB = 0,
+    NVIDIA_P2P_PAGE_SIZE_64KB,
+    NVIDIA_P2P_PAGE_SIZE_128KB,
+    NVIDIA_P2P_PAGE_SIZE_COUNT
+};
+
+struct nvidia_p2p_page {
+    uint64_t physical_address;
+
+    union nvidia_p2p_request_registers {
+        struct {
+            uint32_t wreqmb_h;
+            uint32_t rreqmb_h;
+            uint32_t rreqmb_0;
+            uint32_t reserved[3];
+        } fermi;
+    } registers;
+};
+
+/* A table whose major version (the upper 16 bits) is this one's lays out as below. */
+#define NVIDIA_P2P_PAGE_TABLE_VERSION 0x00020000
+#define NINFER_NV_P2P_MAJOR(version)  ((version) >> 16)
+
+struct nvidia_p2p_page_table {
+    uint32_t version;
+    uint32_t page_size; /* enum nvidia_p2p_page_size_type */
+    struct nvidia_p2p_page** pages;
+    uint32_t entries;
+    uint8_t* gpu_uuid;
+    uint32_t flags;
+};
+
+int nvidia_p2p_get_pages_persistent(uint64_t virtual_address, uint64_t length,
+                                    struct nvidia_p2p_page_table** page_table, uint32_t flags);
+int nvidia_p2p_put_pages_persistent(uint64_t virtual_address,
+                                    struct nvidia_p2p_page_table* page_table, uint32_t flags);
+
+#endif /* NINFER_NV_P2P_ABI_H */

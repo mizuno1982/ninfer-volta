@@ -1,54 +1,46 @@
-       (const uint8_t**)oggstream->header, oggstream->header_len) < 0) {
-                av_log(s, AV_LOG_ERROR, "Extradata corrupted\n");
-                oggstream->header[1] = NULL;
-                return AVERROR_INVALIDDATA;
-            }
+#pragma once
 
-            p = ogg_write_vorbiscomment(7, s->flags & AVFMT_FLAG_BITEXACT,
-                                        &oggstream->header_len[1], &st->metadata,
-                                        framing_bit, NULL, 0);
-            oggstream->header[1] = p;
-            if (!p)
-                return AVERROR(ENOMEM);
+// The INT8-family small-T partial launches the host router (int8/small_t_dispatch.cpp) calls. Each
+// instantiation compiles in a unit of its own, generated per tier, query width, geometry and input
+// (kernel_unit.cu.in): an edit of one tier's launch or of the routing compiles no other kernel,
+// and the tiers compile in parallel.
 
-            bytestream_put_byte(&p, header_type);
-            bytestream_put_buffer(&p, cstr, 6);
+#include "ops/softmax_attention/dense/causal_cache/cache_input.h"
+#include "ops/softmax_attention/dense/causal_cache/int8/coding.h"
+#include "ops/softmax_attention/dense/causal_cache/int8/small_t_tier.h"
+#include "ops/softmax_attention/dense/causal_cache/small_t_partial_launch.h"
 
-            if (st->codecpar->codec_id == AV_CODEC_ID_THEORA) {
-                int den = AV_RB32(oggstream->header[0] + 22), num = AV_RB32(oggstream->header[0] + 26);
-                /* Make sure to use time base stored in the Theora stream header to write
-                   correct timestamps */
-                if (st->time_base.num != num || st->time_base.den != den) {
-                    av_log(s, AV_LOG_DEBUG, "Changing time base from %d/%d to %d/%d\n",
-                           st->time_base.num, st->time_base.den, num, den);
-                    avpriv_set_pts_info(st, 64, num, den);
-                }
-                /** KFGSHIFT is the width of the less significant section of the granule position
-                    The less significant section is the frame count since the last keyframe */
-                oggstream->kfgshift = ((oggstream->header[0][40]&3)<<3)|(oggstream->header[0][41]>>5);
-                oggstream->vrev = oggstream->header[0][9];
-                av_log(s, AV_LOG_DEBUG, "theora kfgshift %d, vrev %d\n",
-                       oggstream->kfgshift, oggstream->vrev);
-            }
-        }
-    }
+#include <cstdint>
 
-    return 0;
-}
+namespace ninfer::ops::detail {
 
-static int ogg_write_header(AVFormatContext *s)
-{
-    OGGStreamContext *oggstream = NULL;
-    int i, j;
+// A partial launch with the INT8 family's own choices, which the router made at run time.
+struct SmallTI8Launch : SmallTPartialLaunch {
+    // Splits per full wave of a single-row launch (causal_small_t_active_splits), or zero.
+    std::int32_t wave_splits = 0;
+    CausalI8Coding coding    = CausalI8Coding::Int8;
+    // FP16 sums of each key tile's PV products (the device profile's "attn_pv_f16").
+    bool pv_f16 = false;
+    // Load the unit's CUDA module and return without a launch; every other field is unread.
+    bool load_module_only = false;
+};
 
-    for (j = 0; j < s->nb_streams; j++) {
-        oggstream = s->streams[j]->priv_data;
-        ogg_buffer_data(s, s->streams[j], oggstream->header[0],
-                        oggstream->header_len[0], 0, 1);
-        oggstream->page.flags |= 2; // bos
-        ogg_buffer_page(s, oggstream);
-    }
-    for (j = 0; j < s->nb_streams; j++) {
-        AVStream *st = s->streams[j];
-        oggstream = st->priv_data;
-   
+// The tiled kernel at one tier (int8/small_t_tiled.cuh). Defined for the tiers
+// small_t_i8_tier_built() lists for the geometry and the launch's row tiles.
+template <typename Geometry, int TokenTile, typename CacheInput, SmallTI8Tier Tier>
+void launch_small_t_i8_tiled(const SmallTI8Launch& launch, CacheInput input);
+
+// The pipelined kernel (int8/small_t_pipelined_launch.cuh): INT8 keys and values, six query heads
+// per KV head.
+template <typename Geometry, int TokenTile, typename CacheInput>
+void launch_small_t_i8_pipelined(const SmallTI8Launch& launch, CacheInput input);
+
+// Pascal's kernel for every INT8-family coding (sm60/small_t_launch.cuh), in builds with sm_60/61.
+template <typename Geometry, typename CacheInput>
+void launch_small_t_i8_sm60(const SmallTI8Launch& launch, CacheInput input);
+
+// Volta's kernel for every INT8-family coding (int8/small_t_sm70_launch.cuh), in builds with sm_70.
+template <typename Geometry, int TokenTile, typename CacheInput>
+void launch_small_t_i8_sm70(const SmallTI8Launch& launch, CacheInput input);
+
+} // namespace ninfer::ops::detail
