@@ -68,6 +68,7 @@ add_library(ninfer_core STATIC
   paged_kv_cache.cpp
   kv_expert_loan.cpp
   workspace_expert_loan.cpp
+  prompt_span.cpp
   linear_attention_state.cpp
   layout.cpp
   tensor.cpp
