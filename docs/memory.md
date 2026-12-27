@@ -78,9 +78,10 @@ A value that is not a whole number of seconds fails startup.
 
 ## Context and memory
 
-The registered model IDs have a native context limit of 262,144 tokens. `--max-context` accepts up
-to four times that, 1,048,576 tokens, with plain RoPE or YaRN (`--rope-yarn`) past the native
-window. Every family rotates by the exact product of a position and its FP32 frequency, which a
+The Qwen models and Gemma 4 have a native context limit of 262,144 tokens, and their
+`--max-context` goes up to four times that, 1,048,576 tokens, with plain RoPE or YaRN
+(`--rope-yarn`) past the native window. Mistral 5 Nano's native limit is 1,048,576 tokens. It and
+Muse Glimmer refuse a context past their native window. Every family rotates by the exact product of a position and its FP32 frequency, which a
 rounded FP32 product misses by up to 0.03 radians at a million positions. What fits depends on the
 card, the artifact, the media workload, the output budget and the KV format. The artifact describes
 its model configuration and weight representations;
@@ -160,12 +161,15 @@ each device free for the kernels CUDA loads on their first launch. `--kv-capacit
 selected weights, measures the remaining GPU memory, and directly chooses the largest legal page
 capacity for the complete enabled runtime layout. This includes the selected speculative backend,
 fixed sequence state, unified workspace, and CUDA Graph allowance, while leaving the default 1 GiB
-automatic headroom unallocated. The allowance prices each MTP or DFlash graph class at 24 MiB per 64
-text layers on compute 8.6 (RTX 30 series) and 12.0 (RTX 50 series, RTX PRO 6000 Blackwell), from
-startup measurements of at most 14.5 MiB a class; other cards keep 64 to 96 MiB a class. Qwen3.8-27B
-with `rk8v4` KV on an RTX 3090 holds 250,368 KV tokens instead of 142,464 with DFlash2 5 and four
-requests, and 353,536 instead of 328,704 with MTP 3; an RTX 5070 Ti now starts MTP 3 with four
-requests at `--max-context 40960`. It does not probe allocations or resize the pool at request time.
+automatic headroom unallocated. The allowance prices each MTP or DFlash graph class per 64 text
+layers above what the captures at startup took on each architecture, which differs by driver:
+6 MiB on compute 12.0 (RTX 50 series, RTX PRO 6000 Blackwell), 16 MiB on 8.0, 8.6 and 8.9
+(A100, RTX 30 and RTX 40 series), 16 MiB on 7.5 (Turing) beside 64 MiB with the first graph, and on
+7.0 (Volta) 12 MiB for up to four requests in a round and 40 MiB for more. Pascal, not measured,
+keeps 64 to 96 MiB a class. Drafts that the Engine chose without `--spec` for several requests give
+way when they would leave the pool less than half of the tokens it holds without them and less than
+every request's whole context: the Engine warns with both sizes and loads again without drafts, which
+`--spec mtp` keeps. It does not probe allocations or resize the pool at request time.
 The single-request CLI normally leaves the option omitted so it follows
 `--max-context`; the distinction matters primarily to a concurrent Engine or server.
 
@@ -173,15 +177,16 @@ The single-request CLI normally leaves the option omitted so it follows
 
 With host or disk experts, the sequences of Mistral 5 Nano, Flint, Gemma 4, DeepSeek-V4.1 and
 Inkling 2 map their attention caches only as far as each position reaches, beside an expert cache
-that gives experts back to make room and takes the room back when a sequence ends. Where the caches
-of all sequences cannot reach `--max-context` even with the narrowest prompt chunk, but one whole
-context fits, the sequences share the room there is. A warning names the positions they share. A
-request holds the rows of its prompt, output limit and drafts while it runs and waits in the queue
-while they do not fit; idle sequences give theirs back, least recently used first and the request's
-own sequence last, after the [context cache](https://iamwavecut.github.io/ninfer-all/docs/context-cache.html)
-takes their state. No running request is stopped for another. Drafts chosen without `--spec` that
-do not fit give way first. `--expert-cache-mib N` reserves every sequence's whole context instead,
-and `--kv-page-budget N` uses the pool below.
+that gives experts back to make room and, once they hold less than a growth needs, its second layer
+bank. It takes both back when enough memory is free again. Where the caches of all sequences cannot
+reach `--max-context` even with the narrowest prompt chunk, but one whole context fits, the
+sequences share the room there is. A warning names the positions they share. A request holds the
+rows of its prompt, output limit and drafts while it runs and waits in the queue while they do not
+fit; idle sequences give theirs back, least recently used first and the request's own sequence last,
+after the [context cache](https://iamwavecut.github.io/ninfer-all/docs/context-cache.html) takes
+their state. No running request is stopped for another. Drafts chosen without `--spec` that do not
+fit give way first. `--expert-cache-mib N` reserves every sequence's whole context instead, and
+`--kv-page-budget N` uses the pool below.
 
 Sequences with host experts on an RTX 4090 that did not start before:
 
@@ -256,14 +261,19 @@ sequence's whole context keeps the contexts apart. This needs two or more sequen
 
 `ninfer-serve MODEL [options] --memory-plan` answers whether a configuration fits before a start:
 it prints the devices' memory, the pinned host memory and the capacity lines of a normal start, and
-exits. The status is 0 when the server would start with these options; otherwise the command prints the error
-of that start and exits with 1. It does not listen on the port, write a cache or slot file, or
+exits. Status 0 means the plan fit at that time. A failed plan prints its error and exits with 1. It does not listen on the port, write a cache or slot file, or
 record an expert profile.
 
 The figures come from the start itself: the engine allocates every weight, cache, workspace and
 graph on the devices, with zeros in place of the weights. So the plan needs the card, its free
 memory and, with host experts, the pinned host memory. Stop another server on the same card first,
 or the plan shows what is left beside it. Only the weights and the n-gram rows are not read.
+
+A later process can see different free memory and transfer rates. With host or disk experts,
+Mistral 5 and DeepSeek-V4.1 measure the median of three host transfers on each GPU when the
+caches cannot hold all experts. When they can, only device copy speed matters. To compare
+the same placement in both processes, supply the same `--tensor-split` weights to both.
+For example, `--tensor-split 186,326` assigns 186 of 512 experts to the first of two GPUs.
 
 With Qwen4-35B-A3B on a Tesla V100 (32 GB), the plan printed the figures of the start in all six
 configurations:
@@ -298,7 +308,7 @@ before the current one stay INT8, so what the model reads most loses least.
 | `sk4v2` | 4 / 2 | 214 | -24% |
 | `sk2v2` | 2 / 2 | 150 | -46% |
 
-Each sequence state also holds its INT8 rows: 129 KiB a layer and KV head, 8.3 MiB in all on
+Each sequence state also holds its INT8 rows: 129 KiB a layer and KV head, 8.1 MiB in all on
 Qwen3.8-27B (16 layers of 4 KV heads).
 
 Measured with Qwen3.8-27B GSQ-RCO IQ3_S on an RTX 3090, one run each (2026-12-16). The perplexities
@@ -326,6 +336,10 @@ formats on your own prompts first.
 
 On Qwen4-35B-A3B UD-IQ1_S (RTX 3090, device experts, 6,000-token prompts, no drafts) one request
 decodes at 179 tok/s with `sk4v4` or `sk2v2` and 185 with `int8`, and four at 399, 398 and 389 in all.
+
+Qwen3.6-35B-A3B on an RTX 5080 16 GB, experts in host memory behind a 3 GiB cache, the default drafts:
+the KV cache holds 974,272 tokens with `sk4v4` and 266,816 with `bf16`; a prompt of 69,931 tokens has
+its first token after 7.4 s and 8.7 s and decodes at 176 and 148 tok/s (December 26, one run each).
 
 Qwen3.5-core models, Flash-Next, Edge0, Qwen4, Flint and Inkling 2 take the three formats, with one
 or many requests, speculation, the context cache, pipeline stages and tensor parallelism by heads. An

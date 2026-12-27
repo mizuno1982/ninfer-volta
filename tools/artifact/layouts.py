@@ -8,7 +8,7 @@ roles to tensors.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import prod
+from math import gcd, prod
 import operator
 from types import MappingProxyType
 from typing import Sequence
@@ -17,6 +17,7 @@ from typing import Sequence
 from .formats import (
     ROW_BLOCK_FORMATS,
     GGUF_FORMATS,
+    TRELLIS_FORMATS,
     RowBlockFormat,
     DirectFormat,
     Fp8RowFormat,
@@ -24,11 +25,14 @@ from .formats import (
     Nvfp4Format,
     NumericFormat,
     QuantFormat,
+    TrellisFormat,
     get_format,
 )
 
 PLANE_ALIGNMENT = 256
 K_ALIGNMENT = 128
+COLUMN_TILE_ROWS = 64
+TRELLIS_TILE_ROWS = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +104,7 @@ class RowInterleavedGeometry:
 
 
 CONTIGUOUS_LE_V1 = Layout(
-    "contiguous_le_v1", 256, frozenset(("bf16", "fp32", "int32", "fp16", "uint16"))
+    "contiguous_le_v1", 256, frozenset(("bf16", "fp32", "int32", "fp16", "uint16", "int8"))
 )
 ROW_SPLIT_K128_V1 = Layout(
     "row_split_k128_v1",
@@ -122,6 +126,8 @@ ROW_INTERLEAVED_V1 = Layout(
 )
 GGUF_BLOCKS_V1 = Layout("gguf_blocks_v1", 256, frozenset(GGUF_FORMATS))
 ROW_BLOCKS_V1 = Layout("row_blocks_v1", 256, frozenset(ROW_BLOCK_FORMATS))
+COLUMN_TILES_M64_V1 = Layout("column_tiles_m64_v1", 256, frozenset(("gguf_mxfp4",)))
+TRELLIS_TILES_M16_V1 = Layout("trellis_tiles_m16_v1", 256, frozenset(TRELLIS_FORMATS))
 
 LAYOUTS = MappingProxyType(
     {
@@ -134,6 +140,8 @@ LAYOUTS = MappingProxyType(
             ROW_INTERLEAVED_V1,
             GGUF_BLOCKS_V1,
             ROW_BLOCKS_V1,
+            COLUMN_TILES_M64_V1,
+            TRELLIS_TILES_M16_V1,
         )
     }
 )
@@ -319,6 +327,48 @@ def row_blocks_geometry(
     return _row_blocks_geometry("row_blocks_v1", spec, shape)
 
 
+def column_tiles_geometry(
+    format: str | GgufFormat, shape: Sequence[int]
+) -> RowBlocksGeometry:
+    """A tile of 64 rows takes its rows' bytes; no row of its own lies together."""
+    spec = _format(format)
+    if spec.name not in COLUMN_TILES_M64_V1.formats:
+        raise ValueError("column_tiles_m64_v1 requires gguf_mxfp4")
+    geometry = _row_blocks_geometry("column_tiles_m64_v1", spec, shape)
+    if geometry.n % COLUMN_TILE_ROWS:
+        raise ValueError(
+            f"column_tiles_m64_v1 requires N divisible by {COLUMN_TILE_ROWS}, got {geometry.n}"
+        )
+    return geometry
+
+
+def trellis_tiles_geometry(
+    format: str | TrellisFormat, shape: Sequence[int]
+) -> RowScaleGeometry:
+    """The tiles of 16 rows together, first column to last, then one BF16 norm per row."""
+    spec = _format(format)
+    if not isinstance(spec, TrellisFormat):
+        raise ValueError("trellis_tiles_m16_v1 requires an STQ format")
+    n, k = _shape(shape, rank=2)
+    # A row's share of its tiles is whole bytes: at 1.75 bits, of two tiles.
+    columns = max(TRELLIS_TILE_ROWS, 128 // gcd(128, spec.rate))
+    if n % TRELLIS_TILE_ROWS or k % columns:
+        raise ValueError(
+            f"trellis_tiles_m16_v1 requires N divisible by {TRELLIS_TILE_ROWS} and K by "
+            f"{columns} in {spec.name}, got {(n, k)}"
+        )
+    code_plane_bytes = n * spec.row_bytes(k)
+    scale_plane_offset = align_up(code_plane_bytes, 256)
+    return RowScaleGeometry(
+        n=n,
+        k=k,
+        code_plane_bytes=code_plane_bytes,
+        scale_plane_offset=scale_plane_offset,
+        scale_plane_bytes=n * 2,
+        payload_bytes=scale_plane_offset + n * 2,
+    )
+
+
 def _row_blocks_geometry(
     layout: str, spec: GgufFormat | RowBlockFormat, shape: Sequence[int]
 ) -> RowBlocksGeometry:
@@ -379,4 +429,8 @@ def encoded_size(
         return gguf_blocks_geometry(numeric_spec, shape).payload_bytes
     if layout_spec is ROW_BLOCKS_V1:
         return row_blocks_geometry(numeric_spec, shape).payload_bytes
+    if layout_spec is COLUMN_TILES_M64_V1:
+        return column_tiles_geometry(numeric_spec, shape).payload_bytes
+    if layout_spec is TRELLIS_TILES_M16_V1:
+        return trellis_tiles_geometry(numeric_spec, shape).payload_bytes
     raise ValueError(f"unsupported tensor layout: {layout_spec.name!r}")

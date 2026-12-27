@@ -1,1 +1,9 @@
-¨™úJF^qX}M«LF,›xVá\8¦­%Õ@ˆyUsd(¢ÐÔáé˜aUîñÙ ýœ};¶CJ«…"«{®Œ¬¥}DÝÊÇÜºI‘×[M¥é1vÀp8¼”„–:Dªß‡IŠæ¹©Íˆ¹ge,WhFú#×ÌBQ¶ve}ØÅSÛ~rÖ­cTµ=t¸ÁT³ñªÖU5úõuÁÇy©qÔNxcäçy;mµM½JfgÈ›cN‰V'{Œ¸Louºllx¹ÌI˜Ö”Ng Õ|ºBÖ¿(QµgÃœ[MÚ)0yy¯PUÌ'‰z¤ Ãí^Þ«“sAdWxÔ­³¼{ú1;Ö®µW¤]|5D&´>Íy`ª“¶ÖK…uQÐ |BSY[ÅÇ6ìDYJ¤™Æ>µFsIí²Ô~F¾a’ZMÜy€#Å^~<¬|«³Ã^|Gx¦h"ÃwfY¬VÑ³¸ÍA×i=”“?ËZë«jÊ©Š;8;G‚¢×WÙ`T†ŸÌ=¸¢Y=yr)¤w)›ê‡Š†yr›@zÎ¡G‹BEÚmªk'	”wœWdª…f^´’ˆ¸Ýn‚h‡JÈè€2jµÌxþ<p
+"""NInfer v3 and v4 representation and file tools.
+
+formats defines stored numbers; layouts defines their byte geometry; codecs
+packs and decodes exact words. tensor_output maps row blocks to complete objects.
+schema describes the directory; framing, reader, and writer own the file set.
+
+The file and directory modules use the standard library. Tensor dependencies
+are confined to explicitly imported codecs, table import and tensor_output.
+"""

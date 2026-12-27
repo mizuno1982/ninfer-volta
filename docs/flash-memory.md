@@ -269,7 +269,9 @@ in arrival order. Prompts prefill a step at a time, each step from the prompt wi
 left, so a short or cached request is not held behind a long prompt for its whole prefill (a prompt
 passed over eight times goes next, and a prompt with media, once begun, finishes first). A step is
 one chunk or, on one GPU, a span of chunks. With host or disk experts the limit is eight
-chunks, or sixteen at `--max-concurrency 1`; a long prompt with disk experts and the automatic cache
+chunks, or sixteen at `--max-concurrency 1`. With host experts a card that is short of memory takes
+sixteen only while the [buffers](https://iamwavecut.github.io/ninfer-all/docs/flash-experts.html#prompt-spans-on-small-cards) for a whole layer's experts still
+fit beside them. A long prompt with disk experts and the automatic cache
 then runs in [longer ones](https://iamwavecut.github.io/ninfer-all/docs/flash-experts.html#long-prompts-with-disk-experts). With device experts, spans usually hold
 two, four or eight chunks depending on the memory left after snapshots and holds. A single
 sequence with streamed KV can group more small chunks as described above. These limits
@@ -429,35 +431,16 @@ IQ1_M with host experts kept 17,403 MiB of experts on the device against 15,785 
 resident. The request log's `overlay=` field counts the items and the bytes they uploaded. `cpu` is
 refused.
 
-### Comparing temporal groups
-
-For a diagnostic run, `NINFER_VISION_DP=verify` compares a video item split across matching
-tensor-parallel GPUs with the serial encoder. The text model always gets the serial result.
-Use overlay Vision, device experts, one physical sequence and direct peer access. Turn off
-the embedding cache and whole-item waves. The comparison borrows idle rank workspaces and
-the existing peer handoff buffer. If the item does not fit, the serial encoder runs alone.
-See the [video recovery test](https://iamwavecut.github.io/ninfer-all/tests/models.html)
-for the comparison counters.
-
-A split changes the widths of BF16 projections. On two A100 SXM4 80 GB GPUs with CUDA 12.9,
-Qwen4-35B-A3B IQ4_XS, a 2,048-token prompt chunk and a 1,024-token Vision limit, a 23+22
-split of an 810-token item changed 1,483,352 of 1,658,880 BF16 elements (relative L2 0.04767).
-The first difference in the first group appeared at the first layer's 4,304 to 1,152
-projection. Ten paired encodes took 43.26–47.99 ms split and 36.64–36.79 ms serially.
-
 ### Parallel video items
 
-For the Qwen4 family with a streamed tower, `NINFER_VIDEO_WAVE=1` lets matching physical
-GPUs encode consecutive complete items of one video concurrently. Use `--vision-adaptive-video`,
-tensor parallelism,
-one sequence, device experts and `--no-vision-embedding-cache`. The default remains serial.
-Each GPU needs a free window in its existing workspace. Items must have the same geometry
-and contiguous input slices. No item is split and the text model receives them in order.
+With a streamed tower, `--vision-adaptive-video`, tensor parallelism, one sequence, device experts
+and `--no-vision-embedding-cache`, GPUs of one model encode consecutive complete items of a video
+at the same time. Each GPU needs a free window in its existing workspace. Items must have the same
+geometry and contiguous input slices. No item is split, so each keeps the bits of the serial
+encoder, and the text model receives them in order.
 
 Temporary BF16 outputs use up to 64 MiB from the live media budget. A shorter group or serial
-execution takes over if memory is short. Transfers through host memory can outweigh the
-benefit of overlap. `NINFER_VIDEO_WAVE=verify` compares the outputs with serial encoding and
-forwards the serial result. See the [video test](https://github.com/iamwavecut/ninfer-all/blob/master/tests/models.md#parallel-video-items).
+execution takes over if memory is short.
 
 ### Concurrent prefix reuse
 

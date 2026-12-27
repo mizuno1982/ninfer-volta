@@ -1,392 +1,394 @@
-tic_cast<__half*>(cache_v_scale);
-            float* k_h64_s  = shared.scratch;
-            constexpr int KeyGroups = kKVCacheInt8Groups;
-            for (int pair = warp; pair < valid_tokens * KeyGroups; pair += Warps) {
-                const int token    = pair / KeyGroups;
-                const int grp      = pair - token * KeyGroups;
-                const int position = pos[token];
-                if (position < split_start || position >= split_end) { continue; }
-                const int d0            = grp * kKVCacheInt8Group + lane;
-                const int d1            = d0 + 32;
-                const std::int64_t src0 = kv_cache_int8_new_index(kv_head, d0, token, kv_heads);
-                const std::int64_t src1 = kv_cache_int8_new_index(kv_head, d1, token, kv_heads);
-                float k_h64[2] = {__bfloat162float(input.k[src0]), __bfloat162float(input.k[src1])};
-                hadamard_d64_fragment_inplace(k_h64, lane);
-                k_h64_s[token * D + d0] = k_h64[0];
-                k_h64_s[token * D + d1] = k_h64[1];
-            }
-            __syncthreads();
-            for (int pair = warp; pair < valid_tokens * KeyGroups; pair += Warps) {
-                const int token    = pair / KeyGroups;
-                const int grp      = pair - token * KeyGroups;
-                const int position = pos[token];
-                if (position < split_start || position >= split_end) { continue; }
-                const int physical_page = page_at(position);
-                if (physical_page < 0) { continue; }
-                const int page_offset   = position & kPagedKVPageMask;
-                const int d0            = grp * kKVCacheInt8Group + lane;
-                const int d1            = d0 + 32;
-                const std::int64_t src0 = kv_cache_int8_new_index(kv_head, d0, token, kv_heads);
-                const std::int64_t src1 = kv_cache_int8_new_index(kv_head, d1, token, kv_heads);
-                float k_out[2];
-#pragma unroll
-                for (int half = 0; half < 2; ++half) {
-                    const int dh   = lane + half * 32;
-                    const float x0 = k_h64_s[token * D + dh];
-                    const float x1 = k_h64_s[token * D + kKVCacheInt8Group + dh];
-                    const float x2 = k_h64_s[token * D + 2 * kKVCacheInt8Group + dh];
-                    const float x3 = k_h64_s[token * D + 3 * kKVCacheInt8Group + dh];
-                    k_out[half] = normalized_hadamard_d256_group_value_from_h64(x0, x1, x2, x3, grp);
-                }
-                kv_cache_i8_family_store_key_group<Profile::kI8Key>(
-                    k_i8, k_scale, physical_page, kv_head, grp, page_offset, lane, k_out[0],
-                    k_out[1], kv_heads);
-                const float vv0      = __bfloat162float(input.v[src0]);
-                const float vv1      = __bfloat162float(input.v[src1]);
-                const float vamax_lo = warp_max(fabsf(vv0), FullMsk);
-                const float vamax_hi = warp_max(fabsf(vv1), FullMsk);
-                const auto v_quant   = Profile::kI8PackedValues
-                                           ? kv_cache_int4_quant_params(vamax_lo)
-                                           : kv_cache_int8_quant_params(fmaxf(vamax_lo, vamax_hi));
-                const auto v_quant_hi =
-                    Profile::kI8PackedValues ? kv_cache_int4_quant_params(vamax_hi) : v_quant;
-                if constexpr (Profile::kI8PackedValues) {
-                    const std::int8_t c0 = kv_cache_int4_quant_code(vv0, v_quant.inverse_scale);
-                    const std::int8_t c1 = kv_cache_int4_quant_code(vv1, v_quant_hi.inverse_scale);
-                    const int partner0   = __shfl_xor_sync(FullMsk, static_cast<int>(c0), 1);
-                    const int partner1   = __shfl_xor_sync(FullMsk, static_cast<int>(c1), 1);
-                    if ((lane & 1) == 0) {
-                        auto* packed_v                 = reinterpret_cast<std::uint8_t*>(v_i8);
-                        const std::int64_t packed_base = kv_cache_int4_value_code_index(
-                            physical_page, kv_head, grp * (kKVCacheInt8Group / 2), page_offset,
-                            kv_heads);
-                        packed_v[packed_base + (lane >> 1)] =
-                            kv_cache_int4_pack(c0, static_cast<std::int8_t>(partner0));
-                        packed_v[packed_base + (lane >> 1) + 16] =
-                            kv_cache_int4_pack(c1, static_cast<std::int8_t>(partner1));
-                    }
-                } else {
-                    v_i8[kv_cache_int8_quant_code_index(physical_page, kv_head, d0, page_offset,
-                                                        kv_heads)] =
-                        kv_cache_int8_quant_code(vv0, v_quant.inverse_scale);
-                    v_i8[kv_cache_int8_quant_code_index(physical_page, kv_head, d1, page_offset,
-                                                        kv_heads)] =
-                        kv_cache_int8_quant_code(vv1, v_quant.inverse_scale);
-                }
-                if (lane == 0) {
-                    if constexpr (Profile::kI8PackedValues) {
-                        v_scale[kv_cache_int4_value_scale_index(
-                            physical_page, kv_head, 2 * grp, page_offset, kv_heads)] = v_quant.scale;
-                        v_scale[kv_cache_int4_value_scale_index(
-                            physical_page, kv_head, 2 * grp + 1, page_offset, kv_heads)] =
-                            v_quant_hi.scale;
-                    } else {
-                        v_scale[kv_cache_int8_quant_scale_index(
-                            physical_page, kv_head, grp, page_offset, kv_heads)] = v_quant.scale;
-                    }
-                }
-            }
-            __syncthreads();
-        } else {
-            // Quantized (FP8, NVFP4, K8V4) fused append.
-            auto* k_u8     = static_cast<std::uint8_t*>(cache_k);
-            auto* v_u8     = static_cast<std::uint8_t*>(cache_v);
-            float* row_s   = Profile::kNvfp4Append ? shared.scratch + warp * D : nullptr;
-            for (int token = warp; token < valid_tokens; token += Warps) {
-                const int position = pos[token];
-                if (position < split_start || position >= split_end) { continue; }
-                const int physical_page = page_at(position);
-                if (physical_page < 0) { continue; }
-                const int page_offset = position & kPagedKVPageMask;
-                const auto store_fp8  = [&](std::uint8_t* plane, __half* scales,
-                                           const float (&values)[8]) {
-                    float local_absmax = 0.0f;
-#pragma unroll
-                    for (float value : values) { local_absmax = fmaxf(local_absmax, fabsf(value)); }
-                    const auto quant = kv_cache_fp8_quant_params(warp_max(local_absmax, FullMsk));
-#pragma unroll
-                    for (int r = 0; r < 8; ++r) {
-                        plane[kv_cache_fp8_code_index(physical_page, kv_head, lane + 32 * r,
-                                                      page_offset, kv_heads)] =
-                            kv_cache_fp8_quant_code(values[r], quant.inverse_scale);
-                    }
-                    if (lane == 0) {
-                        scales[kv_cache_fp8_scale_index(physical_page, kv_head, page_offset,
-                                                        kv_heads)] = quant.scale;
-                    }
-                };
-                const auto store_nvfp4 = [&](std::uint8_t* plane, std::uint8_t* scales,
-                                             const float (&values)[8]) {
-#pragma unroll
-                    for (int r = 0; r < 8; ++r) { row_s[lane + 32 * r] = values[r]; }
-                    __syncwarp();
-                    if (lane < kKVCacheNvfp4Groups) {
-                        const auto quantized =
-                            kv_cache_nvfp4_quantize_group16(row_s + lane * kKVCacheNvfp4Group);
-                        const std::int64_t code_offset = kv_cache_nvfp4_code_index(
-                            physical_page, kv_head, lane * kKVCacheNvfp4Group, page_offset,
-                            kv_heads);
-                        store_vec(plane + code_offset,
-                                  make_uint2(quantized.codes_lo, quantized.codes_hi));
-                        scales[kv_cache_nvfp4_scale_index(physical_page, kv_head, lane, page_offset,
-                                                          kv_heads)] = quantized.scale;
-                    }
-                    __syncwarp();
-                };
-                float values[8];
-#pragma unroll
-                for (int r = 0; r < 8; ++r) {
-                    values[r] = __bfloat162float(
-                        input.k[kv_cache_fp8_src_index(kv_head, lane + 32 * r, token, kv_heads)]);
-                }
-                normalized_hadamard_d256_inplace(values, lane);
-                if constexpr (Profile::kKeyFp8) {
-                    store_fp8(k_u8, static_cast<__half*>(cache_k_scale), values);
-                } else {
-                    store_nvfp4(k_u8, static_cast<std::uint8_t*>(cache_k_scale), values);
-                }
-#pragma unroll
-                for (int r = 0; r < 8; ++r) {
-                    values[r] = __bfloat162float(
-                        input.v[kv_cache_fp8_src_index(kv_head, lane + 32 * r, token, kv_heads)]);
-                }
-                if constexpr (Profile::kValueFp8) {
-                    store_fp8(v_u8, static_cast<__half*>(cache_v_scale), values);
-                } else {
-                    normalized_hadamard_d256_inplace(values, lane);
-                    store_nvfp4(v_u8, static_cast<std::uint8_t*>(cache_v_scale), values);
-                }
-            }
-            __syncthreads();
-        }
-    }
+#include "runtime/engine/kv_capacity.h"
 
-    const int load_k = tid >> 3;
-    const int sub    = tid & 7;
+#include "ninfer/engine_options.h"
 
-    // Sweep row_count in tiles of TileRows (8 for T=1, 16 for T>1 -> <= 3 passes at max 48 rows).
-    for (int row_base = 0; row_base < row_count; row_base += TileRows) {
-        for (int r = warp; r < TileRows; r += Warps) {
-            const int row = row_base + r;
-            int q_head    = 0;
-            int token     = 0;
-            causal_small_t_tc_row_to_qt<Geometry>(row, tokens, kv_head, q_head, token);
-            const bool live =
-                row < row_count && causal_valid_q_head<Geometry>(kv_head, q_head, kv_heads);
-            float vals[8];
-#pragma unroll
-            for (int i = 0; i < 8; ++i) {
-                vals[i] = live ? __bfloat162float(__ldg(
-                                     q + causal_q_index(q_head, lane + 32 * i, token, q_heads)))
-                               : 0.0f;
-            }
-            if constexpr (Profile::kRotatedKeys) { normalized_hadamard_d256_inplace(vals, lane); }
-#pragma unroll
-            for (int i = 0; i < 8; ++i) { shared.attn.q_s[r][lane + 32 * i] = live ? vals[i] : 0.0f; }
-        }
-        __syncthreads();
+#include <algorithm>
+#include <cstdio>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
-        int qabs[RowsPerWarp];
-        float m[RowsPerWarp];
-        float l[RowsPerWarp];
-        float o[RowsPerWarp][8];
-        int warp_max_pos = -1;
-#pragma unroll
-        for (int rr = 0; rr < RowsPerWarp; ++rr) {
-            const int row = row_base + warp * RowsPerWarp + rr;
-            qabs[rr]      = row < row_count ? pos[row / Geometry::GroupSize] : -1;
-            warp_max_pos  = max(warp_max_pos, qabs[rr]);
-            m[rr]         = -CUDART_INF_F;
-            l[rr]         = 0.0f;
-#pragma unroll
-            for (int i = 0; i < 8; ++i) { o[rr][i] = 0.0f; }
-        }
+namespace ninfer::runtime {
+namespace {
 
-        for (int block = 0; block < key_blocks; ++block) {
-            const int k0   = first_tile + block * Bc;
-            const int page = page_at(k0);
-            if (partition.strided() && page < 0) { continue; }
-            const int key_load   = k0 + load_k;
-            const bool load_live = key_load >= split_start && key_load < load_end;
-            const std::int64_t row_kv =
-                (static_cast<std::int64_t>(page) * kv_heads + kv_head) * kPagedKVPageSize +
-                (key_load & kPagedKVPageMask);
-
-            // Phase 1: S = Q K^T over four 64-dim slices.
-            float s[RowsPerWarp];
-#pragma unroll
-            for (int rr = 0; rr < RowsPerWarp; ++rr) { s[rr] = 0.0f; }
-
-#pragma unroll
-            for (int slice = 0; slice < 4; ++slice) {
-                const int d0 = slice * kSliceDim;
-                float vals[8];
-                if (load_live) {
-                    if constexpr (Profile::kFamily == SplitFamily::Bf16 && CacheInput::writes_cache) {
-                        const int new_tok = key_load - first_pos;
-                        if (key_load >= first_pos && new_tok < valid_tokens) {
-                            decode_bf16x8<true>(
-                                input.k + kv_cache_int8_new_index(kv_head, d0 + 8 * sub, new_tok,
-                                                                  kv_heads),
-                                vals);
-                        } else {
-                            decode_row8<Profile::kKey, false>(cache_k, cache_k_scale, row_kv,
-                                                              d0 + 8 * sub, vals);
-                        }
-                    } else {
-                        decode_row8<Profile::kKey, !CacheInput::writes_cache>(
-                            cache_k, cache_k_scale, row_kv, d0 + 8 * sub, vals);
-                    }
-                } else {
-#pragma unroll
-                    for (int i = 0; i < 8; ++i) { vals[i] = 0.0f; }
-                }
-#pragma unroll
-                for (int i = 0; i < 8; ++i) { shared.attn.kv_s[load_k][8 * sub + i] = vals[i]; }
-                __syncthreads();
-
-                if (warp_max_pos >= k0) {
-                    const float* kp = &shared.attn.kv_s[lane][0];
-#pragma unroll 8
-                    for (int d = 0; d < kSliceDim; ++d) {
-                        const float kv = kp[d];
-#pragma unroll
-                        for (int rr = 0; rr < RowsPerWarp; ++rr) {
-                            s[rr] = fmaf(shared.attn.q_s[warp * RowsPerWarp + rr][d0 + d], kv, s[rr]);
-                        }
-                    }
-                }
-                __syncthreads();
-            }
-
-            // Online softmax over the tile's 32 keys.
-            if (warp_max_pos >= k0) {
-                const int key = k0 + lane;
-#pragma unroll
-                for (int rr = 0; rr < RowsPerWarp; ++rr) {
-                    const bool keep =
-                        qabs[rr] >= 0 && key >= split_start && key < load_end && key <= qabs[rr];
-                    const float sc = keep ? s[rr] * scale : -CUDART_INF_F;
-                    const float bm = warp_max(sc, FullMsk);
-                    const float nm = fmaxf(m[rr], bm);
-                    const float alpha =
-                        (m[rr] == -CUDART_INF_F) ? 0.0f : exp2_approx((m[rr] - nm) * kLog2E);
-                    const float p = (nm > -CUDART_INF_F && sc > -CUDART_INF_F)
-                                        ? exp2_approx((sc - nm) * kLog2E)
-                                        : 0.0f;
-                    shared.attn.p_s[warp * RowsPerWarp + rr][lane] = p;
-                    l[rr]                                          = l[rr] * alpha + warp_sum(p, FullMsk);
-                    m[rr]                                          = nm;
-#pragma unroll
-                    for (int i = 0; i < 8; ++i) { o[rr][i] *= alpha; }
-                }
-            }
-            __syncwarp();
-
-            // Phase 2: O += P V over four 64-dim slices.
-#pragma unroll
-            for (int slice = 0; slice < 4; ++slice) {
-                const int d0 = slice * kSliceDim;
-                float vals[8];
-                if (load_live) {
-                    if constexpr (Profile::kFamily == SplitFamily::Bf16 && CacheInput::writes_cache) {
-                        const int new_tok = key_load - first_pos;
-                        if (key_load >= first_pos && new_tok < valid_tokens) {
-                            decode_bf16x8<true>(
-                                input.v + kv_cache_int8_new_index(kv_head, d0 + 8 * sub, new_tok,
-                                                                  kv_heads),
-                                vals);
-                        } else {
-                            decode_row8<Profile::kValue, false>(cache_v, cache_v_scale, row_kv,
-                                                                d0 + 8 * sub, vals);
-                        }
-                    } else {
-                        decode_row8<Profile::kValue, !CacheInput::writes_cache>(
-                            cache_v, cache_v_scale, row_kv, d0 + 8 * sub, vals);
-                    }
-                } else {
-#pragma unroll
-                    for (int i = 0; i < 8; ++i) { vals[i] = 0.0f; }
-                }
-#pragma unroll
-                for (int i = 0; i < 8; ++i) { shared.attn.kv_s[load_k][8 * sub + i] = vals[i]; }
-                __syncthreads();
-
-                if (warp_max_pos >= k0) {
-                    float alo[RowsPerWarp], ahi[RowsPerWarp];
-#pragma unroll
-                    for (int rr = 0; rr < RowsPerWarp; ++rr) {
-                        alo[rr] = o[rr][2 * slice];
-                        ahi[rr] = o[rr][2 * slice + 1];
-                    }
-#pragma unroll 4
-                    for (int k = 0; k < Bc; ++k) {
-                        const float vlo = shared.attn.kv_s[k][lane];
-                        const float vhi = shared.attn.kv_s[k][lane + 32];
-#pragma unroll
-                        for (int rr = 0; rr < RowsPerWarp; ++rr) {
-                            const float pk = shared.attn.p_s[warp * RowsPerWarp + rr][k];
-                            alo[rr]        = fmaf(pk, vlo, alo[rr]);
-                            ahi[rr]        = fmaf(pk, vhi, ahi[rr]);
-                        }
-                    }
-#pragma unroll
-                    for (int rr = 0; rr < RowsPerWarp; ++rr) {
-                        o[rr][2 * slice]     = alo[rr];
-                        o[rr][2 * slice + 1] = ahi[rr];
-                    }
-                }
-                __syncthreads();
-            }
-        }
-
-        // Write unnormalized partial outputs for this tile's rows.
-#pragma unroll
-        for (int rr = 0; rr < RowsPerWarp; ++rr) {
-            const int row = row_base + warp * RowsPerWarp + rr;
-            if (row >= row_count) { continue; }
-            int q_head = 0;
-            int token  = 0;
-            causal_small_t_tc_row_to_qt<Geometry>(row, tokens, kv_head, q_head, token);
-            if (!causal_valid_q_head<Geometry>(kv_head, q_head, kv_heads)) { continue; }
-            if (lane == 0) {
-                const std::int64_t stat_at =
-                    causal_partial_stat_index(q_head, token, split, tokens, q_heads);
-                partial_m[stat_at] = m[rr];
-                partial_l[stat_at] = l[rr];
-            }
-#pragma unroll
-            for (int i = 0; i < 8; ++i) {
-                partial_acc[causal_partial_acc_index(q_head, lane + 32 * i, token, split, tokens,
-                                                     q_heads)] = o[rr][i];
-            }
-        }
-        __syncthreads();
-    }
-#else
-    (void)q;
-    (void)input;
-    (void)pos;
-    (void)cache_k;
-    (void)cache_v;
-    (void)cache_k_scale;
-    (void)cache_v_scale;
-    (void)block_tables;
-    (void)valid_columns;
-    (void)table_rows;
-    (void)table_stride;
-    (void)tokens;
-    (void)full_width;
-    (void)column_begin;
-    (void)logical_capacity;
-    (void)wave_splits;
-    (void)scale;
-    (void)partial_acc;
-    (void)partial_m;
-    (void)partial_l;
-    (void)partition;
-#endif
+std::size_t checked_add(std::size_t a, std::size_t b, const char* label) {
+    if (b > std::numeric_limits<std::size_t>::max() - a) { throw std::overflow_error(label); }
+    return a + b;
 }
 
-} // namespace ninfer::ops::sm60_attention
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   
+std::size_t checked_mul(std::size_t a, std::size_t b, const char* label) {
+    if (b != 0 && a > std::numeric_limits<std::size_t>::max() / b) {
+        throw std::overflow_error(label);
+    }
+    return a * b;
+}
+
+void validate_curve(const SequenceCapacityCurve& curve) {
+    if (curve.main_page_tokens == 0 || curve.minimum_main_page_groups == 0 ||
+        curve.minimum_main_page_groups > curve.maximum_main_page_groups ||
+        curve.minimum_device_reservation_bytes == 0) {
+        throw std::invalid_argument("sequence capacity curve is invalid");
+    }
+    for (const RankCapacityCurve& rank : curve.extra_ranks) {
+        if (rank.minimum_device_reservation_bytes == 0) {
+            throw std::invalid_argument("sequence capacity curve has an empty device reservation");
+        }
+    }
+    if (curve.minimum_main_page_groups < curve.maximum_main_page_groups &&
+        curve.bytes_per_additional_main_page_group == 0) {
+        throw std::invalid_argument("expandable sequence capacity curve has zero byte stride");
+    }
+    // The slots that may be given up are part of each device's smallest reservation.
+    if (curve.minimum_state_slots > curve.state_slots) {
+        throw std::invalid_argument("sequence capacity curve has fewer state slots than its floor");
+    }
+    const std::size_t spare = curve.state_slots - curve.minimum_state_slots;
+    const auto holds_spare_slots = [&](std::size_t minimum, std::size_t per_slot) {
+        return per_slot == 0 || (spare <= (minimum - 1) / per_slot);
+    };
+    bool held = holds_spare_slots(curve.minimum_device_reservation_bytes, curve.bytes_per_state_slot);
+    for (const RankCapacityCurve& rank : curve.extra_ranks) {
+        held = held && holds_spare_slots(rank.minimum_device_reservation_bytes,
+                                         rank.bytes_per_state_slot);
+    }
+    if (!held) {
+        throw std::invalid_argument(
+            "sequence capacity curve's state slots exceed its smallest reservation");
+    }
+}
+
+std::uint32_t explicit_page_groups(const KvCapacityPolicy& policy,
+                                   const SequenceCapacityCurve& curve) {
+    if (policy.explicit_tokens == 0) {
+        throw std::invalid_argument("explicit KV capacity must be positive");
+    }
+    const std::uint64_t pages =
+        1ULL + (static_cast<std::uint64_t>(policy.explicit_tokens) - 1ULL) / curve.main_page_tokens;
+    if (pages + curve.resident_main_pages > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::overflow_error("explicit KV page count exceeds uint32");
+    }
+    return static_cast<std::uint32_t>(pages + curve.resident_main_pages);
+}
+
+bool has_state_slot_cost(const SequenceCapacityCurve& curve) {
+    if (curve.bytes_per_state_slot != 0) { return true; }
+    return std::ranges::any_of(curve.extra_ranks, [](const RankCapacityCurve& rank) {
+        return rank.bytes_per_state_slot != 0;
+    });
+}
+
+// The curve with `slots` of its state slots given up: every device's reservation falls by what
+// they held there.
+SequenceCapacityCurve without_state_slots(const SequenceCapacityCurve& curve,
+                                          std::uint32_t slots) {
+    SequenceCapacityCurve out = curve;
+    out.state_slots -= slots;
+    out.minimum_device_reservation_bytes -= std::size_t{slots} * curve.bytes_per_state_slot;
+    for (RankCapacityCurve& rank : out.extra_ranks) {
+        rank.minimum_device_reservation_bytes -= std::size_t{slots} * rank.bytes_per_state_slot;
+    }
+    return out;
+}
+
+// Whether the capacity asked for fits every device: the explicit page count, or under automatic
+// capacity the smallest reservation beside the headroom. An explicit count outside the curve is
+// left to the resolver to reject.
+bool reservation_fits(const KvCapacityPolicy& policy, const SequenceCapacityCurve& curve,
+                      std::size_t available_runtime_bytes,
+                      std::span<const std::size_t> extra_rank_available_bytes) {
+    if (policy.mode == KvCapacityMode::Automatic) {
+        const std::size_t headroom = policy.automatic_headroom_bytes;
+        if (available_runtime_bytes < headroom ||
+            available_runtime_bytes - headroom < curve.minimum_device_reservation_bytes) {
+            return false;
+        }
+        for (std::size_t index = 0; index < curve.extra_ranks.size(); ++index) {
+            const std::size_t available = extra_rank_available_bytes[index];
+            if (available < headroom ||
+                available - headroom < curve.extra_ranks[index].minimum_device_reservation_bytes) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (policy.mode != KvCapacityMode::Explicit || policy.explicit_tokens == 0) { return true; }
+    const std::uint32_t pages = explicit_page_groups(policy, curve);
+    if (pages < curve.minimum_main_page_groups || pages > curve.maximum_main_page_groups) {
+        return true;
+    }
+    if (curve.reservation_bytes(pages) > available_runtime_bytes) { return false; }
+    for (std::size_t index = 0; index < curve.extra_ranks.size(); ++index) {
+        if (curve.extra_rank_reservation_bytes(index, pages) > extra_rank_available_bytes[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string mib_text(std::size_t bytes) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.1f MiB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    return text;
+}
+
+// What a capacity failure tells the user to change: the context and KV sizes, and the state slots
+// when fewer of them would be accepted. `yielded` default slots were already given up.
+std::string capacity_hint(const KvCapacityPolicy& policy, const SequenceCapacityCurve& curve,
+                          std::uint32_t yielded) {
+    std::string out = policy.mode == KvCapacityMode::Automatic
+                          ? "; lower --max-context or --kv-headroom-mib"
+                          : "; lower --kv-capacity or --max-context";
+    if (curve.state_slot_option == nullptr || curve.bytes_per_state_slot == 0) { return out; }
+    if (yielded != 0) {
+        return out + " (the default " + curve.state_slot_option + " was already lowered from " +
+               std::to_string(curve.state_slots + yielded) + " to " +
+               std::to_string(curve.state_slots) + ")";
+    }
+    if (curve.state_slots > curve.minimum_state_slots) {
+        out += ", or set " + std::string(curve.state_slot_option) + " below " +
+               std::to_string(curve.state_slots) + " (minimum " +
+               std::to_string(curve.minimum_state_slots) + "; each slot holds " +
+               mib_text(curve.bytes_per_state_slot) + ")";
+    }
+    return out;
+}
+
+KvCapacityResolution resolve_on_curve(const KvCapacityPolicy& policy,
+                                      const SequenceCapacityCurve& curve,
+                                      std::size_t available_runtime_bytes,
+                                      std::span<const std::size_t> extra_rank_available_bytes,
+                                      const std::string& hint) {
+    const auto device_name = [](std::size_t rank) { return "device " + std::to_string(rank); };
+
+    std::uint32_t pages         = curve.minimum_main_page_groups;
+    std::size_t capacity_budget = available_runtime_bytes;
+    std::size_t binding_rank_of_pages = 0;
+    switch (policy.mode) {
+    case KvCapacityMode::Explicit:
+        if (policy.automatic_headroom_bytes != 0) {
+            throw std::invalid_argument("explicit KV capacity must not carry automatic headroom");
+        }
+        pages = explicit_page_groups(policy, curve);
+        break;
+    case KvCapacityMode::Automatic:
+        if (available_runtime_bytes < policy.automatic_headroom_bytes) {
+            throw KvCapacityShortage(
+                "automatic KV headroom requires " +
+                std::to_string(policy.automatic_headroom_bytes) + " bytes, but only " +
+                std::to_string(available_runtime_bytes) + " bytes are available after weights" +
+                hint);
+        }
+        capacity_budget -= policy.automatic_headroom_bytes;
+        if (capacity_budget < curve.minimum_device_reservation_bytes) {
+            throw KvCapacityShortage(
+                "minimum Engine runtime reservation requires " +
+                std::to_string(curve.minimum_device_reservation_bytes) + " bytes in addition to " +
+                std::to_string(policy.automatic_headroom_bytes) +
+                " bytes of automatic headroom, but only " +
+                std::to_string(available_runtime_bytes) + " bytes are available after weights" +
+                (curve.extra_ranks.empty() ? std::string() : " on " + device_name(0)) + hint);
+        }
+        if (curve.minimum_main_page_groups < curve.maximum_main_page_groups) {
+            // The capacity is the smallest any device allows. Start from the primary device.
+            const std::size_t additional =
+                (capacity_budget - curve.minimum_device_reservation_bytes) /
+                curve.bytes_per_additional_main_page_group;
+            std::uint64_t candidate =
+                static_cast<std::uint64_t>(curve.minimum_main_page_groups) + additional;
+            for (std::size_t index = 0; index < curve.extra_ranks.size(); ++index) {
+                const RankCapacityCurve& rank = curve.extra_ranks[index];
+                const std::size_t available   = extra_rank_available_bytes[index];
+                if (available < policy.automatic_headroom_bytes ||
+                    available - policy.automatic_headroom_bytes <
+                        rank.minimum_device_reservation_bytes) {
+                    throw KvCapacityShortage(
+                        "minimum Engine runtime reservation requires " +
+                        std::to_string(rank.minimum_device_reservation_bytes) +
+                        " bytes in addition to " +
+                        std::to_string(policy.automatic_headroom_bytes) +
+                        " bytes of automatic headroom, but only " + std::to_string(available) +
+                        " bytes are available after weights on " + device_name(index + 1) + hint);
+                }
+                // A device that holds no KV does not limit how many pages fit.
+                if (rank.bytes_per_additional_main_page_group == 0) { continue; }
+                const std::size_t rank_additional =
+                    (available - policy.automatic_headroom_bytes -
+                     rank.minimum_device_reservation_bytes) /
+                    rank.bytes_per_additional_main_page_group;
+                const std::uint64_t rank_candidate =
+                    static_cast<std::uint64_t>(curve.minimum_main_page_groups) + rank_additional;
+                if (rank_candidate < candidate) {
+                    candidate            = rank_candidate;
+                    binding_rank_of_pages = index + 1;
+                }
+            }
+            pages = static_cast<std::uint32_t>(
+                std::min<std::uint64_t>(candidate, curve.maximum_main_page_groups));
+        }
+        break;
+    default:
+        throw std::invalid_argument("unknown KV capacity policy");
+    }
+
+    const std::size_t reservation = curve.reservation_bytes(pages);
+    if (reservation > capacity_budget) {
+        throw KvCapacityShortage("requested Engine runtime reservation requires " +
+                                    std::to_string(reservation) + " bytes, but only " +
+                                    std::to_string(capacity_budget) +
+                                    " bytes are available for runtime capacity" +
+                                    (curve.extra_ranks.empty() ? std::string()
+                                                               : " on " + device_name(0)) +
+                                    hint);
+    }
+    std::vector<std::size_t> extra_reservations;
+    for (std::size_t index = 0; index < curve.extra_ranks.size(); ++index) {
+        const std::size_t need = curve.extra_rank_reservation_bytes(index, pages);
+        // Explicit capacity is not reduced by headroom on any device; automatic already was.
+        const std::size_t budget =
+            policy.mode == KvCapacityMode::Automatic
+                ? extra_rank_available_bytes[index] - policy.automatic_headroom_bytes
+                : extra_rank_available_bytes[index];
+        if (need > budget) {
+            throw KvCapacityShortage("requested Engine runtime reservation requires " +
+                                        std::to_string(need) + " bytes, but only " +
+                                        std::to_string(budget) +
+                                        " bytes are available for runtime capacity on " +
+                                        device_name(index + 1) + hint);
+        }
+        extra_reservations.push_back(need);
+    }
+
+    return KvCapacityResolution{
+        .mode                                 = policy.mode,
+        .main_page_groups                     = pages,
+        .maximum_main_page_groups             = curve.maximum_main_page_groups,
+        .resolved_tokens                      = curve.resolved_tokens(pages),
+        .minimum_runtime_reservation_bytes    = curve.minimum_device_reservation_bytes,
+        .bytes_per_additional_main_page_group = curve.bytes_per_additional_main_page_group,
+        .runtime_reservation_bytes            = reservation,
+        .extra_rank_reservation_bytes         = std::move(extra_reservations),
+        .binding_rank                         = binding_rank_of_pages,
+        .available_after_weights_bytes        = available_runtime_bytes,
+        .automatic_headroom_bytes             = policy.automatic_headroom_bytes,
+        .planned_slack_bytes                  = available_runtime_bytes - reservation,
+    };
+}
+
+} // namespace
+
+std::size_t SequenceCapacityCurve::reservation_bytes(std::uint32_t main_page_groups) const {
+    validate_curve(*this);
+    if (main_page_groups < minimum_main_page_groups ||
+        main_page_groups > maximum_main_page_groups) {
+        throw std::invalid_argument("Main KV page count is outside the target capacity curve");
+    }
+    const std::size_t additional =
+        static_cast<std::size_t>(main_page_groups - minimum_main_page_groups);
+    return checked_add(minimum_device_reservation_bytes,
+                       checked_mul(additional, bytes_per_additional_main_page_group,
+                                   "sequence capacity increment overflows size_t"),
+                       "sequence capacity reservation overflows size_t");
+}
+
+std::size_t SequenceCapacityCurve::extra_rank_reservation_bytes(
+    std::size_t extra_rank, std::uint32_t main_page_groups) const {
+    validate_curve(*this);
+    if (extra_rank >= extra_ranks.size()) {
+        throw std::out_of_range("capacity curve has no such device");
+    }
+    if (main_page_groups < minimum_main_page_groups ||
+        main_page_groups > maximum_main_page_groups) {
+        throw std::invalid_argument("Main KV page count is outside the target capacity curve");
+    }
+    const RankCapacityCurve& rank = extra_ranks[extra_rank];
+    const std::size_t additional =
+        static_cast<std::size_t>(main_page_groups - minimum_main_page_groups);
+    return checked_add(rank.minimum_device_reservation_bytes,
+                       checked_mul(additional, rank.bytes_per_additional_main_page_group,
+                                   "sequence capacity increment overflows size_t"),
+                       "sequence capacity reservation overflows size_t");
+}
+
+std::uint32_t SequenceCapacityCurve::resolved_tokens(std::uint32_t main_page_groups) const {
+    validate_curve(*this);
+    if (main_page_groups < minimum_main_page_groups ||
+        main_page_groups > maximum_main_page_groups) {
+        throw std::invalid_argument("Main KV page count is outside the target capacity curve");
+    }
+    const std::uint64_t tokens = static_cast<std::uint64_t>(main_page_groups) * main_page_tokens;
+    if (tokens > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::overflow_error("resolved KV token capacity exceeds uint32");
+    }
+    return static_cast<std::uint32_t>(tokens);
+}
+
+bool kv_capacity_fits(const KvCapacityPolicy& policy, const SequenceCapacityCurve& curve,
+                      std::size_t available_runtime_bytes,
+                      std::span<const std::size_t> extra_rank_available_bytes) {
+    validate_curve(curve);
+    if (extra_rank_available_bytes.size() != curve.extra_ranks.size()) {
+        throw std::invalid_argument("free memory was not given for every device in the plan");
+    }
+    return reservation_fits(policy, curve, available_runtime_bytes, extra_rank_available_bytes);
+}
+
+KvCapacityResolution resolve_kv_capacity(const KvCapacityPolicy& policy,
+                                         const SequenceCapacityCurve& curve,
+                                         std::size_t available_runtime_bytes,
+                                         std::span<const std::size_t> extra_rank_available_bytes) {
+    validate_curve(curve);
+    if (extra_rank_available_bytes.size() != curve.extra_ranks.size()) {
+        throw std::invalid_argument("free memory was not given for every device in the plan");
+    }
+    // Default state slots yield to the capacity asked for, the fewest that make it fit; when even
+    // the floor does not, the failure below is priced at the floor.
+    std::uint32_t yielded = 0;
+    if (curve.state_slots_automatic && has_state_slot_cost(curve)) {
+        const std::uint32_t spare = curve.state_slots - curve.minimum_state_slots;
+        while (yielded < spare &&
+               !reservation_fits(policy, without_state_slots(curve, yielded),
+                                 available_runtime_bytes, extra_rank_available_bytes)) {
+            ++yielded;
+        }
+    }
+    const SequenceCapacityCurve fitted =
+        yielded == 0 ? curve : without_state_slots(curve, yielded);
+    KvCapacityResolution out =
+        resolve_on_curve(policy, fitted, available_runtime_bytes, extra_rank_available_bytes,
+                         capacity_hint(policy, fitted, yielded));
+    out.yielded_state_slots = yielded;
+    return out;
+}
+
+std::vector<std::int64_t>
+kv_capacity_spare(const KvCapacityPolicy& policy, const SequenceCapacityCurve& curve,
+                  std::uint32_t automatic_page_groups, std::size_t available_runtime_bytes,
+                  std::span<const std::size_t> extra_rank_available_bytes) {
+    validate_curve(curve);
+    if (extra_rank_available_bytes.size() != curve.extra_ranks.size()) {
+        throw std::invalid_argument("free memory was not given for every device in the plan");
+    }
+    const std::uint64_t asked =
+        policy.mode == KvCapacityMode::Automatic
+            ? static_cast<std::uint64_t>(automatic_page_groups) + curve.resident_main_pages
+            : explicit_page_groups(policy, curve);
+    const auto pages = static_cast<std::uint32_t>(
+        std::clamp<std::uint64_t>(asked, curve.minimum_main_page_groups,
+                                  curve.maximum_main_page_groups));
+    const std::size_t headroom =
+        policy.mode == KvCapacityMode::Automatic ? policy.automatic_headroom_bytes : 0;
+    const auto left = [&](std::size_t available, std::size_t reservation) {
+        return static_cast<std::int64_t>(available) - static_cast<std::int64_t>(reservation) -
+               static_cast<std::int64_t>(headroom);
+    };
+    std::vector<std::int64_t> out{left(available_runtime_bytes, curve.reservation_bytes(pages))};
+    for (std::size_t index = 0; index < curve.extra_ranks.size(); ++index) {
+        out.push_back(left(extra_rank_available_bytes[index],
+                           curve.extra_rank_reservation_bytes(index, pages)));
+    }
+    return out;
+}
+
+} // namespace ninfer::runtime
