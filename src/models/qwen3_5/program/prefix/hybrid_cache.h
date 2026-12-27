@@ -178,9 +178,6 @@ public:
         return !pending_.empty() || !landing_.empty();
     }
 
-    // The bytes those copies move.
-    [[nodiscard]] std::uint64_t transfer_bytes() const noexcept;
-
     // Waits for every Host write and landing restore and publishes them.
     void drain();
 

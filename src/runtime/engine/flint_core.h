@@ -1,62 +1,78 @@
-tiles >= active_split_count;
-        if (tokens == 1) {
-            const int first_owned_tile = split * logical_tiles / active_split_count;
-            const int end_owned_tile   = (split + 1) * logical_tiles / active_split_count;
-            split_start                = first_owned_tile * Bc;
-            split_end                  = min(end_owned_tile * Bc, window);
-        } else {
-            const int units_per_split = tile_split ? div_up(logical_tiles, active_split_count)
-                                                   : div_up(window, active_split_count);
-            split_start               = split * units_per_split * (tile_split ? Bc : 1);
-            split_end                 = min(split_start + units_per_split * (tile_split ? Bc : 1), window);
-        }
-    } else {
-        const int logical_tiles   = div_up(window, Bc);
-        const bool tile_split     = logical_tiles >= active_split_count;
-        const int units_per_split = tile_split ? div_up(logical_tiles, active_split_count)
-                                               : div_up(window, active_split_count);
-        split_start               = split * units_per_split * (tile_split ? Bc : 1);
-        const int split_limit     = split_start + units_per_split * (tile_split ? Bc : 1);
-        split_end                 = (split_limit < window) ? split_limit : window;
-    }
-    if (split_start >= split_end) {
-        write_neutral();
-        return;
+#pragma once
+// The Engine core of a Flint (FlintForCausalLM) artifact. The model family has its own load and
+// execution (models/flint) and serves prompts through the shared frontend in its Flint dialect.
+//
+// Up to max_concurrency requests run at once, each on its own executor sequence, admitted in FIFO
+// order. A prompt is prefilled in chunks, one request at a time; between its chunks every decoding
+// request advances one token, all of them in one batched pass. With the context cache on, a
+// sequence keeps its state when its request ends, and a snapshot of its sliding-window rings where
+// the prompt's last user turn closes: a later prompt that starts with what the sequence holds, or
+// with the prompt up to that point, resumes there instead of prefilling it again. What a sequence
+// holds before another request takes it, and its state at the end of a prompt's shared prefixes
+// (the leading system messages and tool declarations, a declared cache boundary), go to images in
+// pinned host memory within --host-cache-mib; a prompt on any sequence resumes from the longest
+// image it starts with, including one stored while it waited for its first prompt chunk.
+//
+// With --lookup-ngram, a request whose last tokens appeared earlier in its sequence verifies what
+// followed them then (up to --draft-tokens) after its next token in one pass; the acceptance keeps
+// drafts while they equal the request's own keyed draw, so the output is plain decoding's.
+#include "runtime/engine/sequence_core.h"
+#include "core/device.h"
+#include "models/flint/executor.h"
+#include "models/flint/model.h"
+#include "models/qwen3_5/frontend/frontend.h"
+#include "ninfer/observability/resources.h"
+#include "ninfer/observability/snapshot.h"
+#include "ninfer/request.h"
+#include "ninfer/types_fwd.h"
+#include "runtime/contract/request.h"
+#include "runtime/engine/session_slot_record.h"
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <span>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace ninfer::runtime {
+
+struct FlintInstance {
+    static constexpr auto family = "flint";
+    using Executor               = models::flint::Executor;
+    using Snapshot               = models::flint::SequenceSnapshot;
+    using Image                  = models::flint::SequenceImage;
+    using Piece                  = models::flint::PromptPiece;
+
+    std::string draft_identity() const {
+        return model->dspine() ? "-dspine" + model->dspine()->artifact_hex() : std::string();
     }
 
-    const int load_end      = split_end < live_end ? split_end : live_end;
-    const int first_tile    = (split_start / Bc) * Bc;
-    const int key_blocks    = div_up(split_end - first_tile, Bc);
-    const int first_page    = first_tile >> kPagedKVPageShift;
-    const int page_count    = ((split_end - 1) >> kPagedKVPageShift) - first_page + 1;
-    const bool staged_pages = page_count <= PageIds;
-    if (staged_pages) {
-        for (int page = tid; page < page_count; page += Threads) {
-            physical_pages_s[page] = block_table[first_page + page];
-        }
+    std::uint64_t draft_bytes() const {
+        return model->dspine() ? model->dspine()->device_bytes() : 0;
     }
-    __syncthreads();
-    if (partition.strided() && staged_pages) {
-        causal_small_t_localize_pages(physical_pages_s, page_count, partition);
-    }
-    const auto page_at = [&](int key) -> int {
-        if (staged_pages) { return physical_pages_s[(key >> kPagedKVPageShift) - first_page]; }
-        const int physical = block_table[key >> kPagedKVPageShift];
-        return partition.strided() ? causal_strided_page(physical, partition) : physical;
-    };
 
-    // Fused append: the owning split writes any newly appended rows falling in [split_start, split_end).
-    if constexpr (CacheInput::writes_cache) {
-        if constexpr (Profile::kFamily == SplitFamily::Bf16) {
-            auto* k_plane = static_cast<__nv_bfloat16*>(cache_k);
-            auto* v_plane = static_cast<__nv_bfloat16*>(cache_v);
-            for (int chunk = tid; chunk < valid_tokens * (D / 8); chunk += Threads) {
-                const int token = chunk / (D / 8);
-                const int d     = (chunk - token * (D / 8)) * 8;
-                const int p_tok = pos[token];
-                if (p_tok >= split_start && p_tok < split_end && p_tok >= 0 &&
-                    p_tok < logical_capacity) {
-                    const int page = page_at(p_tok);
-                    if (page < 0) { continue; }
-                    const std::int64_t new_off = kv_cache_int8_new_index(kv_head, d, token, kv_heads);
-                
+    std::unique_ptr<models::flint::Model> model;
+    models::qwen3_5::Frontend frontend;
+    std::unique_ptr<models::flint::Executor> executor;
+    std::uint32_t capacity         = 0;
+    std::size_t free_after_weights = 0;
+    std::size_t free_after_startup = 0;
+    // --expert-profile-out: the routing profile written at request boundaries.
+    std::filesystem::path record_profile;
+};
+
+struct ConstructedFlint {
+    std::unique_ptr<FlintInstance> instance;
+    LoadSummary load;
+    ModelMetadata model_metadata;
+};
+
+[[nodiscard]] bool is_flint_artifact(const std::filesystem::path& path);
+[[nodiscard]] ConstructedFlint construct_flint(const EngineOptions& options, DeviceContext& device);
+
+using FlintCore = SequenceCore<FlintInstance>;
+
+} // namespace ninfer::runtime

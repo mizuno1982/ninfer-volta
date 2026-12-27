@@ -4,6 +4,7 @@
 #include "ops/common/silu.h"
 #include "ops/moe_experts/gguf_cpu_tables.h"
 #include "ops/moe_experts/gguf_expert_cpu_slice_rows.h"
+#include "ops/moe_experts/gguf_trellis.h"
 
 #include <algorithm>
 #include <bit>
@@ -78,6 +79,13 @@ std::uint32_t load32(const std::uint8_t* p) {
     return value;
 }
 
+// Digit `place` of a byte that holds base-3 digits as a fraction of 256, the first the most
+// significant.
+unsigned base3_digit(unsigned byte, int place) {
+    constexpr unsigned kPow3[5] = {1, 3, 9, 27, 81};
+    return ((byte * kPow3[place] & 0xFFU) * 3U) >> 8;
+}
+
 std::int8_t signed_by(int value, unsigned negative) {
     return static_cast<std::int8_t>(negative ? -value : value);
 }
@@ -127,6 +135,92 @@ void decode_slice(QType format, const std::uint8_t* row, int slice, GgufCpuSlice
             const unsigned hi   = (block[6 + j] >> 4) | (((qh >> (j + 16)) & 1U) << 4);
             out.weights[j]      = static_cast<std::int8_t>(int(lo) - 16);
             out.weights[j + 16] = static_cast<std::int8_t>(int(hi) - 16);
+        }
+        return;
+    }
+    case QType::GGUF_Q4_1:
+    case QType::GGUF_Q5_1: {
+        // d and m, (Q5_1: the word of fifth bits,) then Q4_0's nibbles, all unsigned: c d + m, m as
+        // the K-quants' minimum with the opposite sign.
+        const bool five           = format == QType::GGUF_Q5_1;
+        const std::uint8_t* block = row + std::size_t(slice) * (five ? 24 : 20);
+        out.factor[0]             = half_to_float(load16(block));
+        out.factor[1]             = -half_to_float(load16(block + 2));
+        const std::uint32_t qh    = five ? load32(block + 4) : 0U;
+        const std::uint8_t* qs    = block + (five ? 8 : 4);
+        for (int j = 0; j < 16; ++j) {
+            out.weights[j]      = static_cast<std::int8_t>((qs[j] & 15U) | (((qh >> j) & 1U) << 4));
+            out.weights[j + 16] = static_cast<std::int8_t>((qs[j] >> 4) | (((qh >> (j + 16)) & 1U) << 4));
+        }
+        return;
+    }
+    case QType::GGUF_Q1_0: {
+        // A 128-value block is four slices: d, then a bit a value, set for +1 and clear for -1.
+        const std::uint8_t* block = row + std::size_t(slice / 4) * 18;
+        out.factor[0]             = half_to_float(load16(block));
+        const std::uint32_t bits  = load32(block + 2 + 4 * (slice % 4));
+        for (int j = 0; j < 32; ++j) {
+            out.weights[j] = static_cast<std::int8_t>(int((bits >> j) & 1U) * 2 - 1);
+        }
+        return;
+    }
+    case QType::GGUF_TQ2_T:
+    case QType::GGUF_TQK6:
+    case QType::GGUF_TQK7:
+    case QType::GGUF_TQP5:
+    case QType::GGUF_TQP6:
+    case QType::GGUF_TQP7: {
+        // A 128-value block is four slices: d, then the trellis stream (gguf_trellis.h).
+        const std::uint8_t* block = row + std::size_t(slice / 4) * gguf_block_shape(format).bytes;
+        out.factor[0]             = half_to_float(load16(block)) * TQ_LUT_I8_SCALE;
+        for (int pair = 0; pair < 16; ++pair) {
+            const std::uint16_t point = tq_lut_i8[trellis_index(format, block + 2, 16 * (slice % 4) + pair)];
+            out.weights[2 * pair]     = static_cast<std::int8_t>(point & 255U);
+            out.weights[2 * pair + 1] = static_cast<std::int8_t>(point >> 8);
+        }
+        return;
+    }
+    case QType::GGUF_T3_2: {
+        // A 512-value block is four groups of 128 with a scale each, a group four slices.
+        const std::uint8_t* block = row + std::size_t(slice / 16) * 108;
+        const int group = slice / 4 % 4, c = slice % 4;
+        out.factor[0]          = t3_2_grid[block[group]];
+        const std::uint8_t* qs = block + 12 + 24 * group;
+        const unsigned last    = block[4 + 2 * group + c / 2];
+        for (int j = 0; j < 32; ++j) {
+            const int i = j / 4, k = j % 4;
+            unsigned digit = 0;
+            if (i < 5) {
+                digit = base3_digit(qs[4 * c + k], i);
+            } else if (i < 7) {
+                digit = base3_digit(qs[16 + 2 * c + i - 5], k);
+            } else {
+                digit = k < 2 ? base3_digit(qs[16 + 2 * c + k], 4)
+                              : base3_digit(last, 2 * (c % 2) + k - 2);
+            }
+            out.weights[j] = static_cast<std::int8_t>(int(digit) - 1);
+        }
+        return;
+    }
+    case QType::GGUF_P5_1: {
+        // A 128-value block is four slices: 38 code bytes, then d.
+        const std::uint8_t* block = row + std::size_t(slice / 4) * 40;
+        const int c               = slice % 4;
+        out.factor[0]             = half_to_float(load16(block + 38));
+        const std::uint8_t* a     = block + 8 * c;
+        const std::uint64_t high  = load32(block + 32) | std::uint64_t(load16(block + 36)) << 32;
+        for (int j = 0; j < 4; ++j) {
+            const unsigned rest =
+                (a[j] & 1U) | (a[4 + j] & 1U) << 1 | unsigned(high >> (12 * c + 3 * j) & 7U) << 2;
+            const unsigned fractions[3] = {a[j] & 0xFEU, a[4 + j] & 0xFEU, rest << 3};
+            for (int part = 0; part < 3; ++part) {
+                unsigned f = fractions[part];
+                for (int n = 0; n < (part < 2 ? 3 : 2); ++n) {
+                    f *= 5U;
+                    out.weights[12 * part + 4 * n + j] = static_cast<std::int8_t>(int(f >> 8) - 2);
+                    f &= 0xFFU;
+                }
+            }
         }
         return;
     }
@@ -386,12 +480,10 @@ float butterfly(float* lanes) noexcept {
 void rows_scalar(const GgufCpuMatrix& w, const GgufCpuActivation& x, int row_begin, int row_end,
                  float* y, std::size_t y_stride) {
     slice_rows(w, x, row_begin, row_end, y, y_stride,
-               [](const std::int8_t* weights, const std::int8_t* a, bool q2, int s) {
+               [](const std::int8_t* weights, const std::int8_t* a, CodeOrder order, int s) {
                    std::array<std::int32_t, 2> dot{};
-                   for (int j = 0; j < 32; ++j) {
-                       const int k = q2 ? q2_lane_position(32 * (s % 2) + j) : j;
-                       dot[j / 16] += weights[j] * a[k];
-                   }
+                   const int from = 32 * s % code_order_values(order);
+                   for (int j = 0; j < 32; ++j) { dot[j / 16] += weights[j] * a[code_position(order, from + j)]; }
                    return dot;
                });
 }
@@ -535,9 +627,12 @@ GgufCpuBackend automatic_backend() noexcept {
 
 bool gguf_cpu_supported(QType format) noexcept {
     switch (format) {
+    case QType::GGUF_Q1_0:
     case QType::GGUF_Q2_0:
     case QType::GGUF_Q4_0:
+    case QType::GGUF_Q4_1:
     case QType::GGUF_Q5_0:
+    case QType::GGUF_Q5_1:
     case QType::GGUF_Q8_0:
     case QType::GGUF_Q2_K:
     case QType::GGUF_Q3_K:
@@ -553,7 +648,16 @@ bool gguf_cpu_supported(QType format) noexcept {
     case QType::GGUF_IQ3_XXS:
     case QType::GGUF_IQ3_S:
     case QType::GGUF_IQ4_XS:
-    case QType::GGUF_NVFP4: return true;
+    case QType::GGUF_NVFP4:
+    case QType::GGUF_TQ2_T:
+    case QType::GGUF_TQK6:
+    case QType::GGUF_TQK7:
+    case QType::GGUF_TQP5:
+    case QType::GGUF_TQP6:
+    case QType::GGUF_TQP7:
+    case QType::GGUF_T3_2:
+    case QType::GGUF_P5_1:
+        return true;
     default: return false;
     }
 }
@@ -615,7 +719,8 @@ GgufCpuBackend gguf_cpu_rows_backend(QType format, GgufCpuBackend backend) noexc
 }
 
 GgufCpuActivation::GgufCpuActivation(int token_capacity, int k)
-    : capacity_(token_capacity), k_(k), groups_(k / 32), codes_(std::size_t(token_capacity) * k),
+    : capacity_(token_capacity), k_(k), groups_(k / 32), stride_((k + 255) / 256 * 256),
+      codes_(std::size_t(token_capacity) * stride_),
       scales_(std::size_t(token_capacity) * (k / 32)),
       value_sums_(std::size_t(token_capacity) * (k / 32)),
       sums_(std::size_t(token_capacity) * (k / 32)),
@@ -634,8 +739,8 @@ void GgufCpuActivation::fit(int tokens, int k) {
 // values d = amax / 127 and codes round(v / d), halves away from zero; the scale used is d in
 // binary16, and s the values' warp sum in binary16.
 void GgufCpuActivation::quantize_group(int token, int g, const float* v) {
-    std::int8_t* codes = codes_.data() + std::size_t(token) * k_;
-    const bool lanes   = format_ == QType::GGUF_Q2_0;
+    std::int8_t* codes = codes_.data() + std::size_t(token) * stride_;
+    const auto order   = gguf_cpu_detail::code_order(format_);
     float warp[32];
     float amax = 0;
     for (int i = 0; i < 32; ++i) {
@@ -654,9 +759,7 @@ void GgufCpuActivation::quantize_group(int token, int g, const float* v) {
             amax == 0 ? std::int8_t(0) : static_cast<std::int8_t>(std::round(v[i] / d));
         sum += code;
         if (i < 16) { first += code; }
-        const int j  = 32 * g + i;
-        const int to = lanes ? j / 64 * 64 + gguf_cpu_detail::q2_lane_position(j % 64) : j;
-        codes[to]    = code;
+        codes[gguf_cpu_detail::code_position(order, 32 * g + i)] = code;
     }
     scales_[at] = gguf_cpu_detail::round_to_half(d);
     sums_[at]   = sum;
@@ -672,6 +775,12 @@ void GgufCpuActivation::reset(QType format, int tokens) {
     }
     format_ = format;
     tokens_ = tokens;
+    const auto order = gguf_cpu_detail::code_order(format);
+    if (order == gguf_cpu_detail::CodeOrder::SliceDwords && k_ % 256 != 0) {
+        for (int t = 0; t < tokens; ++t) {
+            std::fill_n(codes_.data() + std::size_t(t) * stride_ + k_ / 256 * 256, 256, std::int8_t(0));
+        }
+    }
 }
 
 void GgufCpuActivation::quantize_bf16(int token, const std::uint16_t* column, int group_begin,
@@ -693,7 +802,7 @@ void GgufCpuActivation::copy_token(int token, const GgufCpuActivation& from, int
         from.k_ != k_ || from.format_ != format_) {
         throw std::invalid_argument("GGUF CPU activation: copied token outside the activations");
     }
-    std::memcpy(codes_.data() + std::size_t(token) * k_, from.codes(from_token), std::size_t(k_));
+    std::memcpy(codes_.data() + std::size_t(token) * stride_, from.codes(from_token), std::size_t(stride_));
     const std::size_t to = std::size_t(token) * groups_, at = std::size_t(from_token) * groups_;
     std::copy_n(from.scales_.data() + at, groups_, scales_.data() + to);
     std::copy_n(from.value_sums_.data() + at, groups_, value_sums_.data() + to);
@@ -712,26 +821,19 @@ void GgufCpuActivation::prepare_bf16(QType format, const std::uint16_t* values, 
 void GgufCpuActivation::load_q8_1(QType format, const std::int8_t* codes, const std::uint16_t* ds,
                                    std::span<const int> columns) {
     const int tokens = int(columns.size());
-    if (tokens <= 0 || tokens > capacity_) {
-        throw std::invalid_argument("GGUF CPU activation: token count exceeds capacity");
-    }
-    if (format == QType::GGUF_Q2_0 && k_ % 64 != 0) {
-        throw std::invalid_argument("GGUF CPU activation: Q2_0 needs whole 64-value blocks");
-    }
-    format_ = format;
-    tokens_ = tokens;
-    const bool lanes = format == QType::GGUF_Q2_0;
+    reset(format, tokens);
+    const auto order = gguf_cpu_detail::code_order(format);
     for (int t = 0; t < tokens; ++t) {
         const std::int8_t* from = codes + std::size_t(columns[std::size_t(t)]) * k_;
         const std::uint16_t* pair = ds + std::size_t(columns[std::size_t(t)]) * groups_ * 2;
-        std::int8_t* to = codes_.data() + std::size_t(t) * k_;
+        std::int8_t* to = codes_.data() + std::size_t(t) * stride_;
         for (int g = 0; g < groups_; ++g) {
             std::int32_t sum = 0, first = 0;
             for (int i = 0; i < 32; ++i) {
                 const int j = 32 * g + i;
                 sum += from[j];
                 if (i < 16) { first += from[j]; }
-                to[lanes ? j / 64 * 64 + gguf_cpu_detail::q2_lane_position(j % 64) : j] = from[j];
+                to[gguf_cpu_detail::code_position(order, j)] = from[j];
             }
             scales_[std::size_t(t) * groups_ + g]     = gguf_cpu_detail::half_to_float(pair[2 * g]);
             value_sums_[std::size_t(t) * groups_ + g] = gguf_cpu_detail::half_to_float(pair[2 * g + 1]);
@@ -761,6 +863,28 @@ void gguf_cpu_rows(const GgufCpuMatrix& w, const GgufCpuActivation& x, int row_b
     }
 #endif
     gguf_cpu_detail::rows_scalar(w, x, row_begin, row_end, y, y_stride);
+}
+
+void gguf_cpu_rotate_bf16(std::uint16_t* values, const float* signs, int k, int block) {
+    const float factor = block == 512 ? 0.044194173824159224F : 0.08838834764831845F;
+    for (int at = 0; at < k; at += block) {
+        float v[512];
+        for (int i = 0; i < block; ++i) {
+            v[i] = std::bit_cast<float>(std::uint32_t(values[at + i]) << 16) * signs[at + i];
+        }
+        for (int half = 1; half < block; half *= 2) {
+            for (int from = 0; from < block; from += 2 * half) {
+                for (int i = from; i < from + half; ++i) {
+                    const float a = v[i], b = v[i + half];
+                    v[i]        = a + b;
+                    v[i + half] = a - b;
+                }
+            }
+        }
+        for (int i = 0; i < block; ++i) {
+            values[at + i] = gguf_cpu_detail::float_to_bf16(v[i] * factor);
+        }
+    }
 }
 
 void gguf_cpu_swiglu_bf16(const float* gate, const float* up, std::size_t count, std::uint16_t* out,

@@ -57,7 +57,6 @@ HOST_API = (
     'src/ops/common/device_route.h',
 )
 HOST_API_UNITS = {
-    'src/ops/launcher/gated_residual_w16_tp2.cu': {'src/core/device.h'},  # reads the two ranks' contexts
     'src/ops/linear/t2/t2_a8.cu': {'src/ops/common/device_route.h'},  # reads the installed profile
     'src/ops/linear_add/q4/q4_linear_add.cu': {'src/ops/common/device_route.h'},  # routed_candidate
     'src/ops/linear_topk/t2.cu': {'include/ninfer/ops/linear.h'},  # calls ops::linear

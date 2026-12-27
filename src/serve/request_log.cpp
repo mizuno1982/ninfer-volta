@@ -78,6 +78,24 @@ std::string cuda_uuid_string(const cudaUUID_t& uuid) {
     return out.str();
 }
 
+const char* finish_reason_name(ninfer::FinishReason reason) {
+    switch (reason) {
+    case ninfer::FinishReason::None:
+        return "none";
+    case ninfer::FinishReason::OutputLimit:
+        return "output_limit";
+    case ninfer::FinishReason::ContextCapacity:
+        return "context_capacity";
+    case ninfer::FinishReason::StopToken:
+        return "stop_token";
+    case ninfer::FinishReason::StopString:
+        return "stop_string";
+    case ninfer::FinishReason::Cancelled:
+        return "cancelled";
+    }
+    return "unknown";
+}
+
 Json tool_call_parse_json(const ninfer::ToolCallParseDiagnostics& diagnostics) {
     return Json{{"marker_seen", diagnostics.marker_seen},
                 {"structured_call_count", diagnostics.structured_call_count},
@@ -269,6 +287,7 @@ Json preparation_json(const RequestLogContext& context) {
                 {"media_preprocess", stats.media_preprocess_seconds},
                 {"media_preprocess_work", stats.media_preprocess_work_seconds},
                 {"tokenize", stats.tokenize_seconds},
+                {"sampled_tokens", stats.sampled_tokens},
                 {"media_items", stats.media_items},
                 {"media_bytes", stats.media_bytes},
                 {"raw_patches", stats.raw_patches},
@@ -544,26 +563,6 @@ std::string speculative_str(const GenerationMetrics& metrics) {
 }
 
 } // namespace
-
-// The finish reason the JSONL records name, one token per ninfer::FinishReason. Public so the
-// monitor feed renders the same word the log writes.
-const char* finish_reason_name(ninfer::FinishReason reason) {
-    switch (reason) {
-    case ninfer::FinishReason::None:
-        return "none";
-    case ninfer::FinishReason::OutputLimit:
-        return "output_limit";
-    case ninfer::FinishReason::ContextCapacity:
-        return "context_capacity";
-    case ninfer::FinishReason::StopToken:
-        return "stop_token";
-    case ninfer::FinishReason::StopString:
-        return "stop_string";
-    case ninfer::FinishReason::Cancelled:
-        return "cancelled";
-    }
-    return "unknown";
-}
 
 std::string format_request_start(const RequestLogContext& context) {
     std::ostringstream out;
@@ -860,7 +859,9 @@ std::string format_server_start_json(
         {"ada_fp8", engine_options.ada_fp8},
         {"nvfp4_w4a8_int", engine_options.nvfp4_w4a8_int},
         {"nvfp4_w4a16", engine_options.nvfp4_w4a16},
+        {"int4_w4a8", engine_options.int4_w4a8},
         {"fast_prefill", engine_options.fast_prefill},
+        {"gguf_shared_scales", engine_options.gguf_shared_scales},
         {"prefix_reuse", options.allow_prefix_reuse},
         {"speculative_backend",
          product::speculative_backend_name(engine_options.speculative.backend)},
@@ -872,6 +873,7 @@ std::string format_server_start_json(
                                      : Json("auto")},
         {"lookup_ngram", engine_options.speculative.lookup_ngram},
         {"lookup_draft_window", engine_options.speculative.lookup_draft_tokens},
+        {"batch_draft_windows", engine_options.speculative.batch_draft_tokens},
         {"draft_probes", engine_options.speculative.draft_probes},
         {"draft_min_joint_p", engine_options.speculative.draft_min_joint_p.value_or(0.0F)},
         {"ngram_draft_window", engine_options.speculative.ngram_draft_tokens},
@@ -1275,6 +1277,7 @@ std::string format_throughput_json(const std::string& server_instance_id, std::u
                  {"endpoints_created", delta(&RuntimeStats::hybrid_endpoints_created)},
                  {"host_image_writes", delta(&RuntimeStats::hybrid_host_image_writes)},
                  {"host_block_writes", delta(&RuntimeStats::hybrid_host_block_writes)},
+                 {"host_copies_refused", delta(&RuntimeStats::hybrid_host_copies_refused)},
                  {"host_image_restores", delta(&RuntimeStats::hybrid_host_image_restores)},
                  {"host_block_restores", delta(&RuntimeStats::hybrid_host_block_restores)},
                  {"host_write_bytes", delta(&RuntimeStats::hybrid_host_write_bytes)},

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -142,7 +143,9 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
             split = models::default_expert_split(
                 reader,
                 [&](std::string_view name) {
-                    if (name.starts_with("vision/")) { return options.enable_vision && !stream_vision; }
+                    if (name.starts_with("vision/")) {
+                        return options.enable_vision && !stream_vision;
+                    }
                     if (name.starts_with("mtp/")) { return mtp; }
                     return name.starts_with("text/") &&
                            !(host_embedding && name == "text/tok_embeddings/weight");
@@ -150,7 +153,8 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
                 [](std::string_view name) {
                     return name.ends_with("/experts/w1") || name.ends_with("/experts/w2");
                 },
-                rank_free_bytes(device), rank_copy_bandwidth(device));
+                rank_free_bytes(device), rank_copy_bandwidth(device),
+                options.first_device_reserve_bytes);
         }
         if (hot) {
             const std::string layout =
@@ -162,8 +166,12 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
                                                reader.directory().expert_counts);
         }
     }
-    auto model = load(reader, options.artifact_path, options.expert_residency, hybrid.host_bytes,
-                      hybrid.locked_bytes, mtp, draft_head, options.enable_vision, stream_vision,
+    const models::ExpertPinning pinning = models::expert_pinning(options);
+    auto model = load(reader, options.artifact_path, options.expert_residency,
+                      {.files_after_bytes  = hybrid.host_bytes,
+                       .later_pins_bytes   = pinning.later_pins_bytes,
+                       .locked_after_bytes = hybrid.locked_bytes},
+                      pinning, mtp, draft_head, options.enable_vision, stream_vision,
                       host_embedding, device, &options.startup_observer, split, counts);
     device.synchronize();
     materialize.complete();
@@ -198,6 +206,7 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
                                  .media_live_bytes         = options.media_live_bytes,
                                  .media_preprocess_threads = options.media_preprocess_threads,
                                  .vision_max_merged_tokens = cells,
+                                 .thinking_budget_message  = options.thinking_budget_message,
                                  .steering                 = steering}),
         .executor           = nullptr,
         .capacity           = options.max_context,
@@ -213,12 +222,29 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
     run.image_cells   = cells;
     run.sequences     = options.max_concurrency;
     run.mtp_tokens    = spec.draft_tokens;
-    run.lookup_tokens = lookup_round_width(spec, 7, SpeculativeOptions::kAutomaticLookupDraftTokens,
-                                           "Mistral 5");
-    run.trail_rows = verification_rows(run.sequences, std::max(run.lookup_tokens, run.mtp_tokens));
+    run.lookup_tokens = lookup_widths(spec, 7, SpeculativeOptions::kAutomaticLookupDraftTokens,
+                                      "Mistral 5")
+                            .rows;
+    // Several requests verify their drafts in one pass while its rows are few; the Engine plans how
+    // many each request's drafts are worth.
+    const std::uint32_t widest = std::max(run.lookup_tokens, run.mtp_tokens);
+    run.trail_rows             = verification_rows(run.sequences, widest);
+    if (run.sequences > 1 && widest != 0) {
+        // With device experts on four RTX 3090 rounds of sixteen rows decoded file edits at 485,
+        // 513 and 547 tok/s for three, four and eight clients against 447, 456 and 458 with eight
+        // rows, code of eight at 494 against 468 and the rest within 1.3%. Host and disk experts
+        // keep eight: every row brings experts that the GPU's cache may lack.
+        run.shared_rows = model->banks.empty() ? Executor::kMaxSharedRows : 8;
+        run.trail_rows =
+            std::max(run.trail_rows, std::min(run.shared_rows - 2, run.sequences * widest));
+    }
     run.checkpoints = options.context_cache.enabled && options.purpose == EnginePurpose::Generation;
     run.image_blocks = options.context_cache.host_cache_sharing.value();
     run.cuda_graphs = resolve_cuda_graphs(options, !model->banks.empty());
+    // The start that measures what the first device needs (Engine::Impl::first_device_need) counts
+    // no memory that a prompt call takes only where it is free.
+    run.wide_spans =
+        options.first_device_reserve_bytes != std::numeric_limits<std::uint64_t>::max();
     run.experts_per_token = hybrid.experts_per_token.value_or(0);
     run.holds = options.structured_output;
     run.expert_cache_bytes = options.expert_cache_bytes;
@@ -309,9 +335,8 @@ ConstructedMistral5 construct_mistral5(const EngineOptions& options, DeviceConte
     }
     if (const auto& stored = model->storage_stats(); stored.files_bytes > 0) {
         publish_diagnostic(options.diagnostic_observer, DiagnosticLevel::Info,
-                           "Mistral 5: host experts %.0f MiB pinned, %.0f MiB read from the "
-                           "artifact's files%s",
-                           double(stored.pinned_bytes) / 1048576,
+                           "Mistral 5: host experts %.0f MiB pinned, %.0f MiB outside the pinned block%s",
+                           double(stored.pinned_or_files_bytes) / 1048576,
                            double(stored.files_bytes) / 1048576,
                            pinned_block_end_note(stored).c_str());
     }

@@ -276,30 +276,6 @@ int run_tests() {
         }
     }
     {
-        // Hy4-Flash's DFly2 draft model: its whole block without --draft-tokens, at most seven
-        // drafts, its confidence head's floor, no copy drafts unless asked, no proposal head.
-        const auto block = parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--spec", "dfly2"});
-        const auto set   = parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--spec", "dfly2",
-                                  "--draft-tokens", "7", "--draft-confidence", "0.65",
-                                  "--lookup-ngram", "8"});
-        failures += check(block.speculative.backend == ninfer::SpeculativeBackend::DFly2 &&
-                              block.speculative.draft_tokens == 0 &&
-                              block.speculative.ngram_draft_tokens == 0 &&
-                              !block.speculative.draft_confidence &&
-                              set.speculative.draft_tokens == 7 &&
-                              set.speculative.draft_confidence == 0.65F &&
-                              set.speculative.lookup_ngram == 8,
-                          "CLI did not preserve --spec dfly2");
-        for (const std::vector<std::string> tail :
-             {std::vector<std::string>{"--lm-head-draft"}, {"--draft-tokens", "8"},
-              {"--draft-confidence", "1.5"}, {"--draft-experts", "64"}}) {
-            std::vector<std::string> args{"ninfer-cli", "model.ninfer", "--prompt", "x", "--spec", "dfly2"};
-            args.insert(args.end(), tail.begin(), tail.end());
-            failures += check(rejects([&] { (void)parse(args); }),
-                              ("CLI accepted " + tail.front() + " beside --spec dfly2").c_str());
-        }
-    }
-    {
         // A DSpine drafter: the artifact --draft-model names, 1..15 drafts, either head and the
         // confidence floor; no copy drafts beside it unless asked.
         const auto spine = parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--spec",
@@ -465,16 +441,6 @@ int run_tests() {
                                        "--kv-host-mib", "-1"});
                       }),
                       "CLI accepted an invalid --kv-host-mib");
-    failures += check(!parse({"ninfer-cli", "model.ninfer", "--prompt", "x"}).kv_recall.enabled() &&
-                          parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--kv-recall",
-                                 "4096"})
-                                  .kv_recall.tokens == 4096,
-                      "CLI did not default --kv-recall off or keep it");
-    failures += check(rejects([] {
-                          (void)parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--kv-recall",
-                                       "auto"});
-                      }),
-                      "CLI accepted an invalid --kv-recall");
     failures += check(parse({"ninfer-cli", "model.ninfer", "--prompt", "x", "--expert-residency",
                              "host"}).hybrid_experts.tail_skip_rank == 0 &&
                           parse({"ninfer-cli", "model.ninfer", "--prompt", "x",
@@ -810,7 +776,6 @@ int run_tests() {
                                         "--kv-dtype",
                                         "--kv-headroom-mib",
                                         "--kv-host-mib",
-                                        "--kv-recall",
                                         "--lm-head-draft",
                                         "--lm-head-q4",
                                         "--lm-head-q6",
@@ -858,7 +823,6 @@ int run_tests() {
                                         "--top-p",
                                         "--vision",
                                         "--vision-max-merged",
-                                        "--vision-min-merged",
                                         "--vision-adaptive-video",
                                         "--vision-offload",
                                         "--vision-residency",

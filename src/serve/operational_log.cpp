@@ -801,7 +801,6 @@ void OperationalLog::server_urls(std::string_view host, int port, bool webui) co
     }
     const std::string base = "http://" + browse_host + ":" + std::to_string(port);
     if (webui) { logger_->info("webui {}/", product::format_pretty_text(base)); }
-    logger_->info("monitor {}/monitor", product::format_pretty_text(base));
     logger_->info("api base {}/v1", product::format_pretty_text(base));
 }
 

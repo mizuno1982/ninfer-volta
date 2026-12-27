@@ -360,7 +360,8 @@ struct ToolCallParseDiagnostics {
     ToolCallParseFallbackReason fallback_reason = ToolCallParseFallbackReason::None;
     bool recovered                              = false;
     // Calls the recovery pass kept although the strict pass would not: an undeclared name, a
-    // parameter closed by its function, a call missing only its outer tag.
+    // parameter closed by its function, a call missing only its outer tag, or closing tags or
+    // brackets behind a whole array or object.
     std::uint32_t recovered_call_count = 0;
     // A call the recovery pass could not read either was replaced by a call to the reserved error
     // tool, so the client answers with an error and the model gets a turn to retry.
@@ -393,6 +394,10 @@ struct MessagePart {
     MessagePartKind kind = MessagePartKind::Text;
     std::string text;
     OwnedMedia media;
+    // The text goes on where the previous part's text ended: in a message without media nothing
+    // comes between the two, also in a format that separates parts (DeepSeek-V4.1, by a blank
+    // line).
+    bool continues_previous = false;
 };
 
 struct ChatMessage {
@@ -437,9 +442,6 @@ enum class PromptContinuationMode : std::uint8_t {
     NewAssistantTurn,
     ContinueFinalAssistant,
 };
-
-// The most LoRA adapters one Engine loads (EngineOptions::lora_adapters).
-inline constexpr std::size_t kMaximumLoraAdapters = 8;
 
 // One loaded LoRA adapter's scale for a request: `id` indexes EngineOptions::lora_adapters.
 struct LoraScale {
@@ -532,7 +534,7 @@ struct PromptCacheMarker {
     PromptCacheMarkerKind kind         = PromptCacheMarkerKind::SharedStablePrefix;
     SharedCandidateEvidence evidence   = SharedCandidateEvidence::ExplicitBoundary;
     PromptCacheMarkerLocation location = PromptCacheMarkerLocation::MessageBoundary;
-    // Byte count within the untrimmed leading System/Developer message.
+    // Byte count within the untrimmed text of the leading System/Developer message's parts.
     std::uint32_t leading_instruction_bytes = 0;
     std::uint32_t after_tool_count          = 0;
     // For MessagePartBoundary, after_message_count identifies the containing message using a
@@ -561,6 +563,11 @@ struct ContextCacheHints {
     // Advance the named session lineage when session_key is present. This does not require an
     // anonymous content-matched source to be retained.
     bool update_session_index = true;
+    // Keep the tokens the model sampled for this prompt's reply, and give earlier replies in the
+    // prompt theirs where the returned text is unchanged, so the prompt goes on matching the
+    // cache where the tokenizer would spell a reply in other tokens. The text is the same either
+    // way. Off: every token comes from the tokenizer.
+    bool keep_sampled_tokens = true;
 };
 
 struct PromptInput {
@@ -630,6 +637,9 @@ struct PromptPreparationStats {
     std::size_t media_singleflight_waits = 0;
     std::size_t built_patch_bytes        = 0;
     std::size_t reused_patch_bytes       = 0;
+    // Prompt tokens of earlier replies kept as the model sampled them, where the tokenizer
+    // spells their text in others (ContextCacheHints::keep_sampled_tokens).
+    std::size_t sampled_tokens           = 0;
 };
 
 enum class FinishReason : std::uint8_t {

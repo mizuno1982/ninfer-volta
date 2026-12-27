@@ -1227,7 +1227,7 @@ StartResult ProgramImpl::hybrid_activate(HybridMaterializationTransaction& trans
 
         request.prefill->elapsed_seconds =
             std::chrono::duration<double>(Clock::now() - started).count();
-        begin_prefill(request);
+        request.lifecycle = Lifecycle::Prefilling;
 
         HybridCacheCounters& counters = hybrid_->counters();
         ++counters.admissions;

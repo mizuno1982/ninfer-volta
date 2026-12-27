@@ -111,7 +111,6 @@ int main() {
             const auto table = hy4::engram_table_source(reader, path, model->config(), {}, false);
             options.engram_table  = table.layout;
             options.engram_format = table.row_format;
-            options.engram_step_tables = table.step_tables;
         }
         for (const auto& cache : placement.caches) {
             options.expert_cache_bytes = cache;

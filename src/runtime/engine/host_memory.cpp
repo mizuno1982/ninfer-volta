@@ -1,72 +1,65 @@
-     kv_heads);
-                        store_vec(plane + code_offset,
-                                  make_uint2(quantized.codes_lo, quantized.codes_hi));
-                        scales[kv_cache_nvfp4_scale_index(physical_page, kv_head, lane, page_offset,
-                                                          kv_heads)] = quantized.scale;
-                    }
-                    __syncwarp();
-                };
-                float values[8];
-#pragma unroll
-                for (int r = 0; r < 8; ++r) {
-                    values[r] = __bfloat162float(
-                        input.k[kv_cache_fp8_src_index(kv_head, lane + 32 * r, token, kv_heads)]);
-                }
-                normalized_hadamard_d256_inplace(values, lane);
-                if constexpr (Profile::kKeyFp8) {
-                    store_fp8(k_u8, static_cast<__half*>(cache_k_scale), values);
-                } else {
-                    store_nvfp4(k_u8, static_cast<std::uint8_t*>(cache_k_scale), values);
-                }
-#pragma unroll
-                for (int r = 0; r < 8; ++r) {
-                    values[r] = __bfloat162float(
-                        input.v[kv_cache_fp8_src_index(kv_head, lane + 32 * r, token, kv_heads)]);
-                }
-                if constexpr (Profile::kValueFp8) {
-                    store_fp8(v_u8, static_cast<__half*>(cache_v_scale), values);
-                } else {
-                    normalized_hadamard_d256_inplace(values, lane);
-                    store_nvfp4(v_u8, static_cast<std::uint8_t*>(cache_v_scale), values);
-                }
-            }
-            __syncthreads();
-        }
+#include "runtime/engine/host_memory.h"
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+
+namespace ninfer::runtime {
+
+ContextCacheOptions resolve_auto_host_cache(const ContextCacheOptions& requested,
+                                            std::uint64_t available_bytes,
+                                            std::optional<std::uint64_t> total_bytes,
+                                            std::uint64_t extra_reserve_bytes) {
+    if (!requested.host_cache_auto) {
+        throw std::logic_error("host cache sizing was requested without host_cache_auto");
     }
-
-    const int load_k = tid >> 3;
-    const int sub    = tid & 7;
-
-    // Sweep row_count in tiles of TileRows (8 for T=1, 16 for T>1 -> <= 3 passes at max 48 rows).
-    for (int row_base = 0; row_base < row_count; row_base += TileRows) {
-        for (int r = warp; r < TileRows; r += Warps) {
-            const int row = row_base + r;
-            int q_head    = 0;
-            int token     = 0;
-            causal_small_t_tc_row_to_qt<Geometry>(row, tokens, kv_head, q_head, token);
-            const bool live =
-                row < row_count && causal_valid_q_head<Geometry>(kv_head, q_head, kv_heads);
-            float vals[8];
-#pragma unroll
-            for (int i = 0; i < 8; ++i) {
-                vals[i] = live ? __bfloat162float(__ldg(
-                                     q + causal_q_index(q_head, lane + 32 * i, token, q_heads)))
-                               : 0.0f;
-            }
-            if constexpr (Profile::kRotatedKeys) { normalized_hadamard_d256_inplace(vals, lane); }
-#pragma unroll
-            for (int i = 0; i < 8; ++i) { shared.attn.q_s[r][lane + 32 * i] = live ? vals[i] : 0.0f; }
+    // Pinned pages cannot be reclaimed, so the reserve for what still grows (request buffers, the
+    // response store, graph instantiation, the media caches) is a fixed amount, not a fraction.
+    const std::uint64_t max  = std::numeric_limits<std::uint64_t>::max();
+    const std::uint64_t base = requested.host_cache_reserve_bytes;
+    const std::uint64_t reserve =
+        base > max - extra_reserve_bytes ? max : base + extra_reserve_bytes;
+    std::uint64_t budget = available_bytes > reserve ? available_bytes - reserve : 0;
+    // The reserve leaves memory for what still grows; a cap leaves it for the machine's other
+    // users, which the available memory cannot know will want it.
+    if (requested.host_cache_max_bytes) {
+        budget = std::min<std::uint64_t>(budget, *requested.host_cache_max_bytes);
+    }
+    if (requested.host_cache_percent) {
+        const std::uint64_t percent = *requested.host_cache_percent;
+        if (percent == 0 || percent > 100) {
+            throw std::invalid_argument("host cache percent must be in [1,100]");
         }
-        __syncthreads();
+        if (!total_bytes) {
+            throw std::invalid_argument("host cache percent needs the machine's total memory");
+        }
+        const std::uint64_t total = *total_bytes;
+        budget =
+            std::min<std::uint64_t>(budget, total / 100 * percent + total % 100 * percent / 100);
+    }
+    budget = std::min<std::uint64_t>(budget, std::numeric_limits<std::size_t>::max());
+    ContextCacheOptions resolved     = requested;
+    resolved.host_cache_auto         = false;
+    resolved.host_cache_budget_bytes = static_cast<std::size_t>(budget);
+    return resolved;
+}
 
-        int qabs[RowsPerWarp];
-        float m[RowsPerWarp];
-        float l[RowsPerWarp];
-        float o[RowsPerWarp][8];
-        int warp_max_pos = -1;
-#pragma unroll
-        for (int rr = 0; rr < RowsPerWarp; ++rr) {
-            const int row = row_base + warp * RowsPerWarp + rr;
-            qabs[rr]      = row < row_count ? pos[row / Geometry::GroupSize] : -1;
-            warp_max_pos  = max(warp_max_pos, qabs[rr]);
-            m[rr]         
+ContextCacheOptions resolve_auto_host_cache_now(const ContextCacheOptions& requested,
+                                                std::uint64_t extra_reserve_bytes,
+                                                const DeviceContext& device) {
+    if (!requested.host_cache_auto) { return requested; }
+    std::optional<std::uint64_t> available = available_host_memory_bytes();
+    if (!available) {
+        throw std::runtime_error(
+            "--host-cache-mib auto needs the host's available memory, which this platform does "
+            "not report; give the budget in MiB");
+    }
+    // The tier is pinned, which Windows and WSL2 charge to every GPU's shared memory segment.
+    if (const auto pinnable = pinnable_host_memory_bytes(device)) {
+        available = std::min(*available, *pinnable);
+    }
+    return resolve_auto_host_cache(requested, *available, total_host_memory_bytes(),
+                                   extra_reserve_bytes);
+}
+
+} // namespace ninfer::runtime

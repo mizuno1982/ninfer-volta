@@ -2,8 +2,6 @@
 
 #include "core/layout.h"
 #include "core/qtype.h"
-#include "ops/linear/stq/orbit_long_block.h"
-#include "ops/moe_experts/stq_rows.h"
 
 #include <orbitquant/rpbh_cuda.h>
 #include <orbitquant/stq.h>
@@ -40,10 +38,6 @@ void require_weight(const Weight& w, std::int32_t k) {
                 (basis.levels == 0 || (basis.boundaries != nullptr && basis.codes != nullptr)),
             "a weight has no input basis");
 }
-
-// The widths (stq_width) that the library's own products multiply; the others run in the experts'
-// kernels.
-constexpr bool library_product(int width) { return width >= 2 && width <= 5; }
 
 struct Buffers {
     std::int8_t* codes = nullptr; // [columns, K]
@@ -83,11 +77,6 @@ orbit::cuda::RotationTables rotation(const RpbhInput& basis, std::int32_t round,
 void multiply(const Weight& w, std::int32_t columns, const Buffers& buffers, void* out,
               orbit::ValueType type, cudaStream_t stream) {
     const int bits = stq_width(w.qtype);
-    if (!library_product(bits)) {
-        stq_matrix_rows(w, {buffers.codes, buffers.scales}, columns, out,
-                        type == orbit::ValueType::kBfloat16, stream);
-        return;
-    }
     orbit::cuda::Product product{};
     product.x                  = buffers.codes;
     product.x_scales           = buffers.scales;
@@ -114,17 +103,6 @@ float orbit_factor(QType format, std::int32_t k, float code_scale) {
 
 void orbit_quantize(const void* x, const RpbhInput& basis, std::int32_t k, std::int32_t columns,
                     void* rotated, std::int8_t* codes, float* scales, cudaStream_t stream) {
-    if (basis.block > kOrbitLongPart && !orbit::cuda::rotation_supported(k, basis.block)) {
-        const auto* column = static_cast<const __nv_bfloat16*>(x);
-        require(basis.rounds <= 2, "a long Hadamard block takes one or two rounds");
-        if (basis.rounds == 2) {
-            auto* turned = static_cast<__nv_bfloat16*>(rotated);
-            orbit_rotate_long(column, basis, 0, k, columns, turned, stream);
-            column = turned;
-        }
-        orbit_quantize_long(column, basis, k, columns, codes, scales, stream);
-        return;
-    }
     for (std::int32_t round = 0; round + 1 < basis.rounds; ++round) {
         orbit::cuda::rotate(x, orbit::ValueType::kBfloat16, columns, rotation(basis, round, k),
                             rotated, stream);
