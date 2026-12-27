@@ -1,37 +1,29 @@
-#pragma once
+         self.compilation_config.compile_sizes
+            and self.cudagraph_mode != CUDAGraphMode.NONE
+        ):
+            for size in self.compilation_config.compile_sizes:
+                size = int(size)
+                if size <= max_size:
+                    padded = self._bs_to_padded_graph_size[size]
+                    if padded != size:
+                        raise ValueError(
+                            f"compile_sizes contains {size} which would be "
+                            f"padded to {padded}. All compile_sizes must be "
+                            "values that won't be changed by cudagraph padding. "
+                            "Use values from cudagraph_capture_sizes."
+                        )
 
-#include "ninfer/startup.h"
-#include "ninfer/types_fwd.h"
+    def _get_lora_cases(self) -> list[int]:
+        """
+        Returns list of has_lora values for CUDA graph capture.
+        This is the single source of truth for LoRA capture cases.
+        """
+        lora_config = self.vllm_config.lora_config
+        if lora_config is None:
+            # No LoRA configured - single case with no LoRA
+            return [0]
 
-#include <memory>
-#include <string_view>
-
-namespace ninfer::product {
-
-class LoggingRuntime;
-
-// Product-side renderer for the neutral Engine startup observer. Returned observers retain the
-// rendering state, so the callback remains self-contained if copied with Engine options.
-class StartupLogRenderer {
-public:
-    explicit StartupLogRenderer(LoggingRuntime& logging);
-    ~StartupLogRenderer();
-
-    StartupLogRenderer(const StartupLogRenderer&)            = delete;
-    StartupLogRenderer& operator=(const StartupLogRenderer&) = delete;
-    StartupLogRenderer(StartupLogRenderer&&)                 = delete;
-    StartupLogRenderer& operator=(StartupLogRenderer&&)      = delete;
-
-    [[nodiscard]] StartupObserver observer();
-    void engine_ready(const LoadSummary& load);
-    // The error that stopped the program. Where startup stopped in a phase that sizes the requests'
-    // state, KV and workspace (initializing runtime, preparing CUDA graphs) and the device ran out
-    // of memory, a second line names `options`, the ones that size them.
-    void report_error(std::string_view error, std::string_view options);
-
-private:
-    struct Impl;
-    std::shared_ptr<Impl> impl_;
-};
-
-} // namespace ninfer::product
+        # LoRA is enabled - capture graphs based on cudagraph_specialize_lora
+        if self.compilation_config.cudagraph_specialize_lora:
+            captured_counts = get_captured_lora_counts(
+    

@@ -1,15 +1,1 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Downloads the release archives that builds compile and link statically: FFmpeg and dav1d on
-# Linux, Mbed TLS on every platform (cmake/MediaSources.cmake pins them by SHA-256). The build itself never downloads anything, so
-# offline and hermetic builds stay that way: run this first, once per checkout.
-#
-#   fetch-media-sources.sh [dir]
-#
-# dir defaults to third_party/media-sources (ignored by git), where CMake looks unless configured
-# with -DNINFER_MEDIA_SOURCES_DIR=<dir>.
-
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-dir=${1:-$root/third_party/media-sources}
-cmake -DNINFER_MEDIA_SOURCES_DIR="$dir" -P "$root/cmake/FetchMediaSources.cmake"
+de_device_wait_microseconds_per_round":null,"decode_host_microseconds_per_round":null,"decode_host_microseconds_per_row_round":null,"detail_invocations":{"admission_policy":0,"context_progress":0,"stats_publication":0},"detail_microseconds_per_invocation":{"admission_policy":null,"context_progress":null,"stats_publication":null},"detail_subset_seconds":{"admission_policy":0.0,"context_progress":0.0,"stats_publication":0.0},"device_wait_seconds":0.0,"elapsed_seconds":{"engine_boundary":0.0,"engine_commit_output":0.0,"engine_maintenance":0.0,"program_post":0.0,"program_submit":0.0,"total":0.0},"units":{"control":0,"prefill":0},"work_class_seconds":{"control_device_wait":0.0,"control_host":0.0,"decod

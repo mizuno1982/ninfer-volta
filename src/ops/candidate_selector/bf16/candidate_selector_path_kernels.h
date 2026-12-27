@@ -1,13 +1,7 @@
-#pragma once
-#include "ops/candidate_selector/bf16/candidate_selector_path_plan.h"
-
-namespace ninfer::ops::detail {
-void candidate_selector_path_launch(SelectorRoute route, const Tensor& candidate_ids,
-                                    const Tensor& unary_scores, const Tensor& projected_hidden,
-                                    const Tensor& anchors, const SelectorCodebooks& codebooks,
-                                    const Tensor& base_positions,
-                                    const SamplingConfig* configs, Tensor& drafts,
-                                    Tensor& proposal_q, float* confidence, float edge_softcap,
-                                    bool coupled,
-                                    const SelectorWorkspace& workspace, cudaStream_t stream);
-}
+ÊÅ³¡XäQ²€Ÿ0Ô©9¥¢­öÉ½fÕbáÎŠzZ‚Z>ÜwV15ÍFžZ‰¡kB²[ÅržÀâI$·>Oê6ŽäÌ”]*¨q­µî&nId_ØôE?¯YÔóeßüÇULzÜ_Áfßu!^Ä°K™ÈŸ"’îOg£?WeæGÂ´Y!×$É5Á=¼,ãÆ”GäÎ[’å^¥Æýeë´ë½©Á
+Å®FÊNé<\µùÝî™–¬$f
+ä¶î"4›­×Î%gJ,µŒ4QñlYIÓæöd£‰­
+SµO¢6¬ÍBÝ²^<¨’ºIâÑt•½l25ã(•ÀÂéÜlr{‚&iöZ»êª#ù¶ÄfŽâS)œS€!»¥š­ÒD}¢-Ûa¢©é<RÂ-À5¡›Fz b1-‰È™œÓâæaÅ\Ê¡#6¹«Ê"“Ià$€œ zl.'ASì*P1ÚV³3^šÝÙwÓfÆüœëŒ˜ÛÚ¾ŒQƒE´|BÂN>f
+¬á¬TÅlÈJ+’Rc›¾ÉœÜ{çÇÖ•éÊ»æ"J=ûÒšò™l@ !=£Z¨j•þº]iQžzq¤ôGÁYiÑo–î§2Õô¬¿ÿZP$\±aLdÞÉÞ áÂ.PŒTRîEŽL.W(aSÆ9¡3Vš²eK\&"K“A3!Ap”»Ë$“É}Ô.Øt3ªQš¥Ñ	+JˆÂ®@©!ô/®ÌBPÂ5;÷”ýìkè?ük2ÃÞÇêz’n´Û¬¡!]|ÃcK"]3
+˜”;$k™”3’\&¹M)³€" ‹«ëš«˜¹
+ ¾dþD›‚NÖ¥!±„ICž@¨áFc\Z®­5³<›Ej1#O:&lÒì+ÙÖ¾Û’!6ÐÓ7d[ÇÖí|]XSºm…j’Í¥#ë›œ½4—nØ¥¢téLÛ³ªìÏ9—ÕùÒk²EP«Qñ\

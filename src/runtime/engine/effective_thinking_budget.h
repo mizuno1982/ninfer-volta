@@ -1,79 +1,90 @@
-#pragma once
+= None,
+    is_encoder: bool = False,
+) -> type[_T]:
+    """Internal implementation of support_torch_compile decorator."""
 
-#include "ninfer/request.h"
+    if TorchCompileWithNoGuardsWrapper in cls.__bases__:
+        # support decorating multiple times
+        return cls
 
-#include <algorithm>
-#include <cstdint>
-#include <optional>
+    # take care of method resolution order
+    # make sure super().__init__ is called on the base class
+    #  other than TorchCompileWithNoGuardsWrapper
+    cls.__bases__ = cls.__bases__ + (TorchCompileWithNoGuardsWrapper,)
 
-namespace ninfer::runtime {
+    old_init = cls.__init__
 
-struct EffectiveThinkingBudget {
-    std::uint32_t effective_budget = 0;
-    bool early_close_available     = true;
-};
+    setattr(cls, IGNORE_COMPILE_KEY, False)
 
-// Computes the effective thinking budget and early-close availability flag given:
-// B: requested thinking budget
-// C: remaining output capacity (see effective_output_capacity)
-// R: required tokens for early close (thinking_control_tokens.size() + 1)
-//
-// Cases:
-// 1. C <= B or C - B >= R: B, available (unchanged behavior).
-// 2. C > R (and C - B < R): C - R, available. This always lowers B.
-// 3. C <= R (and C > B): B unchanged, not available, so thinking runs to the output limit
-//    with no control insertion.
-[[nodiscard]] constexpr EffectiveThinkingBudget
-effective_thinking_budget(std::uint32_t B, std::uint32_t C, std::uint32_t R) noexcept {
-    if (C <= B || C - B >= R) {
-        return {.effective_budget = B, .early_close_available = true};
-    }
-    if (C > R) {
-        return {.effective_budget = C - R, .early_close_available = true};
-    }
-    return {.effective_budget = B, .early_close_available = false};
-}
+    def __init__(
+        self: _T,
+        *args,
+        vllm_config: VllmConfig | None = None,
+        prefix: str = "",
+        **kwargs: Any,
+    ) -> None:
+        if vllm_config is None:
+            vllm_config = get_current_vllm_config()
 
-// C: the output a request can still produce, bounded by its limit and by the context window left
-// after the prompt (the last context position is writable, hence the +1).
-[[nodiscard]] constexpr std::uint32_t
-effective_output_capacity(std::uint32_t requested_output_tokens, std::uint32_t max_context,
-                          std::uint32_t prompt_tokens) noexcept {
-    return std::min(requested_output_tokens, max_context - prompt_tokens + std::uint32_t{1});
-}
+        # NOTE: to support multimodal models (such as encoder),
+        # we may not have vllm_config so we may need to patch it
+        sig = inspect.signature(old_init)
+        # Check that any positional arguments match the old_init method signature
+        annotations = [p.annotation for p in sig.parameters.values()]
+        for arg, annotation in zip(args, annotations):
+            if annotation is inspect._empty:
+                continue
+            if not isinstance(arg, annotation):
+                init = f"'{type(self).__name__}.__init__'"
+                arg_type = f"'{type(arg).__name__}'"
+                raise TypeError(
+                    f"{init} received a positional argument of type {arg_type}, "
+                    "but no parameter of that type was found in the method signature. "
+                    f"Please either annotate {init} or pass it as a keyword argument."
+                )
+        if "vllm_config" in sig.parameters:
+            kwargs["vllm_config"] = vllm_config
+        if "prefix" in sig.parameters:
+            kwargs["prefix"] = prefix
+        old_init(self, *args, **kwargs)
 
-// The thinking cap that keeps `reserve` tokens of a request's output capacity C for the answer,
-// behind `control` early-close tokens: at most a third of C, or 64 tokens. None for a capacity too
-// short to hold the answer, the control and one thinking token.
-[[nodiscard]] constexpr std::optional<std::uint32_t>
-reserved_thinking_budget(std::uint32_t reserve, std::uint32_t C, std::uint32_t control) noexcept {
-    const std::uint32_t answer = std::min(reserve, std::max(std::uint32_t{64}, C / 3U));
-    if (reserve == 0 || control == 0 || C <= answer || C - answer <= control) {
-        return std::nullopt;
-    }
-    return C - answer - control;
-}
+        self.vllm_config = vllm_config
+        self.compilation_config = self.vllm_config.compilation_config
+        enable_compile = enable_if is None or enable_if(vllm_config)
+        # for CompilationMode.STOCK_TORCH_COMPILE , the upper level model runner
+        # will handle the compilation, so we don't need to do anything here.
+        self.do_not_compile = (
+            self.compilation_config.mode
+            in [CompilationMode.NONE, CompilationMode.STOCK_TORCH_COMPILE]
+            or _should_ignore_torch_compile(self.__class__)
+            or not enable_compile
+        )
+        if self.do_not_compile:
+            return
 
-// Resolves the request's thinking cap against its output capacity: its budget or the cap its answer
-// reserve leaves, whichever is lower, so a budget near or past the output limit still leaves an
-// answer. `control_token_count` is the length of the early-close control suffix.
-constexpr void apply_effective_thinking_budget(ThinkingControlOptions& thinking,
-                                               std::uint32_t capacity,
-                                               std::uint32_t control_token_count) noexcept {
-    const std::optional<std::uint32_t> reserved =
-        reserved_thinking_budget(thinking.answer_reserve, capacity, control_token_count);
-    if (reserved && (!thinking.budget || *reserved < *thinking.budget)) {
-        thinking.effective_budget = reserved;
-        return;
-    }
-    if (!thinking.budget) {
-        thinking.effective_budget.reset();
-        return;
-    }
-    const EffectiveThinkingBudget effective =
-        effective_thinking_budget(*thinking.budget, capacity, control_token_count + 1U);
-    thinking.effective_budget      = effective.effective_budget;
-    thinking.early_close_available = effective.early_close_available;
-}
+        self._dynamic_arg_dims = dynamic_arg_dims
 
-} // namespace ninfer::runtime
+        self.was_aot_compile_fn_loaded_from_disk = False
+        compilation_counter.num_models_seen += 1
+        self.compiled = False
+
+        # Handled by monkeypatching `TorchCompileWithNoGuardsWrapper` into base class
+        TorchCompileWithNoGuardsWrapper.__init__(
+            self,
+            compile_prefix=cls.__name__ if is_encoder else "",
+            is_encoder=is_encoder,
+        )
+
+    cls.__init__ = __init__
+
+    def _mark_dynamic_inputs(
+        mod: type[_T], ds_type: DynamicShapesType, *args: Any, **kwargs: Any
+    ) -> None:
+        def mark_dynamic(
+            arg: torch.Tensor, dim_shape_pairs: list[tuple[int, str | None]]
+        ) -> None:
+            if ds_type == DynamicShapesType.UNBACKED:
+                if is_torch_equal_or_newer("2.10.0"):
+                    for dim, shape_id in dim_shape_pairs:
+                        if shape_id is not None:
+                 

@@ -45,7 +45,7 @@
 // stream global -> register. The single __syncthreads() is the cross-warp K reduction at the
 // output.
 
-#include "core/device.h"
+#include "core/device_launch.h"
 #include "core/arena.h"
 #include "ops/linear/nvfp4/nvfp4_launch.h"
 #include "ops/common/volta_mma.cuh"

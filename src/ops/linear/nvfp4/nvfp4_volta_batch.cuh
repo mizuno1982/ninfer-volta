@@ -6,7 +6,7 @@
 // The QPN layout/MMA mapping derives from dnv2003/v100-skinny (MIT);
 // see third_party/licenses/v100-skinny.txt.
 #include "core/arena.h"
-#include "core/device.h"
+#include "core/device_launch.h"
 #include "ops/common/volta_mma.cuh"
 #include "ops/linear/nvfp4/nvfp4_launch.h"
 

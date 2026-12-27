@@ -1,123 +1,68 @@
-#include "serve/conversation_homes.h"
-
-#include <algorithm>
-#include <limits>
-#include <string_view>
-
-namespace ninfer::serve {
-namespace {
-
-constexpr std::uint64_t kMarkBytes    = 4096;
-constexpr std::uint64_t kRunningBytes = 32 * 1024;
-constexpr std::uint64_t kWaitingBytes = 128 * 1024;
-
-// FNV-1a over the text, finished by a 64-bit mix so that nearby states do not collide in a table.
-class Marker {
-public:
-    void text(std::string_view value) {
-        for (const char c : value) {
-            state_ = (state_ ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
-            if (++bytes_ % kMarkBytes == 0) { mark(); }
-        }
-    }
-
-    // Separates fields, so that moving text from one to the next changes the hash.
-    void field(unsigned char tag) { state_ = (state_ ^ (0x100U + tag)) * 0x100000001b3ULL; }
-
-    void mark() {
-        std::uint64_t h = state_;
-        h ^= h >> 33;
-        h *= 0xff51afd7ed558ccdULL;
-        h ^= h >> 33;
-        if (marks_.empty() || marks_.back().hash != h) { marks_.push_back({h, bytes_}); }
-    }
-
-    [[nodiscard]] std::vector<PrefixMark> take() { return std::move(marks_); }
-
-private:
-    std::uint64_t state_ = 0xcbf29ce484222325ULL;
-    std::uint64_t bytes_ = 0;
-    std::vector<PrefixMark> marks_;
-};
-
-} // namespace
-
-std::vector<PrefixMark> conversation_marks(const GenerationRequest& request) {
-    Marker marker;
-    if (request.raw_prompt) {
-        for (const RawPromptPiece& piece : *request.raw_prompt) {
-            if (piece.token) {
-                marker.field(1);
-                marker.text(std::to_string(*piece.token));
-            }
-            marker.text(piece.text);
-        }
-        marker.mark();
-        return marker.take();
-    }
-    for (const ChatTurn& turn : request.messages) {
-        marker.field(static_cast<unsigned char>(2 + static_cast<int>(turn.role)));
-        for (const ContentPart& part : turn.content) {
-            marker.field(static_cast<unsigned char>(16 + static_cast<int>(part.kind)));
-            marker.text(part.text);
-            marker.text(part.source.value);
-            marker.text({reinterpret_cast<const char*>(part.source.bytes.data()),
-                         part.source.bytes.size()});
-        }
-        for (const ToolCall& call : turn.tool_calls) {
-            marker.field(32);
-            marker.text(call.name);
-            marker.field(33);
-            marker.text(call.arguments_json);
-        }
-        marker.mark();
-    }
-    return marker.take();
-}
-
-void ConversationHomes::record(const std::vector<PrefixMark>& marks) {
-    for (const PrefixMark& mark : marks) {
-        if (const auto found = marks_.find(mark.hash); found != marks_.end()) {
-            order_.splice(order_.begin(), order_, found->second);
-            continue;
-        }
-        order_.push_front(mark.hash);
-        marks_.emplace(mark.hash, order_.begin());
-        if (marks_.size() > capacity_) {
-            marks_.erase(order_.back());
-            order_.pop_back();
-        }
+tof(OrdinaryDecodeIngress, text_kv_table_rows), DType::I32);
+    state_source_slots =
+        ingress_tensor(offsetof(OrdinaryDecodeIngress, state_source_slots), DType::I32);
+    state_destination_slots =
+        ingress_tensor(offsetof(OrdinaryDecodeIngress, state_destination_slots), DType::I32);
+    sample_positions =
+        ingress_tensor(offsetof(OrdinaryDecodeIngress, sample_positions), DType::I32);
+    sampling = reinterpret_cast<const ops::SamplingConfig*>(
+        static_cast<const unsigned char*>(ingress.data) +
+        offsetof(OrdinaryDecodeIngress, sampling));
+    sampled_tokens = Tensor(static_cast<unsigned char*>(egress.data) +
+                                offsetof(OrdinaryDecodeEgress, sampled_tokens),
+                            DType::I32, {count});
+    logits         = layout.logits.bind(backing);
+    hidden         = layout.hidden.bind(backing);
+    if (layout.mtp_hidden) {
+        mtp_kv_table_rows =
+            ingress_tensor(offsetof(OrdinaryDecodeIngress, mtp_kv_table_rows), DType::I32);
+        mtp_valid_columns =
+            ingress_tensor(offsetof(OrdinaryDecodeIngress, mtp_valid_columns), DType::I32);
+        mtp_hidden = layout.mtp_hidden->bind(backing);
     }
 }
 
-std::uint64_t ConversationHomes::known_bytes(const std::vector<PrefixMark>& marks) const {
-    for (auto mark = marks.rbegin(); mark != marks.rend(); ++mark) {
-        if (marks_.contains(mark->hash)) { return mark->bytes; }
-    }
-    return 0;
-}
+void complete_round_state_layout(LayoutBuilder& builder, RoundStateLayout& layout) {
+    if (layout.complete) { throw std::logic_error("RoundState layout is already complete"); }
+    validate_spec(layout.spec);
+    const std::int32_t columns =
+        checked_i32(static_cast<std::uint64_t>(layout.spec.draft_window) + 1ULL,
+                    "RoundState columns exceed int32");
+    const std::int32_t drafts = checked_i32(std::max<std::uint64_t>(1ULL, layout.spec.draft_window),
+                                            "RoundState drafts exceed int32");
+    // Decode rounds verify up to the verify window; prefill bridges and proposals stay at the
+    // draft window.
+    const std::int32_t verify_columns = checked_i32(
+        static_cast<std::uint64_t>(std::max(layout.spec.draft_window, layout.spec.verify_window)) +
+            1ULL,
+        "RoundState verify columns exceed int32");
+    const auto i32            = [&](std::int32_t count, const char* label) {
+        return add_tensor(builder, DType::I32, {count}, label);
+    };
+    if (layout.spec.backend == SpeculativeBackend::Mtp) {
+        layout.mtp.emplace();
+        const auto ar_steps =
+            checked_i32(std::max<std::uint64_t>(1ULL, layout.spec.draft_window - 1ULL),
+                        "RoundState MTP AR steps exceed int32");
+        layout.mtp->position         = i32(1, "MTP prefill autoregressive position");
+        layout.mtp->ar_hidden        = add_tensor(builder, DType::BF16, {layout.spec.hidden, 1},
+                                                  "MTP prefill autoregressive hidden");
+        layout.mtp->draft_tokens     = i32(drafts, "MTP prefill draft tokens");
+        layout.mtp->target_input_ids = i32(columns, "MTP prefill target input ids");
+        layout.mtp->target_positions = i32(columns, "MTP prefill target positions");
 
-void ConversationHomes::clear() {
-    order_.clear();
-    marks_.clear();
-}
-
-std::size_t choose_copy(const std::vector<CopyLoad>& copies, std::uint64_t bytes) {
-    std::size_t best        = copies.size();
-    std::uint64_t best_cost = std::numeric_limits<std::uint64_t>::max();
-    for (std::size_t index = 0; index < copies.size(); ++index) {
-        const CopyLoad& copy = copies[index];
-        if (!copy.available) { continue; }
-        const std::uint64_t waiting =
-            copy.running >= copy.capacity ? copy.running - copy.capacity + 1 : 0;
-        const std::uint64_t cost = bytes - std::min(bytes, copy.known_bytes) +
-                                   kRunningBytes * copy.running + kWaitingBytes * waiting;
-        if (cost < best_cost) {
-            best      = index;
-            best_cost = cost;
-        }
-    }
-    return best;
-}
-
-} // namespace ninfer::serve
+        layout.mtp_decode.emplace();
+        MtpDecodeStateLayout& decode = *layout.mtp_decode;
+        decode.ingress = builder.add(sizeof(MtpDecodeIngress), kArenaAlign, "MTP decode ingress");
+        decode.egress  = builder.add(sizeof(MtpDecodeEgress), kArenaAlign, "MTP decode egress");
+        const auto batch = checked_i32(speculative_round_rows(layout.spec),
+                                       "RoundState MTP batch capacity exceeds int32");
+        decode.verify_ids =
+            add_tensor(builder, DType::I32, {verify_columns, batch}, "MTP decode verify ids");
+        decode.target_positions =
+            add_tensor(builder, DType::I32, {verify_columns, batch}, "MTP decode target positions");
+        decode.target_argmax =
+            add_tensor(builder, DType::I32, {verify_columns, batch}, "MTP decode target argmax");
+        decode.target_logits = add_tensor(builder, layout.spec.logits_dtype,
+                                          {layout.spec.output_rows, verify_columns, batch},
+                                          "MTP decode target

@@ -14,9 +14,10 @@
 # A prebuilt dist directory has the layout docker/stage-dist.sh writes: bin/sm70/ and
 # packages/sm70.txt.
 
-# CUDA 12.8.1 on Ubuntu 24.04: the toolkit line the parent supports for sm_70 ("CUDA 12.x only",
-# CUDA 12.8 or newer), and the exact toolkit the V100 reference image (tuxKOH/ninfer-v100xN) builds
-# and runs on. CUDA 13 dropped sm_70, so 12.8.1 is the supported ceiling for this target.
+# CUDA 12.9.1 on Ubuntu 24.04: the toolkit line the parent supports for sm_70 ("CUDA 12.x only",
+# CUDA 12.8 or newer), and a toolkit the V100 reference image (tuxKOH/ninfer-v100xN) builds and
+# runs on. CUDA 13 dropped sm_70, so 12.9.1 is the supported ceiling for this target. The build
+# host keeps nvidia/cuda:12.9.1-devel-ubuntu24.04 locally, so the toolkit layer costs no pull.
 #
 # The image links the CUDA runtime and cuBLAS into the binary (NINFER_STATIC_CUDA_LIBS): the sm_70
 # GEMM route calls cuBLAS (src/ops/linear/sm70/sm70_gemm.cu), so an image that ships the engine
@@ -25,7 +26,7 @@
 # linker takes from them, and the binary keeps 271 MB of that, so the image carries no CUDA
 # library at all. The runtime stage therefore needs nothing from the 5.58 GB CUDA runtime image,
 # and the driver supplies libcuda.so.1 as usual.
-ARG CUDA_VERSION=12.8.1
+ARG CUDA_VERSION=12.9.1
 ARG UBUNTU_VERSION=24.04
 
 # --- toolchain: local source builds and build-cache regression tests ------------------------------------------------------
@@ -107,7 +108,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 # image and are removed in the same layer as the packages that brought them.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates curl aria2 libzstd1 zlib1g \
+        ca-certificates curl aria2 libzstd1 zlib1g tini \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/locale/*
 
@@ -121,7 +122,7 @@ RUN for build in /opt/ninfer/sm70; do \
         ln -s ninfer-multicall "$build/$name"; \
       done; \
     done
-COPY scripts/run.sh scripts/download-model.sh /opt/ninfer/
+COPY scripts/run.sh scripts/download-model.sh scripts/model-catalog.txt /opt/ninfer/
 COPY configs/ /opt/ninfer/configs/
 COPY docker/entrypoint.sh /usr/local/bin/ninfer-entrypoint
 

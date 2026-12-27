@@ -1,377 +1,346 @@
-#include "ninfer/ops/speculative_round.h"
-#include "ops/common/sampling_workspace.h"
-#include "ops/launcher/speculative_round.h"
-#include "ninfer/base.h"
-
-#include <algorithm>
-#include <limits>
-#include <stdexcept>
-#include <string>
-
-namespace ninfer::ops {
-namespace {
-
-constexpr std::int32_t kSparseMaxDrafts        = 63;
-constexpr std::int32_t kSparseBatchedMaxDrafts = 31;
-constexpr std::int32_t kSparseCandidates       = 16;
-constexpr std::int32_t kSparsePhysicalRows     = 248320;
-constexpr std::int32_t kSparseTokenDomain      = 248077;
-constexpr std::int32_t kSparseMaxBatch         = 8;
-
-std::size_t speculative_workspace_row_bytes(std::int32_t token_domain, std::int32_t min_drafts,
-                                            std::int32_t max_drafts) {
-    if (min_drafts >= kSpeculativeSamplerMaxColumns) { return 0; }
-    return make_sampling_workspace_layout(token_domain,
-                                          std::min(max_drafts + 1, kSpeculativeSamplerMaxColumns),
-                                          kSpeculativeSamplerMaxColumns)
-        .bytes;
+columns, const Tensor& initial, Tensor& record, Tensor& q,
+                Tensor& k, Tensor& v, Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+                ops::gdn_input_proj_conv_record(x, qk.view(), value_z.view(), conv, state,
+                                                valid_columns, initial, record, q, k, v, z, policy,
+                                                workspace, stream);
+            },
+            seed);
+    };
+    for (auto policy : {ops::LinearPolicy::A16Only, ops::LinearPolicy::AllowA8Int}) {
+        for (int width : {2, 4, 8, 16}) {
+            failures += run(policy, width, 1, {}, 1420U + width);
+            failures += run(policy, width, 8, ragged(width, 8), 1460U + width);
+        }
+        failures += run(policy, 5, 3, {5, 3, 1}, 1493U);
+    }
+    failures += qk.verify_preserved("T2 record qk weight");
+    failures += value_z.verify_preserved("T2 record value/z weight");
+    return failures;
 }
 
-void require_contiguous_nonnull(const Tensor& t, const char* op, const char* name) {
-    if (!t.is_contiguous()) {
-        throw std::invalid_argument(std::string(op) + ": " + name + " must be contiguous");
+int run_q8() {
+    constexpr std::int32_t kHidden    = 2048;
+    constexpr std::int32_t kValueRows = 4096;
+    constexpr std::int32_t kZRows     = 4096;
+    DevicePackedWeight parent(
+        quantized_weight::make_patterned_weight(QType::Q8_G32_FP16, 12288, kHidden, 1501U));
+
+    int failures   = 0;
+    const auto run = [&](std::int32_t width, std::int32_t batch, std::vector<std::int32_t> valid,
+                         std::uint32_t seed) {
+        const std::size_t snapshot_bytes =
+            ops::gdn_input_proj_conv_snapshot_workspace_capacity_bytes(
+                kQueryRows, kKeyRows, kValueRows, batch, width, width);
+        const std::size_t record_bytes = ops::gdn_input_proj_conv_record_workspace_capacity_bytes(
+            kQueryRows, kKeyRows, kValueRows, batch, width, width);
+        return run_case(
+            "Q8 B=" + std::to_string(batch) + " T=" + std::to_string(width), kHidden, kValueRows,
+            kZRows, width, batch, std::move(valid), snapshot_bytes, record_bytes,
+            [&](const Tensor& x, const Tensor& conv, Tensor& state, const Tensor& valid_columns,
+                const Tensor& initial, const Tensor& snapshot_base, Tensor& q, Tensor& k, Tensor& v,
+                Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+                ops::gdn_input_proj_conv_snapshot(x, parent.view(), conv, state, valid_columns,
+                                                  initial, snapshot_base, q, k, v, z, workspace,
+                                                  stream);
+            },
+            [&](const Tensor& x, const Tensor& conv, const Tensor& state,
+                const Tensor& valid_columns, const Tensor& initial, Tensor& record, Tensor& q,
+                Tensor& k, Tensor& v, Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+                ops::gdn_input_proj_conv_record(x, parent.view(), conv, state, valid_columns,
+                                                initial, record, q, k, v, z, workspace, stream);
+            },
+            seed);
+    };
+    failures += run(2, 1, {1}, 1511U);
+    failures += run(16, 1, {}, 1521U);
+    failures += run(16, 8, {16, 13, 9, 7, 5, 3, 2, 1}, 1531U);
+    for (int width = 17; width <= 64; ++width) {
+        failures += run(width, 1, {}, 2500U + width);
+        failures += run(width, 1, {width / 2}, 2550U + width);
     }
-    if (t.data == nullptr) {
-        throw std::invalid_argument(std::string(op) + ": " + name + " data must be non-null");
-    }
+    failures += parent.verify_preserved("Q8 record parent weight");
+    return failures;
 }
 
-void require_dtype(const Tensor& t, DType dtype, const char* op, const char* name) {
-    if (t.dtype != dtype) {
-        throw std::invalid_argument(std::string(op) + ": invalid dtype for " + name);
+int run_nvfp4() {
+    constexpr std::int32_t kHidden    = 5120;
+    constexpr std::int32_t kValueRows = 6144;
+    constexpr std::int32_t kZRows     = 6144;
+    constexpr std::int32_t kRows      = 16384;
+    quantized_weight::PatternedWeightOptions options;
+    options.weight_scale_divisor = 0.125F;
+    options.input_scale_divisor  = 3.5F;
+    DevicePackedWeight parent(
+        quantized_weight::make_patterned_weight(QType::NVFP4, kRows, kHidden, 1601U, options));
+
+    int failures   = 0;
+    const auto run = [&](std::int32_t width, std::int32_t batch, std::vector<std::int32_t> valid,
+                         ops::LinearPolicy policy, std::uint32_t seed) {
+        const std::size_t snapshot_bytes =
+            ops::gdn_input_proj_conv_snapshot_workspace_capacity_bytes(QType::NVFP4, kRows, kHidden,
+                                                                       policy, batch, width, width);
+        const std::size_t record_bytes = ops::gdn_input_proj_conv_record_workspace_capacity_bytes(
+            QType::NVFP4, kRows, kHidden, policy, batch, width, width);
+        return run_case(
+            std::string("NVFP4 ") + (policy == ops::LinearPolicy::AllowA4 ? "A4" : "A16") +
+                " B=" + std::to_string(batch) + " T=" + std::to_string(width),
+            kHidden, kValueRows, kZRows, width, batch, std::move(valid), snapshot_bytes,
+            record_bytes,
+            [&](const Tensor& x, const Tensor& conv, Tensor& state, const Tensor& valid_columns,
+                const Tensor& initial, const Tensor& snapshot_base, Tensor& q, Tensor& k, Tensor& v,
+                Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+                ops::gdn_input_proj_conv_snapshot(x, parent.view(), conv, state, valid_columns,
+                                                  initial, snapshot_base, q, k, v, z, policy,
+                                                  workspace, stream);
+            },
+            [&](const Tensor& x, const Tensor& conv, const Tensor& state,
+                const Tensor& valid_columns, const Tensor& initial, Tensor& record, Tensor& q,
+                Tensor& k, Tensor& v, Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+                ops::gdn_input_proj_conv_record(x, parent.view(), conv, state, valid_columns,
+                                                initial, record, q, k, v, z, policy, workspace,
+                                                stream);
+            },
+            seed);
+    };
+    // AllowA4 has no route on sm_86; the wrapper skips only genuine engine refusals, so the
+    // A16 half of this sweep is still checked in full.
+    for (auto policy : {ops::LinearPolicy::A16Only, ops::LinearPolicy::AllowA4}) {
+        const std::string tag = policy == ops::LinearPolicy::A16Only
+                                    ? "gdn_input_proj_conv_record NVFP4 A16"
+                                    : "gdn_input_proj_conv_record NVFP4 A4";
+        for (int width = 2; width <= 16; ++width) {
+            failures += run_case_allowing_arch_skip(tag + " W=" + std::to_string(width), [&] {
+                return run(width, 1, {}, policy, 1600U + width);
+            });
+            failures += run_case_allowing_arch_skip(tag + " ragged W=" + std::to_string(width), [&] {
+                return run(width, 8, ragged(width, 8), policy, 1650U + width);
+            });
+        }
+        for (int width = 17; width <= 64; ++width) {
+            failures += run_case_allowing_arch_skip(tag + " W=" + std::to_string(width), [&] {
+                return run(width, 1, {}, policy, 2600U + width);
+            });
+            failures += run_case_allowing_arch_skip(tag + " half W=" + std::to_string(width), [&] {
+                return run(width, 1, {width / 2}, policy, 2650U + width);
+            });
+        }
     }
-    require_contiguous_nonnull(t, op, name);
+    failures += parent.verify_preserved("NVFP4 record parent weight");
+    return failures;
 }
 
-// Verification logits are BF16, or FP32 where the head writes its unrounded sums.
-DType logits_dtype(const Tensor& logits) {
-    return logits.dtype == DType::FP32 ? DType::FP32 : DType::BF16;
+int run_fp8_case(DevicePackedWeight& parent, std::int32_t width, std::int32_t batch,
+                 std::vector<std::int32_t> valid, ops::LinearPolicy policy, std::uint32_t seed) {
+    const std::size_t snapshot_bytes = ops::gdn_input_proj_conv_snapshot_workspace_capacity_bytes(
+        QType::FP8_E4M3FN_ROW_BF16, 16384, 5120, policy, batch, width, width);
+    const std::size_t record_bytes = ops::gdn_input_proj_conv_record_workspace_capacity_bytes(
+        QType::FP8_E4M3FN_ROW_BF16, 16384, 5120, policy, batch, width, width);
+    return run_case(
+        "FP8 policy=" + std::to_string(static_cast<int>(policy)) + " B=" + std::to_string(batch) +
+            " W=" + std::to_string(width),
+        5120, 6144, 6144, width, batch, std::move(valid), snapshot_bytes, record_bytes,
+        [&](const Tensor& x, const Tensor& conv, Tensor& state, const Tensor& valid_columns,
+            const Tensor& initial, const Tensor& snapshot_base, Tensor& q, Tensor& k, Tensor& v,
+            Tensor& z, WorkspaceArena& workspace, cudaStream_t stream) {
+            ops::gdn_input_proj_conv_snapshot(x, parent.view(), conv, state, valid_columns, initial,
+                                              snapshot_base, q, k, v, z, policy, workspace, stream);
+        },
+        [&](const Tensor& x, const Tensor& conv, const Tensor& state, const Tensor& valid_columns,
+            const Tensor& initial, Tensor& record, Tensor& q, Tensor& k, Tensor& v, Tensor& z,
+            WorkspaceArena& workspace, cudaStream_t stream) {
+            ops::gdn_input_proj_conv_record(x, parent.view(), conv, state, valid_columns, initial,
+                                            record, q, k, v, z, policy, workspace, stream);
+        },
+        seed);
 }
 
-void require_scalar(const Tensor& t, DType dtype, const char* op, const char* name) {
-    require_dtype(t, dtype, op, name);
-    if (t.ne[0] != 1 || t.ne[1] != 1 || t.ne[2] != 1 || t.ne[3] != 1) {
-        throw std::invalid_argument(std::string(op) + ": invalid scalar shape for " + name);
+int run_fp8() {
+    constexpr std::int32_t kHidden = 5120;
+    constexpr std::int32_t kRows   = 16384;
+    DevicePackedWeight parent(
+        quantized_weight::make_patterned_weight(QType::FP8_E4M3FN_ROW_BF16, kRows, kHidden, 1701U));
+    int failures = 0;
+    for (auto policy : {ops::LinearPolicy::A16Only, ops::LinearPolicy::AllowA8}) {
+        const std::string tag = policy == ops::LinearPolicy::A16Only
+                                    ? "gdn_input_proj_conv_record FP8 A16"
+                                    : "gdn_input_proj_conv_record FP8 A8";
+        for (int width = 2; width <= 16; ++width) {
+            failures += run_case_allowing_arch_skip(tag + " W=" + std::to_string(width), [&] {
+                return run_fp8_case(parent, width, 1, {}, policy, 1700U + width);
+            });
+            failures += run_case_allowing_arch_skip(tag + " ragged W=" + std::to_string(width), [&] {
+                return run_fp8_case(parent, width, 8, ragged(width, 8), policy, 1750U + width);
+            });
+        }
+        for (int batch : {2, 3, 4}) {
+            failures += run_case_allowing_arch_skip(tag + " B=" + std::to_string(batch), [&] {
+                return run_fp8_case(parent, 4, batch, ragged(4, batch), policy, 1810U + batch);
+            });
+        }
+        for (int width = 17; width <= 64; ++width) {
+            failures += run_case_allowing_arch_skip(tag + " W=" + std::to_string(width), [&] {
+                return run_fp8_case(parent, width, 1, {}, policy, 2700U + width);
+            });
+            failures += run_case_allowing_arch_skip(tag + " half W=" + std::to_string(width), [&] {
+                return run_fp8_case(parent, width, 1, {width / 2}, policy, 2750U + width);
+            });
+        }
     }
-}
-
-void require_vector(const Tensor& t, DType dtype, std::int32_t n, const char* op,
-                    const char* name) {
-    require_dtype(t, dtype, op, name);
-    if (n <= 0 || t.ne[0] != n || t.ne[1] != 1 || t.ne[2] != 1 || t.ne[3] != 1) {
-        throw std::invalid_argument(std::string(op) + ": invalid vector shape for " + name);
-    }
-}
-
-void require_matrix(const Tensor& t, DType dtype, std::int32_t rows, std::int32_t cols,
-                    const char* op, const char* name) {
-    require_dtype(t, dtype, op, name);
-    if (rows <= 0 || cols <= 0 || t.ne[0] != rows || t.ne[1] != cols || t.ne[2] != 1 ||
-        t.ne[3] != 1) {
-        throw std::invalid_argument(std::string(op) + ": invalid matrix shape for " + name);
-    }
-}
-
-void require_tensor3(const Tensor& t, DType dtype, std::int32_t n0, std::int32_t n1,
-                     std::int32_t n2, const char* op, const char* name) {
-    require_dtype(t, dtype, op, name);
-    if (n0 <= 0 || n1 <= 0 || n2 <= 0 || t.ne[0] != n0 || t.ne[1] != n1 || t.ne[2] != n2 ||
-        t.ne[3] != 1) {
-        throw std::invalid_argument(std::string(op) + ": invalid shape for " + name);
-    }
+    failures += parent.verify_preserved("FP8 record parent weight");
+    return failures;
 }
 
 } // namespace
 
-std::size_t speculative_accept_coupled_drafts_workspace_capacity_bytes(std::int32_t token_domain,
-                                                                       std::int32_t min_drafts,
-                                                                       std::int32_t max_drafts,
-                                                                       std::int32_t min_batch,
-                                                                       std::int32_t max_batch) {
-    if (token_domain <= 0 || min_drafts <= 0 || max_drafts < min_drafts || min_batch <= 0 ||
-        max_batch < min_batch || max_drafts == std::numeric_limits<std::int32_t>::max()) {
-        throw std::invalid_argument("speculative accept workspace: invalid draft interval");
+int main() {
+    if (cuda_unavailable()) {
+        std::cout << "SKIP: no usable CUDA device\n";
+        return 77;
     }
-    const std::size_t row_bytes =
-        speculative_workspace_row_bytes(token_domain, min_drafts, max_drafts);
-    if (row_bytes != 0 &&
-        static_cast<std::size_t>(max_batch) > std::numeric_limits<std::size_t>::max() / row_bytes) {
-        throw std::overflow_error("speculative accept workspace capacity overflows size_t");
-    }
-    return row_bytes * static_cast<std::size_t>(max_batch);
+
+    int failures = test_record_capacity_domain();
+    failures += run_q4_q5();
+    failures += run_t2();
+    failures += run_q8();
+    failures += run_nvfp4();
+    failures += run_fp8();
+    std::cout << (failures == 0 ? "OK" : "FAIL") << " gdn_input_proj_conv_record\n";
+    return failures == 0 ? 0 : 1;
 }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 #!/usr/bin/env python3
+"""Local browser control panel for the owned ninfer-serve process."""
 
-std::size_t speculative_accept_sparse_drafts_workspace_capacity_bytes(
-    std::int32_t token_domain, SpeculativeAcceptExecutionEnvelope envelope, std::int32_t min_drafts,
-    std::int32_t max_drafts, std::int32_t min_batch, std::int32_t max_batch) {
-    if (token_domain != kSparseTokenDomain || min_drafts < 1 || max_drafts < min_drafts ||
-        max_drafts > kSparseMaxDrafts || min_batch < 1 || max_batch < min_batch ||
-        max_batch > kSparseMaxBatch || (max_drafts > kSparseBatchedMaxDrafts && max_batch != 1)) {
-        throw std::invalid_argument("sparse speculative accept workspace: unsupported profile");
-    }
-    if (envelope.all_rows_greedy_without_penalties) { return 0; }
-    const std::size_t row_bytes =
-        speculative_workspace_row_bytes(token_domain, min_drafts, max_drafts);
-    return row_bytes * static_cast<std::size_t>(max_batch);
+import argparse
+from collections import deque
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import threading
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, build_opener
+
+from gui_cache import CacheMonitor
+from qwen4_download import ModelDownload
+from launcher_command import (QWEN4_RECOMMENDED, QWEN4_DF2_PROFILES, QWEN4_MODEL, QWEN4_NATIVE_CONTEXT,
+                              QWEN4_PROFILES, automatic_tp2_window, estimate_qwen4, build_command, display_command, local_path, qwen4_configuration, qwen4_defaults, qwen4_profile_artifact, qwen4_draft_revision,
+                              runtime_environment, validate_draft_selection, validate_esp, validate_qwen4)
+from launcher_configs import ConfigurationLibrary, HARDWARE_PROFILES, hardware_configuration
+from launcher_model import ModelControl, update_defaults, LIVE_FIELDS
+from launcher_resources import (DEFAULT_RAM_RATIO, LoadStage, MemoryOptions, artifact_identity,
+                                estimate_memory, query_gpu_memory, ram_kv_cap, host_memory, qwen4_tp2_host_plan)
+from launcher_sampling import SAMPLING_LIMITS, validate_sampling
+
+ASSETS = Path(__file__).with_name('web')
+DEFAULTS = {
+    'model_profile': '27b', 'qwen4_profile': 'native',
+    'binary': '', 'artifact': '', 'host': '127.0.0.1', 'port': 6200,
+    'tp': '2', 'pp': '1', 'devices': '0,1', 'pipeline_chunks': 8,
+    'max_context': 180000, 'kv_capacity': '', 'kv_dtype': 'int8', 'prefill_chunk': 2560,
+    'spec': 'mtp', 'draft_tokens': 4, 'adaptive_mtp': False, 'lm_head_draft': True,
+    'draft_selection': 'fixed', 'draft_selection_interval': 512,
+    'cuda_graph': True, 'prefix_reuse': True, 'prefix_cache_tokens': 384000,
+    'vision': False, 'vision_device': 'gpu', 'vision_max_tokens': 1024,
+    'vision_api_base_url': '', 'vision_api_model': '', 'default_max_tokens': 65536,
+    'max_concurrency': 1, 'no_thinking': False, 'thinking_budget': 0,
+    'preserve_thinking': False, 'greedy': False, 'cors': False,
+    'volta_long_attention': False, 'volta_fast_decode': False, 'ram_kv': False,
+    'esp_strength_percent': 0,
+    'ram_window': 0, 'ram_ratio': DEFAULT_RAM_RATIO, 'ram_budget': '32000000000',
+    **dict.fromkeys(SAMPLING_LIMITS, ''),
 }
+CHOICES = {'model_profile': ('27b', '35b'), 'qwen4_profile': QWEN4_PROFILES, 'tp': ('1', '2', '4'), 'pp': ('1', '2'), 'kv_dtype': ('int8', 'bf16'),
+           'draft_selection': ('fixed', 'acceptance', 'throughput', 'phase', 'phase-probe'),
+           'spec': ('none', 'mtp', 'dflash'), 'vision_device': ('gpu', 'cpu', 'gpu-tp4')}
+LIMITS = {'port': (1, 65535), 'max_context': (128, QWEN4_NATIVE_CONTEXT), 'max_concurrency': (1, 8),
+          'prefill_chunk': (128, 1048576), 'pipeline_chunks': (1, 8), 'draft_tokens': (0, 15),
+          'draft_selection_interval': (1, 2147483647),
+          'vision_max_tokens': (1, 32768), 'default_max_tokens': (1, 1048576),
+          'prefix_cache_tokens': (0, 100000000), 'thinking_budget': (0, 2147483647),
+          'esp_strength_percent': (0, 100),
+          'ram_window': (0, 1048576)}
 
-void speculative_prepare_verify_inputs(const Tensor& anchors, const Tensor& drafts,
-                                       const Tensor& base_positions, const Tensor& current_extents,
-                                       Tensor& verify_ids, Tensor& positions, cudaStream_t stream) {
-    constexpr const char* op = "speculative_prepare_verify_inputs";
-    const std::int32_t k     = drafts.ne[0];
-    const std::int32_t batch = drafts.ne[1];
-    if (k < 1) { throw std::invalid_argument("speculative_prepare_verify_inputs: K must be >=1"); }
-    if (batch < 1) {
-        throw std::invalid_argument("speculative_prepare_verify_inputs: B must be >=1");
-    }
-    require_vector(anchors, DType::I32, batch, op, "anchors");
-    require_matrix(drafts, DType::I32, k, batch, op, "drafts");
-    require_vector(base_positions, DType::I32, batch, op, "base_positions");
-    require_vector(current_extents, DType::I32, batch, op, "current_extents");
-    require_matrix(verify_ids, DType::I32, k + 1, batch, op, "verify_ids");
-    require_matrix(positions, DType::I32, k + 1, batch, op, "positions");
-    detail::speculative_prepare_verify_inputs_launch(
-        anchors, drafts, base_positions, current_extents, verify_ids, positions, stream);
-}
 
-void speculative_prepare_verify_ids(const Tensor& anchors, const Tensor& drafts,
-                                    const Tensor& current_extents, Tensor& verify_ids,
-                                    cudaStream_t stream) {
-    constexpr const char* op = "speculative_prepare_verify_ids";
-    const std::int32_t k     = drafts.ne[0];
-    const std::int32_t batch = drafts.ne[1];
-    if (k < 1 || batch < 1) {
-        throw std::invalid_argument("speculative_prepare_verify_ids: K and B must be positive");
-    }
-    require_vector(anchors, DType::I32, batch, op, "anchors");
-    require_matrix(drafts, DType::I32, k, batch, op, "drafts");
-    require_vector(current_extents, DType::I32, batch, op, "current_extents");
-    require_matrix(verify_ids, DType::I32, k + 1, batch, op, "verify_ids");
-    detail::speculative_prepare_verify_ids_launch(anchors, drafts, current_extents, verify_ids,
-                                                  stream);
-}
+def normalize(settings: dict, defaults: dict) -> dict:
+    if not isinstance(settings, dict) or settings.keys() - defaults.keys():
+        raise ValueError('配置格式无效')
+    result = defaults | settings
+    if result['model_profile'] != defaults['model_profile']:
+        raise ValueError('配置属于另一模型页面')
+    for key, default in defaults.items():
+        value = result[key]
+        if type(value) is not type(default):
+            raise ValueError(f'参数类型无效：{key}')
+        if key in CHOICES and value not in CHOICES[key]:
+            raise ValueError(f'选项无效：{key}')
+        if key in LIMITS and not LIMITS[key][0] <= value <= LIMITS[key][1]:
+            raise ValueError(f'参数超出范围：{key}')
+    for key in SAMPLING_LIMITS:
+        validate_sampling(key, result[key])
+    if result['model_profile'] == '27b' and result['max_context'] > 262144:
+        raise ValueError('27B 每请求上下文上限为 262144')
+    return result
 
-void speculative_overlay_copy_proposals(const Tensor& copy_rows, const Tensor& copy_drafts,
-                                        const Tensor& copy_candidates, const Tensor& copy_q,
-                                        Tensor& drafts, Tensor& candidates, Tensor& proposal_q,
-                                        cudaStream_t stream) {
-    constexpr const char* op = "speculative_overlay_copy_proposals";
-    const std::int32_t k     = drafts.ne[0];
-    const std::int32_t batch = drafts.ne[1];
-    if (k < 1 || batch < 1 || batch > static_cast<std::int32_t>(kMaximumConcurrency)) {
-        throw std::invalid_argument(
-            "speculative_overlay_copy_proposals: K must be >=1 and B must be in [1,8]");
-    }
-    require_vector(copy_rows, DType::I32, batch, op, "copy_rows");
-    require_matrix(copy_drafts, DType::I32, k, batch, op, "copy_drafts");
-    require_matrix(drafts, DType::I32, k, batch, op, "drafts");
-    const bool sparse = candidates.data != nullptr;
-    if (sparse != (proposal_q.data != nullptr) || sparse != (copy_candidates.data != nullptr) ||
-        sparse != (copy_q.data != nullptr)) {
-        throw std::invalid_argument(
-            "speculative_overlay_copy_proposals: sparse planes must be all present or all empty");
-    }
-    if (sparse) {
-        require_tensor3(copy_candidates, DType::I32, kSparseSpeculativeCandidates, k, batch, op,
-                        "copy_candidates");
-        require_tensor3(candidates, DType::I32, kSparseSpeculativeCandidates, k, batch, op,
-                        "candidates");
-        require_tensor3(copy_q, DType::FP32, kSparseSpeculativeCandidates, k, batch, op, "copy_q");
-        require_tensor3(proposal_q, DType::FP32, kSparseSpeculativeCandidates, k, batch, op,
-                        "proposal_q");
-    }
-    detail::speculative_overlay_copy_proposals_launch(
-        copy_rows, copy_drafts, copy_candidates, copy_q, drafts, candidates, proposal_q, stream);
-}
 
-void speculative_accept_coupled_drafts(const Tensor& target_tokens, const Tensor& logits,
-                                       const Tensor& drafts, const Tensor& current_extents,
-                                       Tensor& lengths, Tensor& anchors, Tensor& licensed_tokens,
-                                       Tensor& licensed_counts, Tensor& accepted,
-                                       std::int32_t token_domain, const SamplingConfig* configs,
-                                       WorkspaceArena& workspace, cudaStream_t stream,
-                                       const Tensor* column_starts) {
-    constexpr const char* op = "speculative_accept_coupled_drafts";
-    const std::int32_t k     = drafts.ne[0];
-    const std::int32_t batch = drafts.ne[1];
-    if (k < 1) { throw std::invalid_argument("speculative_accept_coupled_drafts: K must be >=1"); }
-    if (batch < 1) {
-        throw std::invalid_argument("speculative_accept_coupled_drafts: B must be >=1");
-    }
-    require_dtype(logits, logits_dtype(logits), op, "logits");
-    if (column_starts != nullptr) {
-        require_vector(*column_starts, DType::I32, batch, op, "column_starts");
-        const std::int32_t columns = target_tokens.ne[0];
-        require_vector(target_tokens, DType::I32, columns, op, "target_tokens");
-        if (columns < batch || logits.ne[0] <= 0 || logits.ne[1] != columns ||
-            logits.ne[2] != 1 || logits.ne[3] != 1) {
-            throw std::invalid_argument(
-                "speculative_accept_coupled_drafts: packed logits must be [physical_rows,columns]");
-        }
-    } else {
-        require_matrix(target_tokens, DType::I32, k + 1, batch, op, "target_tokens");
-        if (logits.ne[0] <= 0 || logits.ne[1] != k + 1 || logits.ne[2] != batch ||
-            logits.ne[3] != 1) {
-            throw std::invalid_argument(
-                "speculative_accept_coupled_drafts: logits must be [physical_rows,K+1,B]");
-        }
-    }
-    if (token_domain <= 0 || token_domain > logits.ne[0]) {
-        throw std::invalid_argument(
-            "speculative_accept_coupled_drafts: token_domain must be in [1, logits.ne[0]]");
-    }
-    require_matrix(drafts, DType::I32, k, batch, op, "drafts");
-    require_vector(current_extents, DType::I32, batch, op, "current_extents");
-    require_vector(lengths, DType::I32, batch, op, "lengths");
-    require_vector(anchors, DType::I32, batch, op, "anchors");
-    require_matrix(licensed_tokens, DType::I32, k + 1, batch, op, "licensed_tokens");
-    require_vector(licensed_counts, DType::I32, batch, op, "licensed_counts");
-    require_vector(accepted, DType::I32, batch, op, "accepted");
-    if (configs == nullptr) {
-        throw std::invalid_argument("speculative_accept_coupled_drafts: configs must be non-null");
-    }
-    auto scratch_scope = workspace.scope();
-    const std::size_t bytes =
-        speculative_accept_coupled_drafts_workspace_capacity_bytes(token_domain, k, k, batch, batch);
-    const DeviceSpan scratch = bytes == 0 ? DeviceSpan{} : workspace.alloc_bytes(bytes);
-    detail::speculative_accept_coupled_drafts_launch(
-        target_tokens, logits, drafts, current_extents, lengths, anchors, licensed_tokens,
-        licensed_counts, accepted, token_domain, configs,
-        column_starts != nullptr ? static_cast<const std::int32_t*>(column_starts->data) : nullptr,
-        scratch, stream);
-}
-
-void speculative_accept_sparse_drafts(
-    const Tensor& target_tokens, const Tensor& logits, const Tensor& drafts,
-    const Tensor& candidate_ids, const Tensor& proposal_q, const Tensor& current_extents,
-    Tensor& round_lengths, Tensor& round_anchors, Tensor& licensed_tokens, Tensor& licensed_counts,
-    Tensor& accepted_drafts, std::int32_t token_domain, const SamplingConfig* configs,
-    SpeculativeAcceptExecutionEnvelope envelope, WorkspaceArena& workspace, cudaStream_t stream) {
-    constexpr const char* op = "speculative_accept_sparse_drafts";
-    if (token_domain != kSparseTokenDomain) {
-        throw std::invalid_argument(
-            "speculative_accept_sparse_drafts: token_domain must be 248077");
-    }
-    const std::int32_t k = drafts.ne[0];
-    if (k < 1 || k > kSparseMaxDrafts)
-        throw std::invalid_argument("speculative_accept_sparse_drafts: K must be 1..63");
-    const std::int32_t columns = k + 1;
-    const std::int32_t batch   = drafts.ne[1];
-    if (batch < 1 || batch > kSparseMaxBatch) {
-        throw std::invalid_argument("speculative_accept_sparse_drafts: B must be 1..8");
-    }
-    if (k > kSparseBatchedMaxDrafts && batch != 1) {
-        throw std::invalid_argument("speculative_accept_sparse_drafts: K>31 requires B=1");
-    }
-    require_matrix(target_tokens, DType::I32, columns, batch, op, "target_tokens");
-    require_tensor3(logits, logits_dtype(logits), kSparsePhysicalRows, columns, batch, op,
-                    "logits");
-    require_matrix(drafts, DType::I32, k, batch, op, "drafts");
-    require_tensor3(candidate_ids, DType::I32, kSparseCandidates, k, batch, op, "candidate_ids");
-    require_tensor3(proposal_q, DType::FP32, kSparseCandidates, k, batch, op, "proposal_q");
-    require_vector(current_extents, DType::I32, batch, op, "current_extents");
-    require_vector(round_lengths, DType::I32, batch, op, "round_lengths");
-    require_vector(round_anchors, DType::I32, batch, op, "round_anchors");
-    require_matrix(licensed_tokens, DType::I32, columns, batch, op, "licensed_tokens");
-    require_vector(licensed_counts, DType::I32, batch, op, "licensed_counts");
-    require_vector(accepted_drafts, DType::I32, batch, op, "accepted_drafts");
-    if (configs == nullptr) {
-        throw std::invalid_argument("speculative_accept_sparse_drafts: configs must be non-null");
-    }
-
-    auto scratch_scope      = workspace.scope();
-    const std::size_t bytes = speculative_accept_sparse_drafts_workspace_capacity_bytes(
-        token_domain, envelope, k, k, batch, batch);
-    const DeviceSpan scratch = bytes == 0 ? DeviceSpan{} : workspace.alloc_bytes(bytes);
-    detail::speculative_accept_sparse_drafts_launch(
-        target_tokens, logits, drafts, candidate_ids, proposal_q, current_extents, round_lengths,
-        round_anchors, licensed_tokens, licensed_counts, accepted_drafts, token_domain, configs,
-        envelope.all_rows_greedy_without_penalties, scratch, stream);
-}
-
-void speculative_select_accepted_hidden(const Tensor& hidden, const Tensor& selectors, Tensor& out,
-                                        cudaStream_t stream) {
-    constexpr const char* op = "speculative_select_accepted_hidden";
-    require_dtype(hidden, DType::BF16, op, "hidden");
-    if (hidden.ne[0] <= 0 || hidden.ne[1] <= 0 || hidden.ne[2] <= 0 || hidden.ne[3] != 1) {
-        throw std::invalid_argument("speculative_select_accepted_hidden: invalid hidden shape");
-    }
-    require_vector(selectors, DType::I32, hidden.ne[2], op, "selectors");
-    require_dtype(out, DType::BF16, op, "out");
-    if (out.ne[0] != hidden.ne[0] || out.ne[1] != hidden.ne[2] || out.ne[2] != 1 ||
-        out.ne[3] != 1) {
-        throw std::invalid_argument("speculative_select_accepted_hidden: invalid output shape");
-    }
-    detail::speculative_select_accepted_hidden_launch(hidden, selectors, out, stream);
-}
-
-void proposal_remap_token_ids(Tensor& proposal_tokens, const std::int32_t* id_map, std::int32_t n,
-                              cudaStream_t stream) {
-    constexpr const char* op = "proposal_remap_token_ids";
-    require_dtype(proposal_tokens, DType::I32, op, "proposal_tokens");
-    if (proposal_tokens.ne[0] <= 0 || proposal_tokens.ne[1] != 1 || proposal_tokens.ne[2] != 1 ||
-        proposal_tokens.ne[3] != 1) {
-        throw std::invalid_argument(
-            "proposal_remap_token_ids: proposal_tokens must be a non-empty vector");
-    }
-    if (id_map == nullptr || n <= 0) {
-        throw std::invalid_argument("proposal_remap_token_ids: id_map must be non-null and n>0");
-    }
-    detail::proposal_remap_token_ids_launch(proposal_tokens, id_map, n, stream);
-}
-
-void proposal_expand_logits(const Tensor& subset, const std::int32_t* id_map, std::int32_t count,
-                            Tensor& expanded, cudaStream_t stream) {
-    constexpr const char* op = "proposal_expand_logits";
-    require_dtype(subset, logits_dtype(subset), op, "subset");
-    require_dtype(expanded, DType::FP32, op, "expanded");
-    if (subset.ne[2] != 1 || subset.ne[3] != 1 || expanded.ne[2] != 1 || expanded.ne[3] != 1 ||
-        subset.ne[1] <= 0 || expanded.ne[1] != subset.ne[1]) {
-        throw std::invalid_argument(
-            "proposal_expand_logits: subset [count,T] and expanded [V,T] must share T>0");
-    }
-    if (id_map == nullptr || count <= 0 || subset.ne[0] != count || expanded.ne[0] < count) {
-        throw std::invalid_argument(
-            "proposal_expand_logits: id_map must be non-null with count = subset rows <= V");
-    }
-    detail::proposal_expand_logits_launch(subset, id_map, count, expanded, stream);
-}
-
-void proposal_join_logits(const Tensor& head, const Tensor& rows, Tensor& joined,
-                          cudaStream_t stream) {
-    constexpr const char* op = "proposal_join_logits";
-    for (const Tensor* x : {&head, &rows, static_cast<const Tensor*>(&joined)}) {
-        require_dtype(*x, DType::BF16, op, "logits");
-        if (x->ne[0] <= 0 || x->ne[0] % 8 != 0 || x->ne[1] != joined.ne[1] || x->ne[1] <= 0 ||
-            x->ne[2] != 1 || x->ne[3] != 1 || !x->is_contiguous() || x->data == nullptr ||
-            reinterpret_cast<std::uintptr_t>(x->data) % 16 != 0) {
-            throw std::invalid_argument("proposal_join_logits: contiguous [R,T] matrices of whole "
-                                        "8-row groups at 16-byte boundaries");
-        }
-    }
-    if (joined.ne[0] != head.ne[0] + rows.ne[0] || joined.data == head.data ||
-        joined.data == rows.data) {
-        throw std::invalid_argument("proposal_join_logits: joined must be a distinct [R+S,T]");
-    }
-    detail::proposal_join_logits_launch(head, rows, joined, stream);
-}
-
-void proposal_select_sampled(Tensor& proposal_tokens, const Tensor& sampled,
-                             const SamplingConfig* configs, cudaStream_t stream) {
-    constexpr const char* op = "proposal_select_sampled";
-    require_vector(proposal_tokens, DType::I32, proposal_tokens.ne[0], op, "proposal_tokens");
-    require_vector(sampled, DType::I32, proposal_tokens.ne[0], op, "sampled");
-    if (!proposal_tokens.is_contiguous() || !sampled.is_contiguous()) {
-        throw std::invalid_argument("proposal_select_sampled: vectors must be contiguous");
-    }
-    if (configs == nullptr) {
-        throw std::invalid_argument("proposal_select_sampled: configs must be non-null");
-    }
-    if (proposal_tokens.data == sampled.data) {
-        throw std::invalid_argument("proposal_select_sampled: sampled must be distinct");
-    }
-    detail::proposal_select_sampled_launch(proposal_tokens, sampled, configs, stream);
-}
-
-} // namespace ninfer::ops
+def validate(repo: Path, values: dict) -> None:
+    binary = local_path(repo, values['binary'])
+    artifact = local_path(repo, values['artifact'])
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise ValueError(f'找不到可执行 ninfer-serve：{binary}')
+    if not artifact.is_file() or artifact.suffix != '.ninfer':
+        raise ValueError(f'找不到模型文件：{artifact}')
+    tp, pp = int(values['tp']), int(values['pp'])
+    devices = [item.strip() for item in values['devices'].split(',')]
+    if len(devices) != tp * pp or not all(x.isdecimal() for x in devices) or len(set(map(int, devices))) != len(devices):
+        raise ValueError(f'需要 {tp * pp} 个不同的 CUDA 设备 ID')
+    service_origin(values)
+    if values['prefill_chunk'] % 128:
+        raise ValueError('Prefill chunk 须为 128 的正整数倍')
+    endpoint = values['vision_api_base_url'].strip()
+    validate_draft_selection(values)
+    if bool(endpoint) != bool(values['vision_api_model'].strip()) or (endpoint and values['vision']):
+        raise ValueError('外置视觉需要 API 基地址和模型名，并与内置视觉互斥')
+    if values['model_profile'] == '35b':
+        validate_qwen4(values, artifact)
+        return
+    if values['vision_device'] == 'gpu-tp4':
+        raise ValueError('gpu-tp4 仅支持 35B')
+    if artifact_identity(artifact).get('model_id') == QWEN4_MODEL:
+        raise ValueError('请在 35B 页面启动 Qwen4 模型')
+    spec = values['spec']
+    if (spec == 'mtp' and not 1 <= values['draft_tokens'] <= 5 or
+            spec == 'dflash' and not 1 <= values['draft_tokens'] <= 7):
+        raise ValueError('27B MTP 草稿数须为 1–5，DFlash 须为 1–7')
+    if pp == 2 and (tp != 1 or values['max_concurrency'] != 1 or values['vision'] or
+                    spec == 'dflash' or values['volta_long_attention'] or values['volta_fast_decode']):
+        raise ValueError('PP2 需要 TP1、并发 1、纯文本 None/MTP，并关闭数值实验')
+    if spec == 'dflash' and values['vision']:
+        raise ValueError('DFlash 与内置视觉互斥')
+    if spec == 'dflash' and tp == 4 and values['max_concurrency'] != 1:
+        raise ValueError('QUASAR TP4 DFlash 要求并发 1')
+    if values['vision'] and ((tp == 1 and values['vision_device'] != 'cpu') or artifact.name in
+                            ('qwen3_8_27b_q4_k_m.ninfer', 'qwen3_8_27b_fp8.ninfer')):
+        raise ValueError('内置视觉需要支持视觉的模型，单卡 QUASAR 需选择 CPU 视觉')
+    if values['volta_long_attention'] and (tp not in (2, 4) or values['kv_dtype'] != 'int8'):
+        raise ValueError('长注意力需要 TP2/TP4 和完整 INT8 KV')
+    if artifact.name == 'qwen3_8_27b_fp8.ninfer' and tp != 4:
+        raise ValueError('原生 FP8 模型需要 TP4')
+    validate_esp(values['esp_strength_percent'], tp, pp, values['max_concurrency'], spec,
+                 vision=values['vision'] or bool(endpoint), ram_kv=values['ram_kv'],
+                 fast_decode=values['volta_fast_decode'], long_attention=values['volta_long_attention'])
+    capacity = values['kv_capacity'].strip()
+    if values['ram_kv']:
+        if (tp > 2 or (values['max_concurrency'] > 1 and (tp, pp) != (2, 1)) or
+                (values['vision'] and values['vision_device'] != 'cpu') or
+                spec == 'dflash' or values['volta_long_attention']):
+            raise ValueError('RAM-KV 需要 None/MTP，视觉仅支持 CPU，多并发要求 TP2 PP1')
+        chunk = values['prefill_chunk'] * (values['pipeline_chunks'] if pp == 2 else 1)
+        ram_kv_cap(values['max_context'], chunk, values['ram_window'], values['ram_ratio'])
+        budget = values['ram_budget'].strip()
+        if not budget.isdecimal() or not 0 < int(budget) < 2**64:
+            raise ValueError('RAM archive 预算须为正整数')
+    elif capacity and capacity != 'auto' and (not capacity.isdecimal() or

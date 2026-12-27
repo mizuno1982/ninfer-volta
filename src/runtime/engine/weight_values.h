@@ -1,13 +1,9 @@
-#pragma once
-
-#include "artifact/reader.h"
-#include "ninfer/engine_options.h"
-
-namespace ninfer::runtime {
-
-// What an Engine's artifact readers put where the weights go.
-[[nodiscard]] inline artifact::WeightValues weight_values(const EngineOptions& options) noexcept {
-    return options.memory_plan ? artifact::WeightValues::Zero : artifact::WeightValues::Stored;
-}
-
-} // namespace ninfer::runtime
+              - T* v: Target pointer to free. May be NULL.
+ *              - T: Type of structure to be freed.
+ *              - N: Number of elements to be freed.
+ *
+ *              WARNING: This option is experimental!
+ *              Its scope, configuration and function/macro signatures may
+ *              change at any time. We expect a stable API for v2.
+ *
+ *              NOTE: Even if this

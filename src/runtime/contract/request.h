@@ -1,131 +1,205 @@
-#pragma once
+[filter_order + i] = v >> dshift;
+        }
 
-#include "ninfer/base.h"
-#include "ninfer/observability/execution.h"
-#include "ninfer/request.h"
-#include <atomic>
-#include <cstdint>
-#include <optional>
+        x -= tmp;
+        if (x > 0)
+            memcpy(s->residues, &s->residues[y], 2 * filter_order);
+    }
 
-#include <memory>
-#include <string>
-#include <vector>
-
-namespace ninfer::text {
-class GrammarState;
+    return 0;
 }
 
-namespace ninfer::runtime {
+static int decode_channel(TAKDecContext *s, int chan)
+{
+    AVCodecContext *avctx = s->avctx;
+    GetBitContext *gb     = &s->gb;
+    int32_t *decoded      = s->decoded[chan];
+    int left              = s->nb_samples - 1;
+    int i = 0, ret, prev = 0;
 
-// One branch of Engine::submit_branches: the tokens that continue the request's prompt, and the
-// token ids whose exact log probabilities the record of its first generated token carries.
-struct ReadBranch {
-    std::vector<TokenId> tokens;
-    std::vector<TokenId> readout_tokens;
-};
+    s->sample_shift[chan] = get_bits_esc4(gb);
+    if (s->sample_shift[chan] >= avctx->bits_per_raw_sample)
+        return AVERROR_INVALIDDATA;
 
-// Engine has already selected the model/mode preset, applied every explicit override,
-// and validated these values before constructing the runtime request.
-struct ResolvedExecutionOptions {
-    StructuredOutputOptions structured_output;
-    // ExecutionOptions::bad_words as text::normalize_bad_words() returns them.
-    std::vector<std::string> bad_words;
-    // ExecutionOptions::banned_scripts as text::normalize_banned_scripts() returns them.
-    std::vector<std::string> banned_scripts;
-    std::shared_ptr<text::GrammarState> grammar;
-    ResolvedSamplingParameters sampling;
-    // Applied once the model closes its reasoning block.
-    std::optional<ResolvedSamplingParameters> post_thinking_sampling;
-    std::uint32_t requested_output_tokens = 0;
-    bool allow_prefix_reuse               = true;
-    ThinkingControlOptions thinking;
-    // Gather each generated token's log probability and its likely alternatives.
-    bool logprobs = false;
-    // With logprobs: the token ids whose exact log probabilities the first generated token's
-    // record carries (ExecutionOptions::readout_tokens).
-    std::vector<TokenId> readout_tokens;
-    // ExecutionOptions::prompt_logprobs.
-    bool prompt_logprobs = false;
-    // ExecutionOptions::speculative_drafting.
-    bool speculative_drafting = true;
-    // The prompt's last tokens that the presence and frequency penalties count as generated: the
-    // generated tokens that a request requeued after a banned-word rewind carries in its prompt.
-    std::uint32_t penalized_prompt_tokens = 0;
-    // Engine::submit_branches: after the prompt, each branch runs as a block over it and its first
-    // generated token is read; null for an ordinary request. Such a request is greedy, reads one
-    // token and drafts nothing; its own readout_tokens are empty.
-    std::shared_ptr<const std::vector<ReadBranch>> branches;
-};
+    *decoded++ = get_sbits(gb, avctx->bits_per_raw_sample - s->sample_shift[chan]);
+    s->lpc_mode[chan] = get_bits(gb, 2);
+    s->nb_subframes   = get_bits(gb, 3) + 1;
 
-struct ResolvedRequestOptions {
-    ResolvedExecutionOptions execution;
-    StopPolicy stop;
-    OutputOptions output;
-    NgramSessionHints ngram_session;
-};
+    if (s->nb_subframes > 1) {
+        if (get_bits_left(gb) < (s->nb_subframes - 1) * 6)
+            return AVERROR_INVALIDDATA;
 
-enum class ContinuationAction : std::uint8_t {
-    Decode,
-    ApplyTargetControl,
-};
+        for (; i < s->nb_subframes - 1; i++) {
+            int v = get_bits(gb, 6);
 
-struct OutputDecision {
-    std::uint32_t accepted_tokens   = 0;
-    FinishReason finish_reason      = FinishReason::None;
-    ContinuationAction continuation = ContinuationAction::Decode;
-    // Empty or one token-aligned frontier within the accepted span where model-history
-    // reconstruction gains an execution split. Frontend owns detection; Engine only transports
-    // this relative position.
-    std::optional<std::uint32_t> prefix_execution_split_after;
-    // Set when the earliest byte a stop string may still cut (a held match prefix, or the cut of
-    // a StopString finish) lies in a token of this round: the number of the accepted tokens before
-    // that token. The sequence's state after exactly those tokens is where a later prompt that
-    // repeats the visible text can resume. Empty when nothing is held or the hold began in an
-    // earlier round.
-    std::optional<std::uint32_t> stop_hold_after;
-    // The round ends at a stop string that leaves the output: the visible text ends where that
-    // hold began, in this round or an earlier one. A stop string that stays in the output ends
-    // inside the round's last token, so the state before that token still continues the text.
-    bool stop_cut = false;
-    // Bytes that a stop string may still cut are held at the round's end: the hold of this round
-    // or of an earlier one is alive.
-    bool stop_hold_alive = false;
-    // Banned words (bad_words). Text that may still begin a banned word is held back from the
-    // output; its hold begins at a generated token. When that token is in this round: the number
-    // of the accepted tokens before it. The request keeps what it needs to return there: the
-    // sequence's state before that token and the logits that drew it.
-    std::optional<std::uint32_t> bad_words_hold_after;
-    // A hold, of this round or an earlier one, is alive at the round's end.
-    bool bad_words_hold_alive = false;
-    // A banned word was completed: the request returns to the state before the generated token
-    // with this index (the hold's token, in this round or an earlier one), drops that token and
-    // every later one, and draws that position again from the kept logits under the masks, which
-    // now ban the dropped token there. The output session already stands at that position;
-    // accepted_tokens counts this round's tokens before it.
-    std::optional<std::uint32_t> bad_words_rewind;
+            s->subframe_len[i] = (v - prev) * s->subframe_scale;
+            if (s->subframe_len[i] <= 0)
+                return AVERROR_INVALIDDATA;
 
-    [[nodiscard]] bool finished() const noexcept { return finish_reason != FinishReason::None; }
-};
+            left -= s->subframe_len[i];
+            prev  = v;
+        }
 
-// Non-owning cancellation observation used while the worker advances a context transaction. The
-// request record owns the flag for longer than Program can retain this view.
-struct CancellationFlagView {
-    const std::atomic<bool>* flag = nullptr;
-
-    [[nodiscard]] bool requested() const noexcept {
-        return flag != nullptr && flag->load(std::memory_order_acquire);
+        if (left <= 0)
+            return AVERROR_INVALIDDATA;
     }
-};
+    s->subframe_len[i] = left;
 
-struct RequestPlanSummary {
-    std::uint32_t prompt_tokens           = 0;
-    std::uint32_t reusable_prompt_tokens  = 0;
-    std::uint32_t requested_output_tokens = 0;
-    std::uint32_t effective_output_tokens = 0;
-    FinishReason effective_limit_reason   = FinishReason::None;
-    PrefixReusePath prefix_reuse_path     = PrefixReusePath::Root;
-    std::uint64_t service_work_quanta     = 0;
-    bool publish_continuation             = true;
-};
+    prev = 0;
+    for (i = 0; i < s->nb_subframes; i++) {
+        if ((ret = decode_subframe(s, decoded, s->subframe_len[i], prev)) < 0)
+            return ret;
+        decoded += s->subframe_len[i];
+        prev     = s->subframe_len[i];
+    }
 
-} // namespace ninfer::runtime
+    return 0;
+}
+
+static int decorrelate(TAKDecContext *s, int c1, int c2, int length)
+{
+    GetBitContext *gb = &s->gb;
+    int32_t *p1       = s->decoded[c1] + (s->dmode > 5);
+    int32_t *p2       = s->decoded[c2] + (s->dmode > 5);
+    int32_t bp1       = p1[0];
+    int32_t bp2       = p2[0];
+    int i;
+    int dshift, dfactor;
+
+    length += s->dmode < 6;
+
+    switch (s->dmode) {
+    case 1: /* left/side */
+        s->tdsp.decorrelate_ls(p1, p2, length);
+        break;
+    case 2: /* side/right */
+        s->tdsp.decorrelate_sr(p1, p2, length);
+        break;
+    case 3: /* side/mid */
+        s->tdsp.decorrelate_sm(p1, p2, length);
+        break;
+    case 4: /* side/left with scale factor */
+        FFSWAP(int32_t*, p1, p2);
+        FFSWAP(int32_t, bp1, bp2);
+        av_fallthrough;
+    case 5: /* side/right with scale factor */
+        dshift  = get_bits_esc4(gb);
+        dfactor = get_sbits(gb, 10);
+        s->tdsp.decorrelate_sf(p1, p2, length, dshift, dfactor);
+        break;
+    case 6:
+        FFSWAP(int32_t*, p1, p2);
+        av_fallthrough;
+    case 7: {
+        int length2, order_half, filter_order, dval1, dval2;
+        int tmp, x, code_size;
+
+        if (length < 256)
+            return AVERROR_INVALIDDATA;
+
+        dshift       = get_bits_esc4(gb);
+        filter_order = 8 << get_bits1(gb);
+        dval1        = get_bits1(gb);
+        dval2        = get_bits1(gb);
+
+        for (i = 0; i < filter_order; i++) {
+            if (!(i & 3))
+                code_size = 14 - get_bits(gb, 3);
+            s->filter[i] = get_sbits(gb, code_size);
+        }
+
+        order_half = filter_order / 2;
+        length2    = length - (filter_order - 1);
+
+        /* decorrelate beginning samples */
+        if (dval1) {
+            for (i = 0; i < order_half; i++) {
+                int32_t a = p1[i];
+                int32_t b = p2[i];
+                p1[i]     = a + b;
+            }
+        }
+
+        /* decorrelate ending samples */
+        if (dval2) {
+            for (i = length2 + order_half; i < length; i++) {
+                int32_t a = p1[i];
+                int32_t b = p2[i];
+                p1[i]     = a + b;
+            }
+        }
+
+
+        for (i = 0; i < filter_order; i++)
+            s->residues[i] = *p2++ >> dshift;
+
+        p1 += order_half;
+        x = FF_ARRAY_ELEMS(s->residues) - filter_order;
+        for (; length2 > 0; length2 -= tmp) {
+            tmp = FFMIN(length2, x);
+
+            for (i = 0; i < tmp - (tmp == length2); i++)
+                s->residues[filter_order + i] = *p2++ >> dshift;
+
+            for (i = 0; i < tmp; i++) {
+                int v = 1 << 9;
+
+                if (filter_order == 16) {
+                    v += s->adsp.scalarproduct_int16(&s->residues[i], s->filter,
+                                                     filter_order);
+                } else {
+                    v += s->residues[i + 7] * s->filter[7] +
+                         s->residues[i + 6] * s->filter[6] +
+                         s->residues[i + 5] * s->filter[5] +
+                         s->residues[i + 4] * s->filter[4] +
+                         s->residues[i + 3] * s->filter[3] +
+                         s->residues[i + 2] * s->filter[2] +
+                         s->residues[i + 1] * s->filter[1] +
+                         s->residues[i    ] * s->filter[0];
+                }
+
+                v = av_clip_intp2(v >> 10, 13) * (1U << dshift) - *p1;
+                *p1++ = v;
+            }
+
+            memmove(s->residues, &s->residues[tmp], 2 * filter_order);
+        }
+        break;
+    }
+    }
+
+    if (s->dmode > 0 && s->dmode < 6) {
+        p1[0] = bp1;
+        p2[0] = bp2;
+    }
+
+    return 0;
+}
+
+static int tak_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+                            int *got_frame_ptr, AVPacket *pkt)
+{
+    TAKDecContext *s  = avctx->priv_data;
+    GetBitContext *gb = &s->gb;
+    int chan, i, ret, hsize;
+
+    if (pkt->size < TAK_MIN_FRAME_HEADER_BYTES)
+        return AVERROR_INVALIDDATA;
+
+    if ((ret = init_get_bits8(gb, pkt->data, pkt->size)) < 0)
+        return ret;
+
+    if ((ret = ff_tak_decode_frame_header(avctx, gb, &s->ti, 0)) < 0)
+        return ret;
+
+    hsize = get_bits_count(gb) / 8;
+    if (avctx->err_recognition & (AV_EF_CRCCHECK|AV_EF_COMPLIANT)) {
+        if (ff_tak_check_crc(pkt->data, hsize)) {
+            av_log(avctx, AV_LOG_ERROR, "CRC error\n");
+            if (avctx->err_recognition & AV_EF_EXPLODE)
+                return AVERROR_INVALIDDATA;
+        }
+    }
+
+    if (s->ti.codec != TAK_CODEC_MONO_STEREO &&
+        s->ti.codec != TAK_CODEC_MULTI

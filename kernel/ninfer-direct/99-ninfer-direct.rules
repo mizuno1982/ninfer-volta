@@ -1,5 +1,1 @@
-# SPDX-License-Identifier: GPL-2.0-only
-# Gives NInfer's direct-read devices to group disk, whose members can already read raw drives,
-# which the direct reads also need. Install to /etc/udev/rules.d/ and reload udev.
-KERNEL=="ninfer_pin", GROUP="disk", MODE="0660"
-KERNEL=="ninfer_p2p", GROUP="disk", MODE="0660"
+2,"p99":8192},"read_seconds":0.004984203999999992,"resident_rows":0,"rows":65536,"stall_seconds":2.047999994828076e-06,"stalls":1},"scheduler":{"capture_pending":0,"decode_ready":0,"materializing":0,"prefilling":2,"running":2,"terminal_pending":0,"waiting":0},"schema_version":30,"server_instance_id":"serve-1-1797

@@ -9,8 +9,8 @@
 //  - qkv_post: per-head norms without a gain, Q times the release's scale, NeoX rotation at theta
 //    500000 (none on the full blocks), K and V at their cache slots (ring, two sequences, a branch
 //    pass's own slots).
-//  - gate over FP32 and BF16 attention rows (in place); swiglu; softcap over padded head
-//    planes wider than the vocabulary; scatter_rows; f32_to_bf16.
+//  - gate over FP32 and BF16 attention rows (in place); swiglu over whole rows and over a slab of
+//    them; softcap over padded head planes wider than the vocabulary; scatter_rows; f32_to_bf16.
 //  - build_mask of a prompt chunk (linear, ring) and of a branch pass; ring_copy between rings.
 //  - decode_attention over the F16 cache (linear and ring, one to 128 splits, short and long
 //    contexts, two sequences, a verification's consecutive rows) and over the quantized planes
@@ -23,6 +23,7 @@
 #include "../../ops/kv_cache_e8_root_host.h"
 #include "../../ops/kv_cache_lloyd4_oracle.h"
 #include "../../ops/kv_row128_hadamard_oracle.h"
+#include "core/arena.h"
 #include "core/device_buffer.h"
 #include "core/qtype.h"
 #include "core/weight.h"
@@ -36,6 +37,7 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -200,6 +202,8 @@ void fractional_case() {
                                                            {width, 16},
                                                            {width, 17},
                                                            {width, 65},
+                                                           {width, 128},
+                                                           {width, 164},
                                                            {4096, 65},
                                                            {19968, 16}}) {
         weight.qtype = QType::FRACTIONAL_Q4_G256;
@@ -251,6 +255,100 @@ void fractional_case() {
         const double rms = std::sqrt(error / power);
         report(rounded_ok && rms < 1e-4, "fractional Q4 K=" + std::to_string(k_in) +
                                              " T=" + std::to_string(t) + " RMS " + num(rms));
+    }
+}
+
+// The MMA packing with INT8 activations against exact sums of the stored codes and activations
+// quantized here: a token's largest magnitude over 127 as binary16, codes rounded to even.
+void fractional_int8_case() {
+    std::mt19937 rng(77);
+    for (auto [n, k, t] : std::vector<std::array<int, 3>>{{80, kHidden, 1},
+                                                          {80, kHidden, 2},
+                                                          {80, kHidden, 8},
+                                                          {80, kHidden, 16},
+                                                          {80, kHidden, 17},
+                                                          {80, kHidden, 33},
+                                                          {80, kHidden, 65},
+                                                          {80, kHidden, 128},
+                                                          {80, kHidden, 150},
+                                                          {208, 4096, 270},
+                                                          {16, 19968, 1},
+                                                          {16, 19968, 40},
+                                                          {16, 256, 3}}) {
+        const int groups = k / 256;
+        std::vector<std::uint8_t> packed(std::size_t(n) * groups * 132);
+        std::vector<double> weights(std::size_t(n) * k);
+        for (int i = 0; i < n * groups; ++i) {
+            auto* raw            = packed.data() + std::size_t(i) * 132;
+            const __half params[] = {__float2half(float(i % 23 + 1) / 93.f),
+                                     __float2half(float(i % 13) / 8.f - 8.5625f)};
+            for (int j = 0; j < 128; ++j) {
+                const auto byte = std::uint8_t(rng());
+                raw[16 * (j / 16) + 4 * (j % 4) + (j / 4) % 4] = byte;
+                for (int half = 0; half < 2; ++half) {
+                    weights[std::size_t(i) * 256 + 2 * j + half] =
+                        (double((byte >> (4 * half)) & 15) + double(__half2float(params[1]))) *
+                        double(__half2float(params[0]));
+                }
+            }
+            std::memcpy(raw + 128, params, 4);
+        }
+        // Token 0 is zero but for one input where several tokens run; the others differ in range.
+        std::vector<__nv_bfloat16> values(std::size_t(t) * k, __float2bfloat16(0.0f));
+        for (int i = 0; i < t; ++i) {
+            const float range = std::ldexp(1.0f, i % 11 - 6);
+            for (int j = 0; j < k; ++j) {
+                if (i == 0 && t > 1 && j != 5) { continue; }
+                values[std::size_t(i) * k + j] =
+                    __float2bfloat16(range * float(int(rng() % 4001) - 2000) / 512.f);
+            }
+        }
+        auto x = upload(values), codes = upload(packed);
+        Weight weight{};
+        weight.qtype  = QType::FRACTIONAL_Q4_G256_MMA;
+        weight.layout = QuantLayout::RowBlocks;
+        weight.qdata  = codes.p;
+        weight.group  = 256;
+        weight.n      = n;
+        weight.k      = k;
+        WorkspaceArena workspace(ops::linear_workspace_capacity_bytes(
+            weight.qtype, n, k, ops::LinearPolicy::AllowA8Int, 1, t));
+        DeviceBuffer y(std::size_t(n) * t * 4);
+        const Tensor input(x.p, DType::BF16, {k, t});
+        Tensor out(y.p, DType::FP32, {n, t});
+        ops::linear(input, weight, out, ops::LinearPolicy::AllowA8Int, workspace, nullptr);
+        const auto actual = download<float>(y, std::size_t(n) * t);
+        Tensor half(y.p, DType::BF16, {n, t});
+        ops::linear(input, weight, half, ops::LinearPolicy::AllowA8Int, workspace, nullptr);
+        const auto rounded = download<__nv_bfloat16>(y, std::size_t(n) * t);
+        double worst       = 0;
+        bool same          = true;
+        for (int i = 0; i < t; ++i) {
+            double most = 0;
+            for (int j = 0; j < k; ++j) {
+                most = std::max(most, std::fabs(bf(values[std::size_t(i) * k + j])));
+            }
+            const double scale = __half2float(
+                __float2half(float(std::max(most / 127.0, std::ldexp(1.0, -24)))));
+            std::vector<double> a(k);
+            for (int j = 0; j < k; ++j) {
+                a[j] = std::clamp(std::nearbyint(bf(values[std::size_t(i) * k + j]) / scale),
+                                  -127.0, 127.0);
+            }
+            double error = 0, power = 0;
+            for (int r = 0; r < n; ++r) {
+                double dot = 0;
+                for (int j = 0; j < k; ++j) { dot += a[j] * weights[std::size_t(r) * k + j]; }
+                const std::size_t at = std::size_t(i) * n + r;
+                error += (actual[at] - dot * scale) * (actual[at] - dot * scale);
+                power += dot * scale * dot * scale;
+                same &= bf(rounded[at]) == bf(__float2bfloat16(actual[at]));
+            }
+            worst = std::max(worst, std::sqrt(error / power));
+        }
+        report(same && worst < 2e-6, "fractional Q4 INT8 N=" + std::to_string(n) +
+                                         " K=" + std::to_string(k) + " T=" + std::to_string(t) +
+                                         " RMS " + num(worst));
     }
 }
 
@@ -703,20 +801,34 @@ void ring_copy_case(std::mt19937& rng) {
 // ---- elementwise ---------------------------------------------------------------------------------
 
 void swiglu_case(std::mt19937& rng) {
+    // Whole rows, and a slab of them between two that the call leaves alone.
     const int t = 3;
-    auto x      = gaussian(std::size_t(t) * 2 * kMlp, 2.5f, rng);
-    DeviceBuffer d_x = upload(x), d_out(std::size_t(t) * kMlp * 2);
-    k::swiglu(ptr<float>(d_x), t, kMlp, ptr<__nv_bfloat16>(d_out), nullptr);
-    check(cudaDeviceSynchronize(), "swiglu");
-    const auto out = download<__nv_bfloat16>(d_out, std::size_t(t) * kMlp);
-    std::size_t wrong = 0;
-    for (int i = 0; i < t; ++i) {
-        for (int r = 0; r < kMlp; ++r) {
-            const double g = x[std::size_t(i) * 2 * kMlp + r], u = x[std::size_t(i) * 2 * kMlp + kMlp + r];
-            wrong += near_bf16(bf(out[std::size_t(i) * kMlp + r]), g * sigmoid(g) * u) ? 0 : 1;
+    for (const auto& [width, first] : {std::pair{kMlp, 0}, std::pair{4992, 4992}}) {
+        const auto x     = gaussian(std::size_t(t) * 2 * width, 2.5f, rng);
+        DeviceBuffer d_x = upload(x), d_out(std::size_t(t) * kMlp * 2);
+        check(cudaMemset(d_out.p, 0x5a, d_out.bytes), "swiglu");
+        k::swiglu(ptr<float>(d_x), t, width, ptr<__nv_bfloat16>(d_out) + first, kMlp, nullptr);
+        check(cudaDeviceSynchronize(), "swiglu");
+        const auto out = download<__nv_bfloat16>(d_out, std::size_t(t) * kMlp);
+        std::size_t wrong = 0;
+        for (int i = 0; i < t; ++i) {
+            for (int r = 0; r < kMlp; ++r) {
+                const __nv_bfloat16 got = out[std::size_t(i) * kMlp + r];
+                if (r < first || r >= first + width) {
+                    std::uint16_t word = 0;
+                    std::memcpy(&word, &got, sizeof(word));
+                    wrong += word != 0x5a5a;
+                    continue;
+                }
+                const std::size_t at = std::size_t(i) * 2 * width + r - first;
+                const double g = x[at], u = x[at + width];
+                wrong += near_bf16(bf(got), g * sigmoid(g) * u) ? 0 : 1;
+            }
         }
+        report(wrong == 0, "swiglu width " + std::to_string(width) + " at " +
+                               std::to_string(first) + " of rows of 19968: wrong " +
+                               std::to_string(wrong));
     }
-    report(wrong == 0, "swiglu width 19968: wrong " + std::to_string(wrong));
 }
 
 void logits_case(std::mt19937& rng) {
@@ -725,9 +837,20 @@ void logits_case(std::mt19937& rng) {
     auto plane = gaussian(std::size_t(columns) * kPlane, 60.0f, rng);
     DeviceBuffer d_plane = upload(plane), d_cap(std::size_t(columns) * kVocab * 2);
     k::softcap(ptr<float>(d_plane), kPlane, kVocab, columns, multiplier, cap,
-               ptr<__nv_bfloat16>(d_cap), nullptr);
+               ptr<__nv_bfloat16>(d_cap), kVocab, nullptr);
     check(cudaDeviceSynchronize(), "logits");
     const auto capped = download<__nv_bfloat16>(d_cap, std::size_t(columns) * kVocab);
+    // The same columns from two runs of rows, as a divided head writes its own beside another's.
+    constexpr int kFirst = 101120;
+    d_cap.fill(0);
+    k::softcap(ptr<float>(d_plane), kPlane, kFirst, columns, multiplier, cap,
+               ptr<__nv_bfloat16>(d_cap), kVocab, nullptr);
+    k::softcap(ptr<float>(d_plane) + kFirst, kPlane, kVocab - kFirst, columns, multiplier, cap,
+               ptr<__nv_bfloat16>(d_cap) + kFirst, kVocab, nullptr);
+    check(cudaDeviceSynchronize(), "logits in runs of rows");
+    const auto parts = download<__nv_bfloat16>(d_cap, std::size_t(columns) * kVocab);
+    report(std::memcmp(parts.data(), capped.data(), capped.size() * 2) == 0,
+           "softcap in two runs of rows");
     std::size_t wrong = 0;
     for (int c = 0; c < columns; ++c) {
         for (int i = 0; i < kVocab; ++i) {
@@ -1193,6 +1316,7 @@ int main() {
     try {
         std::mt19937 rng(1218);
         fractional_case();
+        fractional_int8_case();
         embed_case(true, rng);
         embed_case(false, rng);
         bf16_embed_case(rng);

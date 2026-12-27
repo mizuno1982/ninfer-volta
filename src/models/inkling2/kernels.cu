@@ -10,7 +10,9 @@
 #include "ops/common/device_tier.h"
 #include "ops/common/f32_tile_gemm.cuh"
 #include "ops/common/mma.cuh"
+#include "ops/common/route_order.cuh"
 #include "ops/common/route_rank.cuh"
+#include "ops/common/row_gemv.h"
 #include "ops/linear/gguf/matrix_activation.cuh"
 #include "ops/linear/gguf/q8_1_value.cuh"
 
@@ -471,10 +473,10 @@ __global__ void __launch_bounds__(32) mix_split_rows_kernel(MixArgs a, bool norm
 // ---- FP32 products ------------------------------------------------------------------------------
 
 constexpr int kGemvThreads = 256;
-constexpr int kGemvAhead   = 4; // float4 steps whose loads a thread issues before their products
 
-// Output row `row` of N tokens (at most kGemvRows), its k values split over the block.
-template <int N>
+// Output row `row` of N tokens (at most kGemvRows), its k values split over the block. A thread
+// issues the loads of Ahead float4 steps before their products (ops/common/row_gemv.h).
+template <int N, int Ahead>
 __device__ __forceinline__ void gemv_row(const float* __restrict__ w, const float* __restrict__ x,
                                          int row, int k, std::int64_t x_stride,
                                          float* __restrict__ out, std::int64_t out_stride) {
@@ -485,12 +487,12 @@ __device__ __forceinline__ void gemv_row(const float* __restrict__ w, const floa
     if (k % 4 == 0 && x_stride % 4 == 0) {
         const int quads = k / 4;
         const auto* w4  = reinterpret_cast<const float4*>(wr);
-        // The thread's quads i, i + 256, ... in order, the loads of up to kGemvAhead of them
+        // The thread's quads i, i + 256, ... in order, the loads of up to Ahead of them
         // issued before their products.
-        for (int i = threadIdx.x; i < quads; i += kGemvAhead * kGemvThreads) {
-            float4 wv[kGemvAhead], xv[kGemvAhead][N];
+        for (int i = threadIdx.x; i < quads; i += Ahead * kGemvThreads) {
+            float4 wv[Ahead], xv[Ahead][N];
 #pragma unroll
-            for (int a = 0; a < kGemvAhead; ++a) {
+            for (int a = 0; a < Ahead; ++a) {
                 const int at = i + a * kGemvThreads;
                 if (at >= quads) { continue; }
                 wv[a] = w4[at];
@@ -500,7 +502,7 @@ __device__ __forceinline__ void gemv_row(const float* __restrict__ w, const floa
                 }
             }
 #pragma unroll
-            for (int a = 0; a < kGemvAhead; ++a) {
+            for (int a = 0; a < Ahead; ++a) {
                 if (i + a * kGemvThreads >= quads) { continue; }
 #pragma unroll
                 for (int t = 0; t < N; ++t) { dot[t] += dot4(wv[a], xv[a][t]); }
@@ -527,7 +529,7 @@ __device__ __forceinline__ void gemv_row(const float* __restrict__ w, const floa
 }
 
 // Block m: output row m.
-template <int N>
+template <int N, int Ahead>
 __global__ void gemv_kernel(const float* __restrict__ w, const float* __restrict__ x, int m, int k,
                             std::int64_t x_stride, float* __restrict__ out, std::int64_t out_stride,
                             bool prefetch) {
@@ -542,16 +544,16 @@ __global__ void gemv_kernel(const float* __restrict__ w, const float* __restrict
     }
 #endif
     ninfer::pdl::arch_enter();
-    gemv_row<N>(w, x, int(blockIdx.x), k, x_stride, out, out_stride);
+    gemv_row<N, Ahead>(w, x, int(blockIdx.x), k, x_stride, out, out_stride);
 }
 
 // Block (m, b): output row m of product b.
-template <int N>
+template <int N, int Ahead>
 __global__ void gemv_batch_kernel(GemvBatch b, int k, std::int64_t x_stride,
                                   std::int64_t out_stride) {
     ninfer::pdl::arch_enter();
     const int e = int(blockIdx.y);
-    gemv_row<N>(b.w[e], b.x[e], int(blockIdx.x), k, x_stride, b.out[e], out_stride);
+    gemv_row<N, Ahead>(b.w[e], b.x[e], int(blockIdx.x), k, x_stride, b.out[e], out_stride);
 }
 
 constexpr int kShortRows = kGemvThreads / 32; // output rows per block of the short product
@@ -2564,7 +2566,8 @@ __global__ void route_kernel(RouteArgs a) {
     const float logit = e < a.experts ? a.logits[std::int64_t(t) * a.experts + e] : 0.0f;
     const float p     = sigmoidf(logit);
     const float selection =
-        e < a.experts ? p + a.bias[e] + expert_route_bonus(a.held, e) : -INFINITY;
+        e < a.experts ? ops::route_order(p + a.bias[e] + expert_route_bonus(a.held, e))
+                      : -INFINITY;
     // Ranked among each warp's best top_k (ops/common/route_rank.cuh).
     const int in_warp = ops::warp_route_rank(selection);
     if (in_warp < a.top_k) {
@@ -2614,7 +2617,8 @@ __global__ void __launch_bounds__(kSortedRouteRows * kSortedRouteExperts)
     const bool expert = e < a.experts;
     const float logit = expert ? a.logits[std::int64_t(t) * a.experts + e] : 0.0f;
     const float p     = sigmoidf(logit);
-    const float selection = expert ? p + a.bias[e] + expert_route_bonus(a.held, e) : -INFINITY;
+    const float selection =
+        expert ? ops::route_order(p + a.bias[e] + expert_route_bonus(a.held, e)) : -INFINITY;
     // Row t's top_k ranked among each of its warps' best top_k (ops/common/route_rank.cuh).
     const int in_warp = ops::warp_route_rank(selection);
     if (in_warp < a.top_k) {
@@ -2747,17 +2751,6 @@ struct SituMiddle {
                            one(g.w, u.w, s));
     }
 };
-
-// Block (row, part): FP32 values [256 part, 256 part + 256) of table row ids[row].
-__global__ void bf16_rows_f32_kernel(const __nv_bfloat16* __restrict__ table, int k,
-                                     const std::int32_t* __restrict__ ids, float* __restrict__ out,
-                                     std::int64_t out_stride) {
-    ninfer::pdl::arch_enter_glue();
-    const int i = int(blockIdx.y) * blockDim.x + int(threadIdx.x);
-    if (i >= k) { return; }
-    const std::int64_t r = blockIdx.x;
-    out[r * out_stride + i] = __bfloat162float(table[std::int64_t(ids[r]) * k + i]);
-}
 
 __global__ void softcap_kernel(const float* in, __nv_bfloat16* out, std::int64_t n, float cap) {
     ninfer::pdl::arch_enter_glue();
@@ -3298,9 +3291,12 @@ void gemm_f32(int m, int n, int k, const float* w, const float* x, float* out, f
     if (out_stride == 0) { out_stride = m; }
     if (n <= kGemvRows) {
         const auto gemv = [&](auto tokens) {
-            ninfer::pdl::launch_arch(m, kGemvThreads, 0, stream,
-                                     gemv_kernel<decltype(tokens)::value>, w, x, m, k, x_stride,
-                                     out, out_stride, ninfer::pdl::arch_dependent(stream));
+            constexpr int N = decltype(tokens)::value;
+            ops::detail::with_row_gemv_steps<N>(m, [&](auto steps) {
+                ninfer::pdl::launch_arch(
+                    m, kGemvThreads, 0, stream, gemv_kernel<N, decltype(steps)::value>, w, x, m, k,
+                    x_stride, out, out_stride, ninfer::pdl::arch_dependent(stream));
+            });
         };
         switch (n) {
         case 1: gemv(std::integral_constant<int, 1>{}); break;
@@ -3356,8 +3352,11 @@ void gemm_f32_batch(int m, int n, int k, const GemvBatch& batch, float* split,
                                      kGemvThreads, 0, stream, gemv_short_kernel<N>, batch, m, k,
                                      x_stride, out_stride);
         } else {
-            ninfer::pdl::launch_arch(dim3(unsigned(m), unsigned(batch.count)), kGemvThreads, 0,
-                                     stream, gemv_batch_kernel<N>, batch, k, x_stride, out_stride);
+            ops::detail::with_row_gemv_steps<N>(m * batch.count, [&](auto steps) {
+                ninfer::pdl::launch_arch(dim3(unsigned(m), unsigned(batch.count)), kGemvThreads, 0,
+                                         stream, gemv_batch_kernel<N, decltype(steps)::value>,
+                                         batch, k, x_stride, out_stride);
+            });
         }
     };
     switch (n) {
@@ -3725,14 +3724,6 @@ void situ_matrix(const float* gu, std::int64_t stride, int pairs, int width,
     ops::gguf::quantize_moe_glu_activation(
         plan, routing, pairs, SituMiddle{gu, stride, width, pair_scale, gate_cap, up_cap}, out,
         stream);
-}
-
-void bf16_rows_f32(const __nv_bfloat16* table, int k, const std::int32_t* ids, int rows,
-                   float* out, std::int64_t out_stride, cudaStream_t stream) {
-    if (rows <= 0) { return; }
-    ninfer::pdl::launch_arch(dim3(unsigned(rows), blocks_for(k, 256)), 256, 0, stream,
-                             bf16_rows_f32_kernel, table, k, ids, out, out_stride);
-    check_launch("bf16_rows_f32");
 }
 
 void softcap_bf16(const float* in, __nv_bfloat16* out, std::int64_t n, float cap,

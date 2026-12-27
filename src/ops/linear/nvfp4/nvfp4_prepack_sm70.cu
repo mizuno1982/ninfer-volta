@@ -1,8 +1,8 @@
 #include "ops/linear/nvfp4/nvfp4_prepack_sm70.h"
 
 #include "core/arena.h"
-#include "core/device.h"
 #include "core/device_buffer.h"
+#include "core/device_launch.h"
 #include "core/weight.h"
 #include "ops/linear/nvfp4/nvfp4_format.h"
 

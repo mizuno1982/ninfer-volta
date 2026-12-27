@@ -16,11 +16,8 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/logger.h>
 
-#include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <exception>
-#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -254,7 +251,7 @@ void HttpServer::handle_answer_now(const httplib::Request& req, httplib::Respons
     switch (answer_now_.request(id)) {
     case AnswerNowRegistry::Outcome::Accepted:
         res.set_content(nlohmann::json{{"request_id", id}, {"status", "accepted"}}.dump(),
-                        "application/json");
+                        kJsonType);
         return;
     case AnswerNowRegistry::Outcome::Answering:
         error.status  = 409;
@@ -295,7 +292,7 @@ void set_retry_after(httplib::Response& response, const ApiError& error) {
 void write_openai_error(httplib::Response& response, const ApiError& error) {
     response.status = error.status;
     set_retry_after(response, error);
-    response.set_content(make_error_body(error), "application/json");
+    response.set_content(make_error_body(error), kJsonType);
 }
 
 void write_anthropic_error(httplib::Response& response, const ApiError& api_error,
@@ -305,7 +302,7 @@ void write_anthropic_error(httplib::Response& response, const ApiError& api_erro
     set_retry_after(response, error);
     response.headers.erase("request-id");
     response.set_header("request-id", request_id);
-    response.set_content(make_anthropic_error_body(error, request_id), "application/json");
+    response.set_content(make_anthropic_error_body(error, request_id), kJsonType);
 }
 
 httplib::Server::HandlerResponse handle_unrendered_http_error(const ServeOptions& options,
@@ -556,18 +553,7 @@ httplib::Server::HandlerResponse HttpServer::pre_route(const httplib::Request& r
     if (!options_.build_version.empty()) {
         res.set_header("X-NInfer-Version", options_.build_version);
     }
-    // The monitor page is a static document with no data of its own, so it answers during model
-    // loading even though the WebUI shell does not: the startup log announces its URL the moment
-    // the server listens, and the page should be reachable then to show the loading state. Its
-    // two data feeds answer for the same reason -- what they hold is request history, not model
-    // state, and the startup seed makes that history available immediately. The /metrics source
-    // stays behind the ready gate, and all three stay behind the API-key check below (is_api_path
-    // names the two feeds).
-    const bool monitor_static = req.method == "GET" &&
-                                (req.path == "/monitor" || req.path == "/monitor/" ||
-                                 req.path == "/monitor/requests" ||
-                                 req.path == "/monitor/log");
-    if (!ready_.load(std::memory_order_acquire) && !monitor_static) {
+    if (!ready_.load(std::memory_order_acquire)) {
         // Runs for every route, including /health and OPTIONS, so a caller cannot tell "not
         // ready" apart from "unauthenticated" -- and skips the API-key check below, since a
         // loading-status response carries nothing worth protecting.
@@ -628,60 +614,6 @@ void HttpServer::register_delete(const std::string& pattern, httplib::Server::Ha
     });
 }
 
-std::shared_ptr<const ServeOptions>
-model_defaults_update(const ServeOptions& base, const std::string& token,
-                      const httplib::Request& req, httplib::Response& res) {
-    if (req.get_header_value("X-NInfer-Launcher") != token) {
-        res.status = 403;
-        return {};
-    }
-    try {
-        auto args = nlohmann::json::parse(req.body).get<std::vector<std::string>>();
-        if (args.size() > 24) { throw std::invalid_argument("Too many default options"); }
-        for (const auto& arg : args) {
-            if (arg.find('\0') != std::string::npos) {
-                throw std::invalid_argument("Invalid option");
-            }
-            if (!arg.starts_with("--")) { continue; }
-            // The mutable serving defaults. Every other option shapes the engine or the
-            // model and needs a restart.
-            static constexpr std::string_view allowed[] = {
-                "--default-max-tokens", "--default-thinking-budget", "--no-thinking",
-                "--preserve-thinking",  "--no-prefix-reuse",         "--greedy",
-                "--temperature",        "--top-p",                   "--top-k",
-                "--min-p",              "--presence-penalty",       "--frequency-penalty",
-                "--seed",
-            };
-            const std::string_view option(arg);
-            if (std::find(allowed, allowed + std::size(allowed), option) ==
-                allowed + std::size(allowed)) {
-                throw std::invalid_argument("Option requires restart");
-            }
-        }
-        // The options are parsed by the serving parser, which reads them from an argv; the
-        // artifact is a placeholder the parser does not open.
-        args.insert(args.begin(), {"ninfer-serve", "model.ninfer"});
-        std::vector<char*> argv;
-        for (auto& arg : args) { argv.push_back(arg.data()); }
-        const ServeOptions values =
-            parse_serve_options(static_cast<int>(argv.size()), argv.data());
-        auto next         = std::make_shared<ServeOptions>(base);
-        next->default_max_tokens       = values.default_max_tokens;
-        next->default_thinking_budget = values.default_thinking_budget;
-        next->enable_thinking         = values.enable_thinking;
-        next->preserve_thinking       = values.preserve_thinking;
-        next->allow_prefix_reuse      = values.allow_prefix_reuse;
-        next->greedy                  = values.greedy;
-        next->sampling_overrides      = values.sampling_overrides;
-        res.set_content("{}", "application/json");
-        return next;
-    } catch (const std::exception& exception) {
-        res.status = 400;
-        res.set_content(nlohmann::json({{"error", exception.what()}}).dump(), "application/json");
-        return {};
-    }
-}
-
 void HttpServer::register_routes() {
     server_.set_error_handler([this](const httplib::Request& request, httplib::Response& response) {
         return handle_unrendered_http_error(options_, request, response);
@@ -689,7 +621,8 @@ void HttpServer::register_routes() {
     if (options_.enable_cors) {
         server_.set_default_headers(
             {{"Access-Control-Allow-Origin", "*"},
-             {"Access-Control-Expose-Headers", "x-request-id, request-id, Retry-After"},
+             {"Access-Control-Expose-Headers",
+              "x-request-id, request-id, Retry-After, X-NInfer-LoRA"},
              {"Access-Control-Allow-Headers", std::string(kCorsAllowedHeaders)},
              {"Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS"}});
         // CORS preflight: browsers send OPTIONS with no credentials before the real
@@ -760,20 +693,6 @@ void HttpServer::register_routes() {
 
     server_.Get("/health",
                 [this](const httplib::Request&, httplib::Response& res) { handle_health(res); });
-    // Runtime model defaults: POST /ninfer/model/defaults replaces the mutable ServeOptions
-    // fields of every later request, without a restart. Registered only when
-    // NINFER_LAUNCHER_TOKEN is set; each request must carry that token in X-NInfer-Launcher.
-    // The allowed options are the mutable serving defaults; everything else still needs a
-    // restart.
-    if (const char* key = std::getenv("NINFER_LAUNCHER_TOKEN"); key && *key) {
-        register_post("/ninfer/model/defaults",
-                      [this, token = std::string(key)](const httplib::Request& req,
-                                                       httplib::Response& res) {
-                          if (auto next = model_defaults_update(options_, token, req, res)) {
-                              defaults_.store(std::move(next));
-                          }
-                      });
-    }
     server_.Get(api_route_pattern("/load"),
                 [this](const httplib::Request& req, httplib::Response& res) {
                     handle_load(req, res);
@@ -817,7 +736,7 @@ void HttpServer::register_routes() {
             res.set_content(
                 make_api_index(public_model_id_.empty() ? std::string("router") : public_model_id_)
                     .dump(),
-                "application/json");
+                kJsonType);
         });
     }
     server_.Get(api_route_pattern("/models"),
@@ -986,6 +905,28 @@ void HttpServer::register_routes() {
     }
 }
 
+void HttpServer::handle_monitor_requests(const httplib::Request& req,
+                                         httplib::Response& res) const {
+    res.set_header("Cache-Control", "no-store");
+    int limit = 20;
+    const std::string wanted = req.get_param_value("limit");
+    if (!wanted.empty()) {
+        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 20; }
+    }
+    res.set_content(monitor_feed_.requests_json(limit), "application/json; charset=utf-8");
+}
+
+void HttpServer::handle_monitor_log(const httplib::Request& req,
+                                    httplib::Response& res) const {
+    res.set_header("Cache-Control", "no-store");
+    int limit = 200;
+    const std::string wanted = req.get_param_value("limit");
+    if (!wanted.empty()) {
+        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 200; }
+    }
+    res.set_content(monitor_feed_.log_json(limit), "application/json; charset=utf-8");
+}
+
 bool HttpServer::webui_enabled() const noexcept {
     return options_.enable_webui && !webui_assets().empty();
 }
@@ -1054,7 +995,7 @@ void HttpServer::handle_slots(const httplib::Request& req, httplib::Response& re
                          {"speculative", speculative}});
     }
     res.set_header("Cache-Control", "no-store");
-    res.set_content(slots.dump(), "application/json");
+    res.set_content(slots.dump(), kJsonType);
 }
 
 // POST /v1/cache/clear: the model forgets every earlier prompt. The body is empty or {}; ?model=
@@ -1081,7 +1022,7 @@ void HttpServer::handle_cache_clear(const httplib::Request& req, httplib::Respon
         registry_->forget_conversations(lease);
         operational_log_.cache_cleared(lease.instance());
         res.set_content(nlohmann::json{{"model", lease.instance()}, {"cleared", true}}.dump(),
-                        "application/json");
+                        kJsonType);
     } catch (const ApiException& exception) {
         write_openai_error(res, exception.error());
     } catch (const ninfer::RequestError& error) {
@@ -1158,7 +1099,7 @@ void HttpServer::handle_slot_action(const httplib::Request& req, httplib::Respon
             const std::uint32_t erased = service.slot_erase(slot, if_digest);
             operational_log_.slot_erased(slot, erased);
             res.set_content(nlohmann::json{{"id_slot", slot}, {"n_erased", erased}}.dump(),
-                            "application/json");
+                            kJsonType);
             return;
         }
         if (action != "save" && action != "restore") {
@@ -1184,26 +1125,31 @@ void HttpServer::handle_slot_action(const httplib::Request& req, httplib::Respon
                                            {"session_digest", saved.session_digest},
                                            {"timings", {{"save_ms", saved.seconds * 1000.0}}}}
                                 .dump(),
-                            "application/json");
+                            kJsonType);
         } else {
             const ninfer::SlotRestoreResult restored = service.slot_restore(slot, path);
             operational_log_.slot_restored(slot, *sanitized, restored);
-            res.set_content(
-                nlohmann::json{{"id_slot", slot},
-                               {"filename", *sanitized},
-                               {"n_restored", restored.tokens},
-                               {"n_read", restored.bytes},
-                               {"session_digest", restored.session_digest},
-                               {"timings", {{"restore_ms", restored.seconds * 1000.0}}}}
-                    .dump(),
-                "application/json");
+            res.set_content(nlohmann::json{{"id_slot", slot},
+                                           {"filename", *sanitized},
+                                           {"n_restored", restored.tokens},
+                                           {"n_read", restored.bytes},
+                                           {"session_digest", restored.session_digest},
+                                           {"timings", {{"restore_ms", restored.seconds * 1000.0}}}}
+                                .dump(),
+                            kJsonType);
         }
-    } catch (const ninfer::RequestError& busy) {
-        fail(409, "slot_busy", busy.what());
+    } catch (const ninfer::RequestError& error) {
+        if (error.kind() == ninfer::RequestErrorKind::Overloaded) {
+            fail(409, "slot_busy", error.what());
+        } else {
+            fail(503, "service_unavailable", error.what());
+        }
     } catch (const ninfer::SlotSessionMismatch& mismatch) {
         fail(409, "slot_session_mismatch", mismatch.what());
     } catch (const std::invalid_argument& rejected) {
         fail(400, "slot_" + action + "_failed", rejected.what());
+    } catch (const std::bad_alloc& short_of_memory) {
+        fail(503, "service_unavailable", short_of_memory.what());
     }
 }
 
@@ -1222,7 +1168,7 @@ void HttpServer::handle_load(const httplib::Request& req, httplib::Response& res
         const ModelRegistry::Lease lease = lease_query_model(req);
         res.set_header("Cache-Control", "no-store");
         res.set_content(make_load_report(model_facts(lease).capacity, load_sample(lease.service())),
-                        "application/json");
+                        kJsonType);
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
 }
 
@@ -1232,7 +1178,7 @@ void HttpServer::handle_stats(const httplib::Request& req, httplib::Response& re
         res.set_header("Cache-Control", "no-store");
         res.set_content(
             make_stats_report(model_facts(lease).capacity, load_sample(lease.service())),
-            "application/json");
+            kJsonType);
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
 }
 
@@ -1279,7 +1225,7 @@ void HttpServer::handle_health(httplib::Response& res) const {
     res.set_content(nlohmann::json{{"status", available ? "ok" : "unavailable"},
                                    {"version", options_.build_version}}
                         .dump(),
-                    "application/json");
+                    kJsonType);
 }
 
 void HttpServer::handle_shutdown(const httplib::Request& req, httplib::Response& res) {
@@ -1306,7 +1252,7 @@ void HttpServer::handle_shutdown(const httplib::Request& req, httplib::Response&
     res.status         = 202;
     res.set_content(R"({"status":"stopping","message":"graceful stop requested; the server "
                          "exits after cancelling requests and saving its prefix cache"})",
-                    "application/json");
+                    kJsonType);
     std::function<void()> handler = shutdown_handler_;
     if (handler) {
         std::thread([handler = std::move(handler)] {
@@ -1328,30 +1274,6 @@ void HttpServer::handle_metrics(const httplib::Request& req, httplib::Response& 
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
 }
 
-// The monitor page's two data feeds. Plain reads of the in-memory feed -- no model lease, no
-// telemetry -- so the only failure a caller can see is the gate's own (401 or the loading 503).
-void HttpServer::handle_monitor_requests(const httplib::Request& req,
-                                         httplib::Response& res) const {
-    res.set_header("Cache-Control", "no-store");
-    int limit = 20;
-    const std::string wanted = req.get_param_value("limit");
-    if (!wanted.empty()) {
-        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 20; }
-    }
-    res.set_content(monitor_feed_.requests_json(limit), "application/json; charset=utf-8");
-}
-
-void HttpServer::handle_monitor_log(const httplib::Request& req,
-                                    httplib::Response& res) const {
-    res.set_header("Cache-Control", "no-store");
-    int limit = 200;
-    const std::string wanted = req.get_param_value("limit");
-    if (!wanted.empty()) {
-        try { limit = std::stoi(wanted); } catch (const std::exception&) { limit = 200; }
-    }
-    res.set_content(monitor_feed_.log_json(limit), "application/json; charset=utf-8");
-}
-
 // llama.cpp's GET /lora-adapters: each adapter loaded with --lora, by the id a request's `lora`
 // names, with the scale a request that names none runs it at.
 void HttpServer::handle_lora_adapters(const httplib::Request& req, httplib::Response& res) const {
@@ -1368,37 +1290,60 @@ void HttpServer::handle_lora_adapters(const httplib::Request& req, httplib::Resp
         const ninfer::LoraAdapterSource& adapter = steering.lora_adapters[id];
         adapters.push_back({{"id", id},
                             {"path", adapter.path.string()},
-                            {"scale", steering.lora_init_without_apply ? 0.0F : adapter.scale}});
+                            {"scale", steering.startup_lora_scale(id)}});
     }
-    res.set_content(adapters.dump(), "application/json");
+    res.set_content(adapters.dump(), kJsonType);
 }
 
 void HttpServer::handle_props(const httplib::Request& req, httplib::Response& res) const {
+    const std::string build_info =
+        "ninfer " + options_.build_version +
+        (options_.build_toolchain.empty() ? "" : " (" + options_.build_toolchain + ")");
+    // llama.cpp's WebUI recognises a router by the role in the properties of no named model.
+    const bool router = registry_->router() && !req.has_param("model");
+    const auto send   = [&](nlohmann::json props) {
+        if (router) {
+            props["role"]            = "router";
+            props["max_instances"]   = registry_->policy().models_max;
+            props["models_autoload"] = registry_->policy().autoload;
+        }
+        // --ui-config-file: the WebUI takes these as its defaults where the user changed nothing.
+        if (!options_.ui_settings.empty()) {
+            props["ui_settings"] = nlohmann::json::parse(options_.ui_settings);
+        }
+        res.set_content(props.dump(), kJsonType);
+    };
     ModelRegistry::Lease lease;
     try {
         lease = lease_query_model(req);
     } catch (const ApiException& exception) {
+        if (router) {
+            // No model is loaded: the fields of llama.cpp's router, which has none of its own either.
+            send({{"model_alias", "ninfer-serve"},
+                  {"model_path", "none"},
+                  {"default_generation_settings",
+                   {{"n_ctx", 0}, {"params", nlohmann::json::object()}}},
+                  {"build_info", build_info},
+                  {"cors_proxy_enabled", options_.webui_mcp_proxy}});
+            return;
+        }
         write_openai_error(res, exception.error());
         return;
     }
-    GenerationService& service = lease.service();
-    // The mutable defaults are the server's live ones, which a launcher may have replaced since
-    // the model was loaded; the model's own settings (its path, its modalities) are its own.
-    const auto defaults                 = defaults_.load();
-    const ServeOptions& model_options   = service.options();
+    GenerationService& service          = lease.service();
+    const ServeOptions& options         = service.options();
     const ModelFacts facts              = model_facts(lease);
     const ninfer::SamplingPreset preset = service.sampling_defaults().for_mode(
-        defaults->enable_thinking == false ? ninfer::SamplingMode::NonThinking
-                                            : ninfer::SamplingMode::Thinking);
-    const ninfer::SamplingOverrides& overrides = defaults->sampling_overrides;
+        options.enable_thinking == false ? ninfer::SamplingMode::NonThinking
+                                         : ninfer::SamplingMode::Thinking);
+    const ninfer::SamplingOverrides& overrides = options.sampling_overrides;
     // llama.cpp's -1 means "no fixed cap": without --default-max-tokens each request's budget is
     // derived from its prompt and the lane share, so no single number applies.
-    const int n_predict   = defaults->default_max_tokens.value_or(-1);
+    const int n_predict   = options.default_max_tokens.value_or(-1);
     nlohmann::json params = {
         {"n_predict", n_predict},
         {"max_tokens", n_predict},
-        {"temperature",
-         defaults->greedy ? 0.0F : overrides.temperature.value_or(preset.temperature)},
+        {"temperature", options.greedy ? 0.0F : overrides.temperature.value_or(preset.temperature)},
         {"top_k", overrides.top_k.value_or(preset.top_k)},
         {"top_p", overrides.top_p.value_or(preset.top_p)},
         {"min_p", overrides.min_p.value_or(preset.min_p)},
@@ -1414,11 +1359,9 @@ void HttpServer::handle_props(const httplib::Request& req, httplib::Response& re
           {"params", std::move(params)}}},
         {"total_slots", facts.capacity.max_concurrency},
         {"model_alias", lease.model()},
-        {"model_path", model_options.artifact_path},
-        {"modalities", {{"vision", model_options.enable_vision}, {"audio", false}}},
-        {"build_info",
-         "ninfer " + options_.build_version +
-             (options_.build_toolchain.empty() ? "" : " (" + options_.build_toolchain + ")")},
+        {"model_path", options.artifact_path},
+        {"modalities", {{"vision", options.enable_vision}, {"audio", false}}},
+        {"build_info", build_info},
         {"is_sleeping", service.residency().state == ninfer::ModelResidency::Suspended},
         {"endpoint_slots", true},
         {"endpoint_props", true},
@@ -1426,11 +1369,7 @@ void HttpServer::handle_props(const httplib::Request& req, httplib::Response& re
         // The WebUI ungreys its "Use llama-server proxy" option from this flag alone.
         {"cors_proxy_enabled", options_.webui_mcp_proxy},
     };
-    // --ui-config-file: the WebUI takes these as its defaults where the user changed nothing.
-    if (!options_.ui_settings.empty()) {
-        props["ui_settings"] = nlohmann::json::parse(options_.ui_settings);
-    }
-    res.set_content(props.dump(), "application/json");
+    send(std::move(props));
 }
 
 ModelDescription HttpServer::model_description(const ModelRegistry::Lease& lease) const {
@@ -1461,15 +1400,16 @@ void HttpServer::handle_models(const httplib::Request&, httplib::Response& res) 
             models.push_back(std::move(description));
             continue;
         }
-        models.push_back(ModelDescription{.id           = status.id,
-                                          .status       = model_state_name(status.state),
+        models.push_back(ModelDescription{.id            = status.id,
+                                          .max_model_len = status.max_context,
+                                          .status        = model_state_name(status.state),
                                           .loaded_facts = false,
                                           .args         = status.arguments,
                                           .aliases      = status.aliases,
                                           .failed       = status.failed,
                                           .last_error   = status.last_error});
     }
-    res.set_content(make_models_list(models, unix_time_now()), "application/json");
+    res.set_content(make_models_list(models, unix_time_now()), kJsonType);
 }
 
 namespace {
@@ -1522,7 +1462,7 @@ void HttpServer::handle_model_residency(const httplib::Request& req,
     if (auto lease = registry_->observe(*resolved)) {
         nlohmann::json out = residency_json(*resolved, lease->service().residency());
         out["status"]      = model_state_name(registry_->status(*resolved)->state);
-        res.set_content(out.dump(), "application/json");
+        res.set_content(out.dump(), kJsonType);
         return;
     }
     res.set_content(nlohmann::json{{"object", "model.residency"},
@@ -1530,7 +1470,7 @@ void HttpServer::handle_model_residency(const httplib::Request& req,
                                    {"status", "unloaded"},
                                    {"state", "unloaded"}}
                         .dump(),
-                    "application/json");
+                    kJsonType);
 }
 
 namespace {
@@ -1637,12 +1577,12 @@ void HttpServer::handle_model(const httplib::Request& req, httplib::Response& re
         return;
     }
     if (auto lease = registry_->observe(*resolved)) {
-        res.set_content(make_model_object(model_description(*lease), unix_time_now()),
-                        "application/json");
+        res.set_content(make_model_object(model_description(*lease), unix_time_now()), kJsonType);
         return;
     }
     const auto status = registry_->status(*resolved);
-    res.set_content(make_model_object(ModelDescription{.id     = *resolved,
+    res.set_content(make_model_object(ModelDescription{.id            = *resolved,
+                                                       .max_model_len = status->max_context,
                                                        .status = model_state_name(status->state),
                                                        .loaded_facts = false,
                                                        .args         = status->arguments,
@@ -1650,7 +1590,7 @@ void HttpServer::handle_model(const httplib::Request& req, httplib::Response& re
                                                        .failed       = status->failed,
                                                        .last_error   = status->last_error},
                                       unix_time_now()),
-                    "application/json");
+                    kJsonType);
 }
 
 ModelRegistry::Lease HttpServer::lease_model(std::string_view model, const httplib::Request& req,
@@ -1665,7 +1605,8 @@ ModelRegistry::Lease HttpServer::lease_model(std::string_view model, const httpl
         if (request != nullptr && registry_->has_copies(model)) {
             marks = conversation_marks(*request);
         }
-        ModelRegistry::Lease lease = registry_->acquire(model, autoload, marks);
+        ModelRegistry::Lease lease = registry_->acquire(
+            model, autoload, marks, [&req] { return client_disconnected(req); });
         (void)model_facts(lease);
         return lease;
     } catch (const ModelUnknown& error) {
@@ -1689,6 +1630,13 @@ ModelRegistry::Lease HttpServer::lease_model(std::string_view model, const httpl
         api.type    = "server_error";
         api.param   = "model";
         api.code    = "model_load_failed";
+        api.message = error.what();
+        throw ApiException(std::move(api));
+    } catch (const ModelWaitCancelled& error) {
+        ApiError api;
+        api.status  = 499;
+        api.type    = "request_cancelled";
+        api.code    = "client_disconnected";
         api.message = error.what();
         throw ApiException(std::move(api));
     }
@@ -1776,7 +1724,7 @@ void HttpServer::handle_models_action(const httplib::Request& req, httplib::Resp
         } else {
             registry_->sleep(*resolved, false, /*wait=*/false);
         }
-        res.set_content(R"({"success":true})", "application/json");
+        res.set_content(R"({"success":true})", kJsonType);
     } catch (const ModelBusy& error) {
         fail_residency(res, 409, "model_busy", error.what());
     } catch (const ModelNotLoaded& error) {
@@ -1792,7 +1740,7 @@ void HttpServer::handle_models_sse(const httplib::Request&, httplib::Response& r
     prepare_sse_response(res);
     auto cursor = std::make_shared<std::uint64_t>(0);
     res.set_chunked_content_provider(
-        "text/event-stream", [this, cursor](std::size_t, httplib::DataSink& sink) -> bool {
+        kEventStreamType, [this, cursor](std::size_t, httplib::DataSink& sink) -> bool {
             std::vector<ModelEvent> events;
             *cursor = registry_->events(*cursor, std::chrono::seconds(5), events);
             std::string out;

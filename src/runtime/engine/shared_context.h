@@ -1,81 +1,90 @@
-#pragma once
+tion: Determines whether an native FIPS202 backend should be used.
+ *
+ *              The FIPS202 backend covers 1x/2x/4x-fold Keccak-f1600, which is
+ *              the performance bottleneck of SHA3 and SHAKE.
+ *
+ *              If this option is unset, the C backend will be used.
+ *
+ *              If this option is set, the FIPS202 backend to be use is
+ *              determined by MLD_CONFIG_FIPS202_BACKEND_FILE: If the latter is
+ *              unset, the default backend for your the target architecture
+ *              will be used. If set, it must be the name of a backend metadata
+ *              file.
+ *
+ *              This can also be set using CFLAGS.
+ *
+ *****************************************************************************/
+#if !defined(MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202)
+/* #define MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202 */
+#endif
 
-// Admission to growing attention caches that share the device's room beside an elastic expert
-// cache, for an Engine core whose executor reports shared_bytes(), context_bytes(positions) and
-// backed_positions(sequence) (Flint, Gemma 4, DeepSeek-V4.1 and Mistral 5 with share_context):
-// where the sequences' whole contexts do not fit at startup, they share the memory there is, as
-// Qwen3.8-Flash-Next's sequences share their sparse-attention KV. A request holds the bytes of its
-// grant (its prompt, output and a speculative round past them) while it runs; an idle sequence
-// keeps the rows it is backed to until a grant needs them, then gives them back, least recently used
-// first, its prefix going to the store first; and the head of the queue waits while the busy
-// requests' grants leave too little room.
+/******************************************************************************
+ * Name:        MLD_CONFIG_FIPS202_BACKEND_FILE
+ *
+ * Description: The FIPS-202 backend to use.
+ *
+ *              If MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202 is set, this option
+ *              must either be undefined or the filename of a FIPS202 backend.
+ *              If unset, the default backend will be used.
+ *
+ *              This can be set using CFLAGS.
+ *
+ *****************************************************************************/
+#if defined(MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202) && \
+    !defined(MLD_CONFIG_FIPS202_BACKEND_FILE)
+#define MLD_CONFIG_FIPS202_BACKEND_FILE "fips202/native/auto.h"
+#endif
 
-#include <ninfer/request.h>
+/******************************************************************************
+ * Name:        MLD_CONFIG_FIPS202_CUSTOM_HEADER
+ *
+ * Description: Custom header to use for FIPS-202
+ *
+ *              This should only be set if you intend to use a custom
+ *              FIPS-202 implementation, different from the one shipped
+ *              with mldsa-native.
+ *
+ *              If set, it must be the name of a file serving as the
+ *              replacement for mldsa/src/fips202/fips202.h, and exposing
+ *              the same API (see FIPS202.md).
+ *
+ *****************************************************************************/
+/* #define MLD_CONFIG_FIPS202_CUSTOM_HEADER "SOME_FILE.h" */
 
-#include "ninfer/request.h"
+/******************************************************************************
+ * Name:        MLD_CONFIG_FIPS202X4_CUSTOM_HEADER
+ *
+ * Description: Custom header to use for FIPS-202-X4
+ *
+ *              This should only be set if you intend to use a custom
+ *              FIPS-202 implementation, different from the one shipped
+ *              with mldsa-native.
+ *
+ *              If set, it must be the name of a file serving as the
+ *              replacement for mldsa/src/fips202/fips202x4.h, and exposing
+ *              the same API (see FIPS202.md).
+ *
+ *****************************************************************************/
+/* #define MLD_CONFIG_FIPS202X4_CUSTOM_HEADER "SOME_FILE.h" */
 
-#include <algorithm>
-#include <cstdint>
-#include <optional>
-
-namespace ninfer::runtime {
-
-// The bytes sequence `s` holds of the shared room with `positions` of its own: those its caches are
-// backed to, and while a request runs on it, those of the request's grant (`grant(request)`).
-template <class Executor, class Slots, class Grant>
-[[nodiscard]] std::uint64_t shared_context_held(const Executor& executor, const Slots& slots,
-                                                std::uint32_t s, std::uint32_t positions,
-                                                Grant&& grant) {
-    positions = std::max(positions, executor.backed_positions(s));
-    if (slots[s].request) { positions = std::max(positions, grant(*slots[s].request)); }
-    return executor.context_bytes(positions);
-}
-
-// Whether sequence `s` can hold `positions` beside the running requests' grants, the idle
-// sequences giving theirs back, `s` its rows past `positions` too. Always true where nothing is
-// shared.
-template <class Executor, class Slots, class Grant>
-[[nodiscard]] bool shared_context_fits(const Executor& executor, const Slots& slots,
-                                       std::uint32_t s, std::uint32_t positions, Grant&& grant) {
-    const std::uint64_t room = executor.shared_bytes();
-    if (room == 0) { return true; }
-    if (slots[s].request) { positions = std::max(positions, grant(*slots[s].request)); }
-    std::uint64_t held = executor.context_bytes(positions);
-    for (std::uint32_t t = 0; t < slots.size(); ++t) {
-        if (t != s && slots[t].request) { held += shared_context_held(executor, slots, t, 0, grant); }
-    }
-    return held <= room;
-}
-
-// Gives sequence `s` room for its first `positions` positions, taking it from the idle sequences,
-// the least recently used first, and last from the rows of idle `s` past `positions`:
-// `release(t)` keeps what sequence t holds in the prefix store and clears it. Overloaded where the
-// running requests leave too little.
-template <class Executor, class Slots, class Grant, class Release>
-void hold_shared_context(const Executor& executor, const Slots& slots, std::uint32_t s,
-                         std::uint32_t positions, Grant&& grant, Release&& release) {
-    const std::uint64_t room = executor.shared_bytes();
-    if (room == 0) { return; }
-    for (;;) {
-        std::uint64_t held = shared_context_held(executor, slots, s, positions, grant);
-        std::optional<std::uint32_t> victim;
-        for (std::uint32_t t = 0; t < slots.size(); ++t) {
-            if (t == s) { continue; }
-            const std::uint64_t bytes = shared_context_held(executor, slots, t, 0, grant);
-            held += bytes;
-            if (slots[t].request || bytes == 0) { continue; }
-            if (!victim || slots[t].last_used < slots[*victim].last_used) { victim = t; }
-        }
-        if (held <= room) { return; }
-        if (!victim && !slots[s].request && executor.backed_positions(s) > positions) {
-            victim = s;
-        }
-        if (!victim) {
-            throw RequestError(RequestErrorKind::Overloaded,
-                               "the sequences' shared attention caches have no room left");
-        }
-        release(*victim);
-    }
-}
-
-} // namespace ninfer::runtime
+/******************************************************************************
+ * Name:        MLD_CONFIG_CUSTOM_ZEROIZE
+ *
+ * Description: In compliance with @[FIPS204, Section 3.6.3], mldsa-native,
+ *              zeroizes intermediate stack buffers before returning from
+ *              function calls.
+ *
+ *              Set this option and define `mld_zeroize` if you want to
+ *              use a custom method to zeroize intermediate stack buffers.
+ *              The default implementation uses SecureZeroMemory on Windows
+ *              and a memset + compiler barrier otherwise. If neither of those
+ *              is available on the target platform, compilation will fail,
+ *              and you will need to use MLD_CONFIG_CUSTOM_ZEROIZE to provide
+ *              a custom implementation of `mld_zeroize()`.
+ *
+ *              WARNING:
+ *              The explicit stack zeroization conducted by mldsa-native
+ *              reduces the likelihood of data leaking on the stack, but
+ *              does not eliminate it! The C standard makes no guarantee about
+ *              where a compiler allocates structures and whether/where it makes
+ *   

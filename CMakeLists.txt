@@ -1,410 +1,540 @@
-cmake_minimum_required(VERSION 3.28)
+nt64 version;
+    res = version_fun(&version);
+    AMF_RETURN_IF_FALSE(avcl, res == AMF_OK, AVERROR_UNKNOWN, "%s failed with error %d\n", AMF_QUERY_VERSION_FUNCTION_NAME, res);
+    amf_ctx->version = version;
+    res = init_fun(AMF_FULL_VERSION, &amf_ctx->factory);
+    AMF_RETURN_IF_FALSE(avcl, res == AMF_OK, AVERROR_UNKNOWN, "%s failed with error %d\n", AMF_INIT_FUNCTION_NAME, res);
+    return 0;
+}
 
-# ninfer-volta: a Volta-only fork of ninfer-all. The single supported target is sm_70 (Tesla
-# V100); every other architecture of the parent engine (60, 61, 75, 80, 86, 89, 120a) has been
-# removed. sm_70 builds the compatibility path with the Ampere warp primitives it lacks
-# (cp.async, ldmatrix, the m16n8 mma.sync shapes) emulated in src/ops/common, and its own small-T,
-# attention, prompt and QPN tensor-core routes. Set and validate the architecture before CUDA
-# compiler detection so CMake never injects a generic host-toolchain default or accepts an
-# unsupported target.
-if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-  set(CMAKE_CUDA_ARCHITECTURES 70 CACHE STRING "CUDA architectures to build")
-endif()
-set(_ninfer_architectures ${CMAKE_CUDA_ARCHITECTURES})
-list(REMOVE_DUPLICATES _ninfer_architectures)
-list(LENGTH _ninfer_architectures _ninfer_architecture_count)
-list(LENGTH CMAKE_CUDA_ARCHITECTURES _ninfer_listed_count)
-if(NOT _ninfer_architecture_count EQUAL 1 OR NOT _ninfer_architecture_count EQUAL _ninfer_listed_count)
-  message(FATAL_ERROR "ninfer-volta builds one architecture, 70; got '${CMAKE_CUDA_ARCHITECTURES}'")
-endif()
-if(NOT _ninfer_architectures MATCHES "^70$")
-  message(FATAL_ERROR
-    "ninfer-volta supports CMAKE_CUDA_ARCHITECTURES of 70 only; got '${CMAKE_CUDA_ARCHITECTURES}'")
-endif()
-set(NINFER_ARCH_PASCAL OFF)
-set(NINFER_ARCH_VOLTA ON)
-set(NINFER_ARCH_TURING OFF)
-set(NINFER_ARCH_AMPERE OFF)
-set(NINFER_ARCH_ADA OFF)
-set(NINFER_ARCH_BLACKWELL OFF)
+static int amf_device_create(AVHWDeviceContext *device_ctx,
+                              const char *device,
+                              AVDictionary *opts, int flags)
+{
+    AVAMFDeviceContext        *ctx = device_ctx->hwctx;
+    AMFTrace           *trace;
+    int ret;
+    if ((ret = amf_load_library(ctx, device_ctx)) == 0) {
+        ret = ctx->factory->pVtbl->GetTrace(ctx->factory, &trace);
+        if (ret == AMF_OK) {
+            int level_ff = av_log_get_level();
+            int level_amf = AMF_TRACE_TRACE;
+            amf_bool enable_log = true;
+            switch(level_ff)
+            {
+            case AV_LOG_QUIET:
+                level_amf = AMF_TRACE_ERROR;
+                enable_log = false;
+                break;
+            case AV_LOG_PANIC:
+            case AV_LOG_FATAL:
+            case AV_LOG_ERROR:
+                level_amf = AMF_TRACE_ERROR;
+                break;
+            case AV_LOG_WARNING:
+            case AV_LOG_INFO:
+                level_amf = AMF_TRACE_WARNING;
+                break;
+            case AV_LOG_VERBOSE:
+                level_amf = AMF_TRACE_INFO;
+                break;
+            case AV_LOG_DEBUG:
+                level_amf = AMF_TRACE_DEBUG;
+                break;
+            case AV_LOG_TRACE:
+                level_amf = AMF_TRACE_TRACE;
+                break;
+            }
+            if(ctx->version == AMF_MAKE_FULL_VERSION(1, 4, 35, 0)){// get around a bug in trace in AMF runtime driver 24.20
+                level_amf = AMF_TRACE_WARNING;
+            }
 
-project(ninfer LANGUAGES C CXX CUDA)
+            trace->pVtbl->EnableWriter(trace, AMF_TRACE_WRITER_CONSOLE, 0);
+            trace->pVtbl->SetGlobalLevel(trace, level_amf);
 
-# CUDA 13 removed Pascal and Volta from nvcc's offline targets, so builds with 60, 61 or 70 stay on
-# the CUDA 12 branch.
-if((NINFER_ARCH_PASCAL OR NINFER_ARCH_VOLTA) AND CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 13.0)
-  message(FATAL_ERROR
-    "A build with 60, 61 or 70 needs CUDA 12.x; CUDA ${CMAKE_CUDA_COMPILER_VERSION} no longer compiles sm_60/sm_61/sm_70")
-endif()
+            // connect AMF logger to av_log
+            ctx->trace_writer = amf_writer_alloc(device_ctx);
+            trace->pVtbl->RegisterWriter(trace, FFMPEG_AMF_WRITER_ID, (AMFTraceWriter*)ctx->trace_writer, 1);
+            trace->pVtbl->SetWriterLevel(trace, FFMPEG_AMF_WRITER_ID, level_amf);
+            trace->pVtbl->EnableWriter(trace, FFMPEG_AMF_WRITER_ID, enable_log);
+            trace->pVtbl->SetWriterLevel(trace, AMF_TRACE_WRITER_DEBUG_OUTPUT, level_amf);
+            trace->pVtbl->EnableWriter(trace, AMF_TRACE_WRITER_DEBUG_OUTPUT, enable_log);
+        }
 
-# CUDA 12.8 and 12.9 miscompile sm_120a code. 12.8's ptxas reads a register under one predicate
-# that it only wrote under another: on an RTX 5090 the PLE convolution then loads from an address it
-# never computed, and the PLE injection, convolution and attention tests fail, upstream's convolution
-# test included. With 12.9 the NVFP4 small-T attention kernels still go wrong, with no change in
-# the sources: a wide verification's split reduce reads from a wild address, and two requests
-# decoded together over an NVFP4 KV cache draw from corrupt logits. CUDA 13.1 builds them correctly.
-if(NINFER_ARCH_BLACKWELL AND CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.1)
-  message(FATAL_ERROR
-    "A build with 120a needs CUDA 13.1 or newer; CUDA ${CMAKE_CUDA_COMPILER_VERSION} miscompiles "
-    "sm_120a kernels")
-endif()
 
-# CUDA 13.2.0 and 13.2.1 (nvcc 13.2.51 and 13.2.78) miscompile ggml's IQ1_S, IQ2_S and IQ3_S
-# integer tensor-core products for sm_120a (src/ops/linear/gguf/ggml_mmq_iq1_s.cu, _iq2_s.cu and
-# _iq3_s.cu). The PTX their cicc emits is already wrong: 13.4.3's ptxas assembles it into the same
-# failure. On an RTX 5060 Ti ninfer_linear_gguf_test then fails the three types at every
-# integer-kernel width, and the Qwen3.8-27B GSQ-RCO IQ3_S artifact scores a WikiText excerpt at a
-# perplexity of 415,444 instead of 7.16 and answers in gibberish (issue #255, llama.cpp #21255).
-# CUDA 13.2.2 (nvcc 13.2.86) compiles them correctly, as 13.1.2, 13.3.1, 13.4.3 and 13.5.0 do. The
-# 75, 80, 86 and 89 builds of 13.2.0 pass that test on an RTX 2080 Ti, A100, RTX 3090 and RTX 4090,
-# so only 120a builds are refused.
-if(NINFER_ARCH_BLACKWELL AND CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 13.2 AND
-   CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.2.86)
-  message(FATAL_ERROR
-    "A build with 120a cannot use CUDA ${CMAKE_CUDA_COMPILER_VERSION}: CUDA 13.2.0 and 13.2.1 "
-    "miscompile the IQ1_S, IQ2_S and IQ3_S GGUF kernels for sm_120a. Use CUDA 13.1, 13.2.2 or "
-    "newer")
-endif()
+        ret = ctx->factory->pVtbl->CreateContext(ctx->factory, &ctx->context);
+        if (ret == AMF_OK) {
+            AMF_ASSIGN_PROPERTY_INT64(ret, ctx->context, L"DeviceSurfaceCacheSize", 50 );
+            return 0;
+        }
+        av_log(device_ctx, AV_LOG_ERROR, "CreateContext() failed with error %d.\n", ret);
+    }
+    amf_device_uninit(device_ctx);
+    return ret;
+}
 
-# NINFER_SM8X_COMPAT gates every Ampere/early-Ada compatibility path. ninfer_ops also sets it
-# PUBLIC for its own consumers, but that link is PRIVATE through ninfer_engine, so apps and tests
-# would not otherwise see it. Defining it globally keeps a single consistent answer for every
-# target, including apps/ninfer-perplexity, whose upstream default KV profile is FP8.
-#
-# A 120a build gets the same path by default. Upstream's native routes would be available there,
-# but they are a separate, unqualified code path, while the compatibility one is the tested route
-# and is the only one that promotes T2G128 weights to the integer-activation prefill GEMM. Set
-# NINFER_SM120_NATIVE=ON to build the native routes instead; a build of several architectures
-# always takes the compatibility path.
-option(NINFER_SM120_NATIVE
-       "On a 120a build, compile upstream's native routes instead of the mma.sync path" OFF)
-if(NINFER_SM120_NATIVE AND NOT CMAKE_CUDA_ARCHITECTURES STREQUAL "120a")
-  message(FATAL_ERROR "NINFER_SM120_NATIVE requires CMAKE_CUDA_ARCHITECTURES=120a")
-endif()
-if(NOT NINFER_SM120_NATIVE)
-  set(NINFER_COMPAT_PATH ON)
-  add_compile_definitions(NINFER_SM8X_COMPAT=1)
-else()
-  set(NINFER_COMPAT_PATH OFF)
-endif()
-# The tiers this binary carries code for (src/ops/common/device_tier.h): Pascal (60, 61), Volta
-# (70), Turing (75), Ampere (80, 86, 89) and Blackwell (120a). Host code asks a device's tier at
-# run time; device code selects instructions by __CUDA_ARCH__ (NINFER_PASCAL_DEVICE,
-# NINFER_SM70_DEVICE, NINFER_SM75_DEVICE).
-if(NINFER_ARCH_PASCAL)
-  add_compile_definitions(NINFER_TIER_PASCAL=1)
-endif()
-if(NINFER_ARCH_VOLTA)
-  add_compile_definitions(NINFER_TIER_VOLTA=1 NINFER_VOLTA_BUILD=1)
-endif()
-if(NINFER_ARCH_TURING)
-  add_compile_definitions(NINFER_TIER_TURING=1)
-endif()
-if(NINFER_ARCH_AMPERE)
-  add_compile_definitions(NINFER_TIER_AMPERE=1)
-endif()
-if(NINFER_ARCH_BLACKWELL)
-  add_compile_definitions(NINFER_TIER_BLACKWELL=1)
-endif()
-# Programmatic dependent launch lets a captured decode-graph kernel stage its weights while the
-# kernel before it finishes (src/core/pdl.cuh). It needs sm_90 or newer, so the compatibility path
-# launches in stream order; NINFER_PDL=ON turns it on for a 120a build of that path. The native
-# routes always use it.
-# MSVC cannot pass the over-aligned CUtensorMap descriptors of the NVFP4 TMA kernels by value, so
-# Windows builds stage them through device memory with a capturable kernel
-# (src/core/tma_descriptor_staging.cuh). NINFER_TMA_STAGING=ON builds that path elsewhere, to test
-# it on the GPUs that run the TMA routes.
-option(NINFER_TMA_STAGING "Pass NVFP4 TMA descriptors through device memory, as Windows does" OFF)
-if(WIN32 OR NINFER_TMA_STAGING)
-  add_compile_definitions(NINFER_TMA_STAGED_DESCRIPTORS=1)
-endif()
-option(NINFER_PDL "On a 120a build, launch decode-graph kernels as programmatic dependents" OFF)
-if(NINFER_PDL)
-  if(NOT CMAKE_CUDA_ARCHITECTURES STREQUAL "120a")
-    message(FATAL_ERROR "NINFER_PDL requires CMAKE_CUDA_ARCHITECTURES=120a")
-  endif()
-  add_compile_definitions(NINFER_PDL=1)
-endif()
-# Every build with 120a keeps the FP8 A8 and NVFP4 W4A4 units, the compatibility path included:
-# without them an NVFP4 weight has no route wider than 16 columns, so an NVFP4 artifact could not
-# start, and FP8 weights prefill through their dequantizing A16 route. They are selected only by FP8
-# and NVFP4 weights, and only on a card that runs the 120a code (ops/common/device_tier.h), so every
-# other format and card keeps the path chosen above. In a build of several architectures the other
-# images compile their Blackwell-only instructions as traps that no launch reaches.
-if(NINFER_ARCH_BLACKWELL)
-  add_compile_definitions(NINFER_SM120_NVFP4=1 NINFER_SM120_FP8=1)
-endif()
-# Every build listing 89 includes Ada's plain E4M3 MMA. Only --ada-fp8 enables it
-# at load time. Use the requested architectures before sharing common 86 images.
-if(NINFER_ARCH_ADA)
-  add_compile_definitions(NINFER_SM89_FP8=1)
-endif()
-# The driver compiles embedded PTX at load time for a card that no listed architecture covers (a
-# Hopper or data-center Blackwell card, say). The objects carry it for one architecture: the newest
-# generated one below 120a, whose PTX every newer card accepts. compute_120a PTX runs only on a card
-# that already has the sm_120a code. The release packages admit only the cards they list
-# (apps/launcher), so they are built without PTX, a quarter of their device code.
-# ninfer-volta builds sm_70 only: the fork runs on Tesla V100 cards and rejects every other GPU,
-# so the driver's PTX fallback for a card outside the listed architectures has no target here.
-option(NINFER_CUDA_PTX "Embed PTX, which the driver compiles for a card outside the listed architectures" OFF)
-# NINFER_ARCHITECTURES keeps the listed names for the build's own records; CMAKE_CUDA_ARCHITECTURES
-# from here on is the generated set: machine code for every listed architecture, with one exception.
-# Ada runs ordinary sm_86 code. When the build lists both architectures, keep a separate
-# sm_89 image for FP8 conversions and E4M3 MMA. Mixed kernels use ninfer_cuda_fp8_units
-# (cmake/NinferTargets.cmake). The FP8 A8 kernels have their own targets in src/ops.
-set(NINFER_ARCHITECTURES ${_ninfer_architectures})
-set(NINFER_SM86_SERVES_SM89 OFF)
-if("86" IN_LIST _ninfer_architectures AND "89" IN_LIST _ninfer_architectures)
-  set(NINFER_SM86_SERVES_SM89 ON)
-  list(REMOVE_ITEM _ninfer_architectures 89)
-endif()
-set(_ninfer_ptx_architecture "")
-if(NINFER_CUDA_PTX)
-  foreach(_ninfer_architecture IN ITEMS 89 86 80 75 70 61 60)
-    if(_ninfer_architecture IN_LIST _ninfer_architectures)
-      set(_ninfer_ptx_architecture ${_ninfer_architecture})
-      break()
-    endif()
-  endforeach()
-endif()
-set(CMAKE_CUDA_ARCHITECTURES "")
-foreach(_ninfer_architecture IN LISTS _ninfer_architectures)
-  if(_ninfer_architecture STREQUAL _ninfer_ptx_architecture)
-    list(APPEND CMAKE_CUDA_ARCHITECTURES ${_ninfer_architecture})
-  else()
-    list(APPEND CMAKE_CUDA_ARCHITECTURES ${_ninfer_architecture}-real)
-  endif()
-endforeach()
+#if CONFIG_DXVA2
+static int amf_init_from_dxva2_device(AVAMFDeviceContext * amf_ctx, AVHWDeviceContext *child_device_ctx)
+{
+    AVDXVA2DeviceContext *hwctx = child_device_ctx->hwctx;
+    IDirect3DDevice9    *device;
+    HANDLE              device_handle;
+    HRESULT             hr;
+    AMF_RESULT          res;
+    int ret;
 
-# The device code of several architectures outgrows the 2 GiB that 32-bit PC-relative references
-# span when it sits between an executable's code and its writable data (cmake/large-fatbin.ld).
-if(_ninfer_architecture_count GREATER 1 AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  add_link_options("$<HOST_LINK:LINKER:-T,${PROJECT_SOURCE_DIR}/cmake/large-fatbin.ld>")
-endif()
+    hr = IDirect3DDeviceManager9_OpenDeviceHandle(hwctx->devmgr, &device_handle);
+    if (FAILED(hr)) {
+        av_log(child_device_ctx, AV_LOG_ERROR, "Failed to open device handle for Direct3D9 device: %lx.\n", (unsigned long)hr);
+        return AVERROR_EXTERNAL;
+    }
 
-# --- Global settings ---------------------------------------------------------
-option(NINFER_STATIC_CUDA_LIBS "Statically link CUDA runtime and cuBLAS" OFF)
-option(NINFER_BUILD_APPS "Build the NInfer CLI, server and perplexity evaluator" ON)
-option(BUILD_TESTING "Build NInfer tests" OFF)
-option(NINFER_BUILD_BENCHMARKS "Build NInfer benchmarks" OFF)
-option(NINFER_SFU_SIGMOID_SILU
-       "Evaluate sigmoid and SiLU on the SFU instead of with expf and a divide" OFF)
-if(NINFER_SFU_SIGMOID_SILU)
-  add_compile_definitions(NINFER_SFU_SIGMOID_SILU=1)
-endif()
-option(NINFER_SFU_SOFTPLUS
-       "Evaluate the GDN gate's softplus on the SFU instead of expf and log1pf" OFF)
-if(NINFER_SFU_SOFTPLUS)
-  add_compile_definitions(NINFER_SFU_SOFTPLUS=1)
-endif()
-option(NINFER_BF16_RESIDUAL_ADD
-       "Add BF16 linear projections onto the residual in bf16 instead of fp32" OFF)
-if(NINFER_BF16_RESIDUAL_ADD)
-  add_compile_definitions(NINFER_BF16_RESIDUAL_ADD=1)
-endif()
-# Windows only: disk-tier restores through Microsoft DirectStorage, for --disk-kv-directstorage.
-# dstorage.dll is delay-loaded, so a binary that never asks for DirectStorage runs without it.
-option(NINFER_DIRECTSTORAGE
-       "On Windows, offer --disk-kv-directstorage: disk-tier restores through DirectStorage" OFF)
-if(WIN32 AND NINFER_DIRECTSTORAGE)
-  include(FetchContent)
-  FetchContent_Declare(directstorage
-    URL "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.DirectStorage/1.3.0"
-    DOWNLOAD_NAME "directstorage.1.3.0.zip")
-  FetchContent_MakeAvailable(directstorage)
-  add_library(ninfer_directstorage INTERFACE)
-  target_include_directories(ninfer_directstorage INTERFACE
-    "${directstorage_SOURCE_DIR}/native/include")
-  target_link_libraries(ninfer_directstorage INTERFACE
-    "${directstorage_SOURCE_DIR}/native/lib/x64/dstorage.lib" delayimp)
-  target_link_options(ninfer_directstorage INTERFACE "/DELAYLOAD:dstorage.dll")
-  set(NINFER_DIRECTSTORAGE_DLLS
-    "${directstorage_SOURCE_DIR}/native/bin/x64/dstorage.dll"
-    "${directstorage_SOURCE_DIR}/native/bin/x64/dstoragecore.dll")
-  add_compile_definitions(NINFER_DIRECTSTORAGE=1)
-endif()
-# The largest attention units end a build on one single-threaded ptxas. --split-compile lets nvcc
-# optimize one unit on several threads; 0 means every core, which a parallel ninja multiplies by its
-# job count, so a bound is usually what is wanted.
-set(NINFER_NVCC_SPLIT_COMPILE "" CACHE STRING
-    "Threads nvcc may use per translation unit (--split-compile N); empty is off, 0 is every core")
-if(NOT NINFER_NVCC_SPLIT_COMPILE STREQUAL "")
-  add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:--split-compile=${NINFER_NVCC_SPLIT_COMPILE}>)
-endif()
-option(NINFER_PTXAS_VERBOSE "Print each kernel's registers and local-memory spills (-Xptxas=-v)" OFF)
-option(NINFER_WINDOWS_KERNEL_DLL
-       "Link the GGML and INT8 small-T attention kernels as a Windows DLL to keep every multi-architecture PE image within what the Windows loader maps" OFF)
-if(NINFER_WINDOWS_KERNEL_DLL AND NOT WIN32)
-  message(FATAL_ERROR "NINFER_WINDOWS_KERNEL_DLL is only supported on Windows")
-endif()
-if(NINFER_PTXAS_VERBOSE)
-  add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:-Xptxas=-v>)
-endif()
-# Source-line tables change no machine code, but they make the kernel images about 3.5 times as
-# large, and each module takes longer to load (docs/maintainer/build-system.md).
-option(NINFER_CUDA_LINEINFO
-       "Record each kernel's source lines (-lineinfo) for compute-sanitizer reports and the Nsight Compute source view" OFF)
-if(NINFER_CUDA_LINEINFO)
-  add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
-endif()
+    hr = IDirect3DDeviceManager9_LockDevice(hwctx->devmgr, device_handle, &device, FALSE);
+    if (SUCCEEDED(hr)) {
+        IDirect3DDeviceManager9_UnlockDevice(hwctx->devmgr, device_handle, FALSE);
+        ret = 0;
+    } else {
+        av_log(child_device_ctx, AV_LOG_ERROR, "Failed to lock device handle for Direct3D9 device: %lx.\n", (unsigned long)hr);
+        ret = AVERROR_EXTERNAL;
+    }
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CUDA_STANDARD 20)
-set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-# NInfer uses no C++20 modules. Scanning for them, CMake's default with C++20 and Ninja, gives every
-# C++ source a dependency-scan step and compiler options under which ccache does not cache it: CI
-# recompiled every C++ object on every run.
-set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)        # clangd / IDE tooling
-if(MSVC)
-  # MSVC 19.44 (Visual Studio 2022 17.14, toolset 14.44) is the oldest qualified compiler: cl 19.38
-  # folds the overflow flag of core::wide_add wrongly at /O2 when its inputs are constants
-  # (ninfer_wide_math_test fails), and 19.39-19.43 were never qualified. A Visual Studio 2022 whose
-  # default toolset is older selects 14.44 when it is installed: vcvars64.bat -vcvars_ver=14.44.
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19.44)
-    message(FATAL_ERROR "MSVC ${CMAKE_CXX_COMPILER_VERSION} is older than 19.44, the oldest "
-      "qualified compiler (cl 19.38 miscompiles core::wide_add at /O2). Update Visual Studio 2022 "
-      "to 17.14, or install its 14.44 build tools and configure from an environment opened with "
-      "'vcvars64.bat -vcvars_ver=14.44'; Visual Studio 2026 also qualifies where its CUDA version "
-      "accepts it.")
-  endif()
-  add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
-  # /Zc:__cplusplus makes MSVC report the standard it is actually compiling. Without it the macro
-  # stays at 199711L even under /std:c++20, and CUDA's <vector_types.h> then hides the constexpr
-  # dim3 constructors behind its own __cplusplus >= 201103L test, which fails to compile every
-  # translation unit that builds a dim3 in a constant expression.
-  add_compile_options(
-    $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:preprocessor>
-    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
-    $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:__cplusplus>
-    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:__cplusplus>
-    # spdlog's bundled fmt asserts the source/execution charset is UTF-8; MSVC defaults to the
-    # active code page instead. Needed by every translation unit that includes fmt/spdlog
-    # headers, not just spdlog's own .cpp files, so this is global rather than per-target.
-    $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>
-    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
-  # CUDA's static runtime requests LIBCMT even when the application and vcpkg dependencies use
-  # the project-wide /MD runtime. Keep one CRT in the final process. $<HOST_LINK:...> keeps this
-  # off the CUDA relocatable device-link step, which forwards it to cl.exe without the /link
-  # passthrough separator and only produces a harmless but noisy D9002 "unknown option" warning.
-  add_link_options($<HOST_LINK:/NODEFAULTLIB:LIBCMT>)
-else()
-  # Schedule dispatch in this project is a switch per Op mapping a schedule id to a kernel launch,
-  # and a missing `return` there is close to invisible: the Op runs the intended kernel and then
-  # the next case's kernel over the top of it. Both compute the same result, so the output stays
-  # correct, every test passes, and the only symptom is that the Op costs twice what it should.
-  # Two of these shipped in the last catch-up merge (q4_q5 attention input, q5 linear add) and
-  # both were dormant because the live route table never selected the affected schedule.
-  #
-  # MSVC has no cheap equivalent -- C26819 needs /analyze -- so on Windows this is caught by
-  # review and by comparing an Op's measured cost against its chosen kernel's. On every other
-  # toolchain, and therefore in the direction upstream merges arrive from, it is a build error.
-  add_compile_options(
-    $<$<COMPILE_LANGUAGE:C,CXX>:-Wimplicit-fallthrough>
-    $<$<COMPILE_LANGUAGE:C,CXX>:-Werror=implicit-fallthrough>)
 
-  # Keep the builder's absolute paths out of the shipped binaries. `__FILE__` and nvcc's own source
-  # references otherwise embed wherever the tree happened to sit: the v0.9.0 Linux binaries carry
-  # `/home/ash/ninfer-rel/src/...` about 200 times, and v0.8.1 carried `/mnt/c/ninfer-fork/...` 405
-  # times. Not a secret -- the file names are public and no path contains a home directory -- but
-  # it makes every assertion message shorter and more readable, and it makes two builds of the same
-  # commit from different directories produce closer output.
-  #
-  # Verified on this box under real Linux g++: `/tmp/ftest/sub/a.cpp` becomes `./sub/a.cpp`, and
-  # the absolute prefix disappears from `strings` entirely.
-  #
-  # **There is no working MSVC equivalent, and this was measured rather than assumed.** MSVC takes
-  # `__FILE__` from the path as written on the command line, and CMake writes absolute paths;
-  # `/d1trimfile:`, the usual suggestion, is undocumented and had *no effect* on `__FILE__` when
-  # tested against 14.44.35207 with an absolute source path. So the Windows binaries keep their
-  # ~466 occurrences until something better turns up.
-  #
-  # -Xcompiler reaches the host half of a .cu translation unit. Device-side `__FILE__` comes from
-  # nvcc's own frontend and has no documented remapping flag, so it is not covered here.
-  add_compile_options(
-    $<$<COMPILE_LANGUAGE:C,CXX>:-ffile-prefix-map=${PROJECT_SOURCE_DIR}=.>
-    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-ffile-prefix-map=${PROJECT_SOURCE_DIR}=.>)
-endif()
-if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Release)
-endif()
+    IDirect3DDeviceManager9_CloseDeviceHandle(hwctx->devmgr, device_handle);
 
-if(CMAKE_GENERATOR MATCHES "Ninja")
-  set_property(GLOBAL PROPERTY JOB_POOLS ninfer_link=1)
-  set(CMAKE_JOB_POOL_LINK ninfer_link)
-endif()
+    if (ret < 0)
+        return ret;
 
-if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 12.8)
-  message(FATAL_ERROR
-    "NInfer requires CUDA 12.8 or newer; found CUDA compiler "
-    "${CMAKE_CUDA_COMPILER_VERSION}")
-endif()
+    res = amf_ctx->context->pVtbl->InitDX9(amf_ctx->context, device);
 
-# Tests also exercise product input, logging and protocol adapters.
-set(NINFER_BUILD_PRODUCT_SUPPORT OFF)
-if(NINFER_BUILD_APPS OR BUILD_TESTING)
-  set(NINFER_BUILD_PRODUCT_SUPPORT ON)
-endif()
+    IDirect3DDevice9_Release(device);
 
-option(NINFER_SHARED_RUNTIME "Build portable launchers and a private CUDA runtime library" OFF)
-if(NINFER_SHARED_RUNTIME)
-  if(NOT NINFER_BUILD_APPS)
-    message(FATAL_ERROR "NINFER_SHARED_RUNTIME requires NINFER_BUILD_APPS")
-  endif()
-  if(NOT WIN32)
-    # Static component archives contribute to the shared runtime. CI uses the same policy.
-    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-  endif()
-endif()
+    if (res != AMF_OK && res != AMF_ALREADY_INITIALIZED) {
+        if (res == AMF_NOT_SUPPORTED)
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF via D3D9 is not supported on the given device.\n");
+        else
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF failed to initialise on given D3D9 device: %d.\n", res);
+        return AVERROR(ENODEV);
+    }
+    av_log(child_device_ctx, AV_LOG_INFO, "AMF via DXVA2.\n");
+    return 0;
+}
+#endif
 
-include(cmake/Dependencies.cmake)
-include(cmake/NinferTargets.cmake)
+#if CONFIG_D3D11VA
+static int amf_init_from_d3d11_device(AVAMFDeviceContext* amf_ctx, AVHWDeviceContext *child_device_ctx)
+{
+    AMF_RESULT res;
+    AVD3D11VADeviceContext *hwctx = child_device_ctx->hwctx;
+    res = amf_ctx->context->pVtbl->InitDX11(amf_ctx->context, hwctx->device, AMF_DX11_1);
+    if (res != AMF_OK && res != AMF_ALREADY_INITIALIZED) {
+        if (res == AMF_NOT_SUPPORTED)
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF via D3D11 is not supported on the given device.\n");
+        else
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF failed to initialise on the given D3D11 device: %d.\n", res);
+        return AVERROR(ENODEV);
+    }
+    av_log(child_device_ctx, AV_LOG_INFO, "AMF via D3D11.\n");
+    return 0;
+}
+#endif
 
-# The build id is stamped at BUILD time (see cmake/GenerateBuildId.cmake) into a generated header,
-# so it reflects the tree actually being compiled rather than the last configure. Every product
-# binary records it in its startup log ("build <id>"), and calibrated device profiles record it as
-# their provenance (src/runtime/engine/device_profile_build_id.cpp). The header is only rewritten
-# when its content changes, so only the files that include it recompile when the id does. The
-# header also names the CUDA compiler and architectures of the build (NINFER_TOOLCHAIN), which the
-# startup log and --version print beside the id: the same sources can compile wrong with another
-# nvcc release, so a report needs the toolkit as well as the commit.
-set(NINFER_BUILD_ID_HEADER "${CMAKE_BINARY_DIR}/generated/ninfer_build_id.h")
-string(REPLACE ";" " " _ninfer_toolchain_architectures "${NINFER_ARCHITECTURES}")
-add_custom_target(ninfer_build_id_stamp ALL
-  COMMAND ${CMAKE_COMMAND}
-          -DSRC_DIR=${CMAKE_SOURCE_DIR}
-          -DOUT=${NINFER_BUILD_ID_HEADER}
-          "-DTOOLCHAIN=nvcc ${CMAKE_CUDA_COMPILER_VERSION}, ${_ninfer_toolchain_architectures}"
-          -P ${CMAKE_SOURCE_DIR}/cmake/GenerateBuildId.cmake
-  BYPRODUCTS ${NINFER_BUILD_ID_HEADER}
-  COMMENT "Stamping NINFER build id from git (build-time)"
-  VERBATIM)
+#if CONFIG_D3D12VA
+static int amf_init_from_d3d12_device(AVAMFDeviceContext* amf_ctx, AVHWDeviceContext *child_device_ctx)
+{
+    AVD3D12VADeviceContext *hwctx = child_device_ctx->hwctx;
+    AMF_RESULT res;
+    AMFContext2 *context2 = NULL;
+    AMFGuid guid = IID_AMFContext2();
+    res = amf_ctx->context->pVtbl->QueryInterface(amf_ctx->context, &guid, (void**)&context2);
+    AMF_RETURN_IF_FALSE(child_device_ctx, res == AMF_OK, AVERROR_UNKNOWN, "CreateContext2() failed with error %d\n", res);
+    res = context2->pVtbl->InitDX12(context2, hwctx->device, AMF_DX12);
+    context2->pVtbl->Release(context2);
+    if (res != AMF_OK && res != AMF_ALREADY_INITIALIZED) {
+        if (res == AMF_NOT_SUPPORTED)
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF via D3D12 is not supported on the given device.\n");
+        else
+            av_log(child_device_ctx, AV_LOG_ERROR, "AMF failed to initialise on the given D3D12 device: %d.\n", res);
+        return AVERROR(ENODEV);
+    }
+    av_log(child_device_ctx, AV_LOG_INFO, "AMF via D3D12.\n");
+    return 0;
+}
+#endif
 
-# A product binary depends on the stamp, and lists the header as a source so a changed id
-# recompiles its main.cpp under every generator.
-function(ninfer_stamp_build_id target)
-  add_dependencies(${target} ninfer_build_id_stamp)
-  target_sources(${target} PRIVATE ${NINFER_BUILD_ID_HEADER})
-  target_include_directories(${target} PRIVATE ${CMAKE_BINARY_DIR}/generated)
-endfunction()
 
-# --- Subdirectories ----------------------------------------------------------
-add_subdirectory(src)
-if(NINFER_BUILD_APPS)
-  add_subdirectory(apps)
-  add_subdirectory(tools)
-endif()
-if(BUILD_TESTING)
-  enable_testing()
-  add_subdirectory(tests)
-endif()
-if(NINFER_BUILD_BENCHMARKS)
-  add_subdirectory(bench)
-endif()
+static int amf_device_derive(AVHWDeviceContext *device_ctx,
+                              AVHWDeviceContext *child_device_ctx, AVDictionary *opts,
+                              int flags)
+{
+#if CONFIG_DXVA2 || CONFIG_D3D11VA
+    AVAMFDeviceContext        *amf_ctx = device_ctx->hwctx;
+#endif
+    int ret;
 
-if(NINFER_SHARED_RUNTIME)
-  ninfer_finalize_runtime()
-endif()
+    ret = amf_device_create(device_ctx, "", opts, flags);
+    if(ret < 0)
+        return ret;
 
-ninfer_check_source_owners()
+    switch (child_device_ctx->type) {
+#if CONFIG_DXVA2
+    case AV_HWDEVICE_TYPE_DXVA2:
+        return amf_init_from_dxva2_device(amf_ctx, child_device_ctx);
+#endif
+#if CONFIG_D3D11VA
+    case AV_HWDEVICE_TYPE_D3D11VA:
+        return amf_init_from_d3d11_device(amf_ctx, child_device_ctx);
+#endif
+#if CONFIG_D3D12VA
+    case AV_HWDEVICE_TYPE_D3D12VA:
+        return amf_init_from_d3d12_device(amf_ctx, child_device_ctx);
+#endif
+    default:
+        av_log(child_device_ctx, AV_LOG_ERROR, "AMF initialisation from a %s device is not supported.\n",
+               av_hwdevice_get_type_name(child_device_ctx->type));
+        return AVERROR(ENOSYS);
+    }
+}
+
+static void amf_unmap_frame(av_unused AVHWFramesContext *unused, HWMapDescriptor *hwmap)
+{
+    AMFSurface1 *surface1 = hwmap->priv;
+    AMF_IFACE_CALL(surface1, Unmap);
+    AMF_IFACE_CALL(surface1, Release);
+}
+
+static int amf_map_frame(AVHWFramesContext *device_ctx, AVFrame *dst, const AVFrame *src, int flags)
+{
+    AMFSurface *surface = (AMFSurface *)src->data[0];
+    AMFSurface1 *surface1 = NULL;
+    size_t *linesizes = NULL;
+    uint8_t **map = NULL;
+    int amf_mem_flags = AMF_MEMORY_CPU_NONE;
+    const AMFGuid guid = IID_AMFSurface1();
+    AMF_RESULT res = AMF_FAIL;
+    size_t plane_count = 0;
+    int ret = -1;
+
+    AMF_RETURN_IF_FALSE(device_ctx, surface != NULL, AVERROR(EINVAL) , "Source surface is null");
+
+    res = AMF_IFACE_CALL(surface, QueryInterface, &guid, (void**)&surface1);
+    AMF_RETURN_IF_FALSE(device_ctx, res == AMF_OK, AVERROR_UNKNOWN, "QueryInterface(AMFSurface1) failed with error %d\n", res);
+
+    if (flags & AV_HWFRAME_MAP_READ)
+        amf_mem_flags |= AMF_MEMORY_CPU_READ;
+
+    if (flags & AV_HWFRAME_MAP_WRITE)
+        amf_mem_flags |= AMF_MEMORY_CPU_WRITE;
+
+    plane_count = AMF_IFACE_CALL(surface, GetPlanesCount);
+    linesizes = av_malloc_array(sizeof(size_t), plane_count);
+    AMF_GOTO_FAIL_IF_FALSE(device_ctx, linesizes, AVERROR(ENOMEM), "Unable to allocate line sizes array\n");
+
+    map = av_malloc_array(sizeof(uint8_t *), plane_count);
+    AMF_GOTO_FAIL_IF_FALSE(device_ctx, map, AVERROR(ENOMEM), "Unable to allocate mapping buffer\n");
+
+    dst->format = av_amf_to_av_format(AMF_IFACE_CALL(surface, GetFormat));
+
+    res = AMF_IFACE_CALL(surface1, Map, amf_mem_flags, plane_count, linesizes, (void**)map);
+    AMF_GOTO_FAIL_IF_FALSE(device_ctx, res == AMF_OK, AVERROR_UNKNOWN, "AMFSurface1->Map() failed with error %d\n", res);
+
+    ret = ff_hwframe_map_create(src->hw_frames_ctx, dst, src, &amf_unmap_frame, surface1);
+    AMF_GOTO_FAIL_IF_FALSE(device_ctx, ret >= 0, ret, "ff_hwframe_map_create failed with error %d\n", ret);
+
+    dst->width  = src->width;
+    dst->height = src->height;
+    av_frame_copy_props(dst, src);
+
+    // The dst frame is no longer a hardware frame, from the perspective of any dst frame consumer.
+    av_buffer_unref(&dst->hw_frames_ctx);
+
+    for (int plane = 0; plane < plane_count; ++plane)
+    {
+        dst->data[plane] = map[plane];
+        dst->linesize[plane] = linesizes[plane];
+    }
+
+fail:
+    if (map)
+        av_free(map);
+
+    if (linesizes)
+        av_free(linesizes);
+
+    if (ret < 0 && surface1 != NULL)
+        AMF_IFACE_CALL(surface1, Release);
+
+    return ret;
+}
+
+const HWContextType ff_hwcontext_type_amf = {
+    .type                 = AV_HWDEVICE_TYPE_AMF,
+    .name                 = "AMF",
+
+    .device_hwctx_size    = sizeof(AVAMFDeviceContext),
+    .frames_hwctx_size    = sizeof(AMFFramesContext),
+
+    .device_create        = amf_device_create,
+    .device_derive        = amf_device_derive,
+    .device_init          = amf_device_init,
+    .device_uninit        = amf_device_uninit,
+    .frames_get_constraints = amf_frames_get_constraints,
+    .frames_init          = amf_frames_init,
+    .frames_get_buffer    = amf_get_buffer,
+    .transfer_get_formats = amf_transfer_get_formats,
+    .transfer_data_to     = amf_transfer_data_to,
+    .transfer_data_from   = amf_transfer_data_from,
+    .map_from             = amf_map_frame,
+
+    .pix_fmts             = (const enum AVPixelFormat[]){ AV_PIX_FMT_AMF_SURFACE, AV_PIX_FMT_NONE },
+};
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        /*
+ * Adapted from
+ * https://github.com/NVIDIA/TensorRT-LLM/blob/v0.7.1/cpp/tensorrt_llm/kernels/mixtureOfExperts/moe_kernels.cu
+ * Copyright (c) 2024, The vLLM team.
+ * SPDX-FileCopyrightText: Copyright (c) 1993-2023 NVIDIA CORPORATION &
+ * AFFILIATES. All rights reserved. SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <type_traits>
+#include <torch/all.h>
+#include <ATen/cuda/CUDAContext.h>
+#include <c10/cuda/CUDAGuard.h>
+#include "../cuda_compat.h"
+#include "../cub_helpers.h"
+#ifndef USE_ROCM
+  #include <cuda_bf16.h>
+  #include <cuda_fp16.h>
+#else
+  #include <hip/hip_bf16.h>
+  #include <hip/hip_fp16.h>
+typedef __hip_bfloat16 __nv_bfloat16;
+typedef __hip_bfloat162 __nv_bfloat162;
+#endif
+
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+
+namespace vllm {
+namespace moe {
+
+/// Aligned array type
+template <typename T,
+          /// Number of elements in the array
+          int N,
+          /// Alignment requirement in bytes
+          int Alignment = sizeof(T) * N>
+struct alignas(Alignment) AlignedArray {
+  T data[N];
+};
+
+template <typename T>
+__device__ __forceinline__ float toFloat(T value) {
+  if constexpr (std::is_same_v<T, float>) {
+    return value;
+  } else if constexpr (std::is_same_v<T, __nv_bfloat16>) {
+    return __bfloat162float(value);
+  } else if constexpr (std::is_same_v<T, __half>) {
+    return __half2float(value);
+  }
+}
+
+// ====================== TopK softplus_sqrt things
+// ===============================
+
+/*
+  A Top-K gating softplus_sqrt written to exploit when the number of experts in
+  the MoE layers are a small power of 2. This allows us to cleanly share the
+  rows among the threads in a single warp and eliminate communication between
+  warps (so no need to use shared mem).
+
+  It fuses the sigmoid, max and argmax into a single kernel.
+
+  Limitations:
+  1) This implementation is optimized for when the number of experts is a small
+  power of 2. Additionally it also supports when number of experts is multiple
+  of 64 which is still faster than the computing sigmoid and topK separately
+  (only tested on CUDA yet). 2) This implementation assumes k is small, but will
+  work for any k.
+*/
+
+template <int VPT, int NUM_EXPERTS, int WARPS_PER_CTA, int BYTES_PER_LDG,
+          int WARP_SIZE_PARAM, bool USE_HASH, typename IndType,
+          typename InputType = float>
+__launch_bounds__(WARPS_PER_CTA* WARP_SIZE_PARAM) __global__
+    void topkGatingSoftplusSqrt(
+        const InputType* input, const bool* finished, float* output,
+        const int num_rows, IndType* indices, int* source_rows, const int k,
+        const int start_expert, const int end_expert, const bool renormalize,
+        double routed_scaling_factor, const float* correction_bias,
+        const IndType* input_ids, const IndType* tid2eid) {
+  static_assert(std::is_same_v<InputType, float> ||
+                    std::is_same_v<InputType, __nv_bfloat16> ||
+                    std::is_same_v<InputType, __half>,
+                "InputType must be float, __nv_bfloat16, or __half");
+
+  // We begin by enforcing compile time assertions and setting up compile time
+  // constants.
+  static_assert(BYTES_PER_LDG == (BYTES_PER_LDG & -BYTES_PER_LDG),
+                "BYTES_PER_LDG must be power of 2");
+  static_assert(BYTES_PER_LDG <= 16, "BYTES_PER_LDG must be leq 16");
+
+  // Number of bytes each thread pulls in per load
+  static constexpr int ELTS_PER_LDG = BYTES_PER_LDG / sizeof(InputType);
+  static constexpr int ELTS_PER_ROW = NUM_EXPERTS;
+  static constexpr int THREADS_PER_ROW = ELTS_PER_ROW / VPT;
+  static constexpr int LDG_PER_THREAD = VPT / ELTS_PER_LDG;
+
+  if constexpr (std::is_same_v<InputType, __nv_bfloat16> ||
+                std::is_same_v<InputType, __half>) {
+    static_assert(ELTS_PER_LDG == 1 || ELTS_PER_LDG % 2 == 0,
+                  "ELTS_PER_LDG must be 1 or even for 16-bit conversion");
+  }
+
+  // Restrictions based on previous section.
+  static_assert(
+      VPT % ELTS_PER_LDG == 0,
+      "The elements per thread must be a multiple of the elements per ldg");
+  static_assert(WARP_SIZE_PARAM % THREADS_PER_ROW == 0,
+                "The threads per row must cleanly divide the threads per warp");
+  static_assert(THREADS_PER_ROW == (THREADS_PER_ROW & -THREADS_PER_ROW),
+                "THREADS_PER_ROW must be power of 2");
+  static_assert(THREADS_PER_ROW <= WARP_SIZE_PARAM,
+                "THREADS_PER_ROW can be at most warp size");
+
+  // We have NUM_EXPERTS elements per row. We specialize for small #experts
+  static constexpr int ELTS_PER_WARP = WARP_SIZE_PARAM * VPT;
+  static constexpr int ROWS_PER_WARP = ELTS_PER_WARP / ELTS_PER_ROW;
+  static constexpr int ROWS_PER_CTA = WARPS_PER_CTA * ROWS_PER_WARP;
+
+  // Restrictions for previous section.
+  static_assert(ELTS_PER_WARP % ELTS_PER_ROW == 0,
+                "The elts per row must cleanly divide the total elt per warp");
+
+  // ===================== From this point, we finally start computing run-time
+  // variables. ========================
+
+  // Compute CTA and warp rows. We pack multiple rows into a single warp, and a
+  // block contains WARPS_PER_CTA warps. This, each block processes a chunk of
+  // rows. We start by computing the start row for each block.
+  const int cta_base_row = blockIdx.x * ROWS_PER_CTA;
+
+  // Now, using the base row per thread block, we compute the base row per warp.
+  const int warp_base_row = cta_base_row + threadIdx.y * ROWS_PER_WARP;
+
+  // The threads in a warp are split into sub-groups that will work on a row.
+  // We compute row offset for each thread sub-group
+  const int thread_row_in_warp = threadIdx.x / THREADS_PER_ROW;
+  const int thread_row = warp_base_row + thread_row_in_warp;
+
+  // Threads with indices out of bounds should early exit here.
+  if (thread_row >= num_rows) {
+    return;
+  }
+  const bool row_is_active = finished ? !finished[thread_row] : true;
+
+  // We finally start setting up the read pointers for each thread. First, each
+  // thread jumps to the start of the row it will read.
+  const InputType* thread_row_ptr = input + thread_row * ELTS_PER_ROW;
+
+  // Now, we compute the group each thread belong to in order to determine the
+  // first column to start loads.
+  const int thread_group_idx = threadIdx.x % THREADS_PER_ROW;
+  const int first_elt_read_by_thread = thread_group_idx * ELTS_PER_LDG;
+  const InputType* thread_read_ptr = thread_row_ptr + first_elt_read_by_thread;
+
+  // Finally, we pull in the data from global mem
+  float row_chunk[VPT];
+
+#if (defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900))
+  asm volatile("griddepcontrol.wait;");
+#endif
+
+  // NOTE(zhuhaoran): dispatch different input types loading, BF16/FP16 convert
+  // to float
+  if constexpr (std::is_same_v<InputType, float>) {
+    using VecType = AlignedArray<float, ELTS_PER_LDG>;
+    VecType* row_chunk_vec_ptr = reinterpret_cast<VecType*>(&row_chunk);
+    const VecType* vec_thread_read_ptr =
+        reinterpret_cast<const VecType*>(thread_read_ptr);
+#pragma unroll
+    for (int ii = 0; ii < LDG_PER_THREAD; ++ii) {
+      row_chunk_vec_ptr[ii] = vec_thread_read_ptr[ii * THREADS_PER_ROW];
+    }
+  } else if constexpr (std::is_same_v<InputType, __nv_bfloat16>) {
+    if constexpr (ELTS_PER_LDG >= 2) {
+      using VecType = AlignedArray<__nv_bfloat16, ELTS_PER_LDG>;
+      float2* row_chunk_f2 = reinterpret_cast<float2*>(row_chunk);
+      const VecType* vec_thread_read_ptr =
+          reinterpret_cast<const VecType*>(thread_read_ptr);
+#pragma unroll
+      for (int ii = 0; ii < LDG_PER_THREAD; ++ii) {
+        VecType vec = vec_thread_read_ptr[ii * THREADS_PER_ROW];
+        int base_idx_f2 = ii * ELTS_PER_LDG / 2;
+#pragma unroll
+        for (int jj = 0; jj < ELTS_PER_LDG / 2; ++jj) {
+          row_chunk_f2[base_idx_f2 + jj] = __bfloat1622float2(
+              *reinterpret_cast<const __nv_bfloat162*>(vec.data + jj * 2));
+        }
+      }
+    } else {  // ELTS_PER_LDG == 1
+#pragma unroll
+      for (int ii = 0; ii < LDG_PER_THREAD; ++ii) {
+        const __nv_bfloat16* scalar_ptr =
+            thread_read_ptr + ii * THREADS_PER_ROW;
+        row_chunk[ii] = __bfloat162float(*scalar_ptr);
+      }
+    }
+  } else if constexpr (std::is_same_v<InputType, __half>) {
+    if constexpr (ELTS_PER_LDG >= 2) {
+      using VecType = AlignedArray<__half, ELTS_PER_LDG>;
+      float2* row_chunk_f2 = reinterpret_cast<float2*>(row_chunk);
+      const VecType* vec_thread_read_ptr =
+          reinterpret_cast<const VecType*>(thread_read_ptr);
+#pragma unroll
+      for (int ii = 0; ii < LDG_PER_THREAD; ++ii) {
+        VecType vec = vec_thread_read_ptr[ii * THREADS_PER_ROW];
+        int base_idx_f2 = ii * ELTS_PER_LDG / 2;
+#pragma unroll
+        for (int jj = 0; jj < ELTS_PER_LDG / 2; ++jj) {
+          row_chunk_f2[base_idx_f2 + jj] = __half22float2(
+              *reinterpret_cast<const __half2*>(vec.data + jj * 2));
+        }
+      }
+    } else {  // ELTS_PER_LDG == 1
+#pragma unroll
+      for (int ii = 0; ii < LDG_PER_THREAD; ++ii) {
+        const __half* scalar_ptr = thread_read_ptr + ii * THREADS_PER_ROW;
+        row_chunk[ii] = __half2float(*scalar_ptr);
+      }
+    }
+  }
+  constexpr float threshold = 20.0f;
+  constexpr float beta = 1.0f;
+
+  // Hash MoE path: indices are predetermined from lookup table
+  if constexpr (USE_HASH) {
+    const IndType token_id = input_ids[thread_row];
+    const IndType* expert_indices_for_token = tid2eid + token_id * k;
+#pragma unroll
+    for (int ii = 0; ii < VPT; ++ii) {
+      float val = row_chunk[ii];
+      float val_b = val * beta;
+      val = (val_b > threshold) ? val : (__logf(1.0f + __expf(val_b))) / beta;
+      row_chunk[ii] = sqrtf(val);
+    }
+    float selected_sum = 0.f;
+#pragma unroll
+    for (int k_idx = 0; k_idx < k; ++k_idx) {
+      const int expert = expert_indices_for_token[k_idx];
+      const int idx = k *

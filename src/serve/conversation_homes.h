@@ -1,65 +1,39 @@
-#pragma once
+BF16, {layout.spec.hidden, verify_columns, batch},
+                       "DFlash target hidden");
+        decode.target_continuation_hidden = add_tensor(
+            builder, DType::BF16, {layout.spec.hidden, batch}, "DFlash target continuation hidden");
+    }
+    layout.complete = true;
+}
 
-// Which copy of a model (--copies) read which conversations, so that a conversation's next turn
-// goes back to the copy whose context cache holds it.
-//
-// A request is a list of prefix marks: a hash of its text up to a point, at every 4 KiB of text and
-// at the end of every message. Two requests with the same mark start with the same text up to it.
-// Marks are per copy and bounded; they say what a copy read, not what its cache still holds.
+MtpPrefillState::MtpPrefillState(DeviceSpan backing, const MtpPrefillStateLayout& layout)
+    : position(layout.position.bind(backing)), ar_hidden(layout.ar_hidden.bind(backing)),
+      draft_tokens(layout.draft_tokens.bind(backing)),
+      target_input_ids(layout.target_input_ids.bind(backing)),
+      target_positions(layout.target_positions.bind(backing)) {}
 
-#include "serve/request.h"
+DFlashPrefillState::DFlashPrefillState(DeviceSpan backing, const DFlashPrefillStateLayout& layout)
+    : produced_count(layout.produced_count.bind(backing)) {}
 
-#include <cstddef>
-#include <cstdint>
-#include <list>
-#include <unordered_map>
-#include <vector>
-
-namespace ninfer::serve {
-
-struct PrefixMark {
-    std::uint64_t hash = 0;
-    // The text up to the mark, in bytes.
-    std::uint64_t bytes = 0;
-
-    friend bool operator==(const PrefixMark&, const PrefixMark&) = default;
-};
-
-// The marks of a request's messages, or of its raw prompt, shortest first. A turn's reasoning is
-// left out: clients drop it from later requests.
-[[nodiscard]] std::vector<PrefixMark> conversation_marks(const GenerationRequest& request);
-
-class ConversationHomes {
-public:
-    ConversationHomes() = default;
-
-    explicit ConversationHomes(std::size_t capacity) : capacity_(capacity) {}
-
-    void record(const std::vector<PrefixMark>& marks);
-    // The bytes of the longest mark of `marks` this copy has read; 0 when none.
-    [[nodiscard]] std::uint64_t known_bytes(const std::vector<PrefixMark>& marks) const;
-
-    void clear();
-
-private:
-    std::size_t capacity_ = 65536;
-    // Most recently recorded first.
-    std::list<std::uint64_t> order_;
-    std::unordered_map<std::uint64_t, std::list<std::uint64_t>::iterator> marks_;
-};
-
-// What each copy offers a request, in the order --copies lists them.
-struct CopyLoad {
-    // It takes requests: loaded, and its Engine has not failed.
-    bool available            = false;
-    std::uint32_t running     = 0;
-    std::uint32_t capacity    = 1;
-    std::uint64_t known_bytes = 0;
-};
-
-// The copy a request of `bytes` of text runs on: the one with the least text left to read, where
-// each request a copy already runs counts as 32 KiB of text more, and each one that has to wait
-// for a lane there as 128 KiB; the first of equals. Returns copies.size() when none is available.
-[[nodiscard]] std::size_t choose_copy(const std::vector<CopyLoad>& copies, std::uint64_t bytes);
-
-} // namespace ninfer::serve
+MtpDecodeState::MtpDecodeState(DeviceSpan backing, const MtpDecodeStateLayout& layout,
+                               std::uint32_t batch_capacity, std::uint32_t draft_window,
+                               std::uint32_t verify_window) {
+    if (batch_capacity == 0 || batch_capacity > kMaximumSpeculativeRows || draft_window == 0 ||
+        draft_window > kMtpDecodeMaximumDrafts || verify_window < draft_window ||
+        verify_window > kMtpVerifyMaximumDrafts) {
+        throw std::invalid_argument("MTP decode state dimensions are outside the supported domain");
+    }
+    static_assert(std::is_standard_layout_v<MtpDecodeIngress>);
+    static_assert(std::is_standard_layout_v<MtpDecodeEgress>);
+    static_assert(offsetof(MtpDecodeIngress, sampling) % alignof(ops::SamplingConfig) == 0);
+    static_assert(offsetof(MtpDecodeIngress, draft_sampling) % alignof(ops::SamplingConfig) == 0);
+    const auto batch          = static_cast<std::int32_t>(batch_capacity);
+    const auto drafts         = static_cast<std::int32_t>(verify_window);
+    const auto width          = drafts + 1;
+    const auto neural_drafts  = static_cast<std::int32_t>(draft_window);
+    const auto steps          = std::max(neural_drafts - 1, 1);
+    ingress                   = layout.ingress.bind(backing);
+    egress                    = layout.egress.bind(backing);
+    const auto ingress_tensor = [&](std::size_t offset, DType dtype,
+                                    std::initializer_list<std::int32_t> shape) {
+        return Tensor(static_cast<unsigned char*>(ingress.data) 

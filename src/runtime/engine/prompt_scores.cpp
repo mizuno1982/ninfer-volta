@@ -1,122 +1,169 @@
-#include "runtime/engine/prompt_scores.h"
-
-#include "core/device_launch.h"
-#include "core/device_wait.h"
-#include "ninfer/ops/logprob_topk.h"
-#include "ninfer/ops/sampling.h"
-#include "ninfer/ops/target_logprobs.h"
-
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <stdexcept>
-
-namespace ninfer::runtime {
-
-static_assert(ops::kLogprobTopK == static_cast<std::int32_t>(kMaximumTokenLogprobs));
-
-PromptScores::PromptScores(std::uint32_t columns, std::int32_t domain)
-    : columns_(columns), domain_(domain) {
-    if (columns == 0 || domain < ops::kLogprobTopK) {
-        throw std::invalid_argument("prompt scores need a column and a token domain of 20 or more");
-    }
-    const std::size_t top = std::size_t(columns) * kMaximumTokenLogprobs;
-    config_               = DeviceBuffer(sizeof(ops::SamplingConfig));
-    active_               = DeviceBuffer(sizeof(std::int32_t));
-    targets_              = DeviceBuffer(columns * sizeof(std::int32_t));
-    top_ids_              = DeviceBuffer(top * sizeof(std::int32_t));
-    top_values_           = DeviceBuffer(top * sizeof(float));
-    lse_                  = DeviceBuffer(columns * sizeof(float));
-    target_values_        = DeviceBuffer(columns * sizeof(float));
-    host_ = std::make_unique<PinnedHostBuffer>(columns * sizeof(std::int32_t) +
-                                               top * (sizeof(std::int32_t) + sizeof(float)) +
-                                               columns * sizeof(float));
-    workspace_ = std::make_unique<WorkspaceArena>(ops::logprob_topk_workspace_capacity_bytes(
-        domain, static_cast<std::int32_t>(columns)));
-    // Temperature 0 divides by 1; no penalties, no mask (sampling.h).
-    const ops::SamplingConfig greedy{};
-    config_.copy_from_host(&greedy, sizeof(greedy));
-    const std::int32_t enabled = 1;
-    active_.copy_from_host(&enabled, sizeof(enabled));
-}
-
-RawTokenLogprob PromptScores::first(TokenId token) {
-    RawTokenLogprob record{.id = token, .logprob = std::numeric_limits<float>::quiet_NaN()};
-    record.top_ids.fill(-1);
-    record.top_values.fill(-std::numeric_limits<float>::infinity());
-    return record;
-}
-
-void PromptScores::read(const Tensor& logits, std::span<const TokenId> predicted,
-                        cudaStream_t stream, std::vector<RawTokenLogprob>& out) {
-    if (predicted.size() > static_cast<std::size_t>(logits.ne[1])) {
-        throw std::logic_error("prompt scores read more columns than the logits hold");
-    }
-    const std::size_t top     = std::size_t(columns_) * kMaximumTokenLogprobs;
-    auto* host_targets        = static_cast<std::int32_t*>(host_->data());
-    auto* host_ids            = host_targets + columns_;
-    auto* host_values         = reinterpret_cast<float*>(host_ids + top);
-    auto* host_target_values  = host_values + top;
-    const auto* config        = static_cast<const ops::SamplingConfig*>(config_.p);
-    const Tensor active(active_.p, DType::I32, {1});
-    const auto in_domain = [this](TokenId token) { return token >= 0 && token < domain_; };
-    out.reserve(out.size() + predicted.size());
-    for (std::size_t at = 0; at < predicted.size(); at += columns_) {
-        const auto k = static_cast<std::int32_t>(
-            std::min<std::size_t>(columns_, predicted.size() - at));
-        // A token outside the domain has no logit to read: its column reads token 0's, and its
-        // record keeps the sentinel.
-        for (std::int32_t c = 0; c < k; ++c) {
-            const TokenId token = predicted[at + std::size_t(c)];
-            host_targets[c]     = in_domain(token) ? token : 0;
+xpr (SCALE == kPerToken) {
+            t0 = static_cast<const float*>(xs)[c0];
+            t1 = static_cast<const float*>(xs)[c0 + 1];
         }
-        CUDA_CHECK(cudaMemcpyAsync(targets_.p, host_targets, std::size_t(k) * sizeof(std::int32_t),
-                                   cudaMemcpyHostToDevice, stream));
-        const Tensor columns = logits.slice(1, static_cast<std::int32_t>(at), k);
-        const Tensor table   = columns.view({columns.ne[0], k, 1});
-        // No penalty reads the drafts overlay; the targets stand in for the one a multi-column
-        // call names.
-        const Tensor overlay(targets_.p, DType::I32, {std::max(k - 1, 1), 1});
-        Tensor ids(top_ids_.p, DType::I32, {ops::kLogprobTopK, k, 1});
-        Tensor values(top_values_.p, DType::FP32, {ops::kLogprobTopK, k, 1});
-        Tensor lse(lse_.p, DType::FP32, {k, 1});
-        {
-            auto scope = workspace_->scope();
-            ops::logprob_topk(table, config, k > 1 ? &overlay : nullptr, domain_, ids, values, lse,
-                              active, *workspace_, stream);
-        }
-        const Tensor target_ids(targets_.p, DType::I32, {k});
-        Tensor target_out(target_values_.p, DType::FP32, {k});
-        ops::target_logprobs(columns.view({columns.ne[0], k}), target_ids, domain_, target_out,
-                             stream);
-        const std::size_t kept = std::size_t(k) * kMaximumTokenLogprobs;
-        CUDA_CHECK(cudaMemcpyAsync(host_ids, top_ids_.p, kept * sizeof(std::int32_t),
-                                   cudaMemcpyDeviceToHost, stream));
-        CUDA_CHECK(cudaMemcpyAsync(host_values, top_values_.p, kept * sizeof(float),
-                                   cudaMemcpyDeviceToHost, stream));
-        CUDA_CHECK(cudaMemcpyAsync(host_target_values, target_values_.p,
-                                   std::size_t(k) * sizeof(float), cudaMemcpyDeviceToHost, stream));
-        CUDA_CHECK(ninfer::wait_for_stream(stream));
-        for (std::int32_t c = 0; c < k; ++c) {
-            const TokenId token = predicted[at + std::size_t(c)];
-            RawTokenLogprob record{.id = token, .logprob = kLogprobSentinel};
-            bool found = false;
-            for (std::size_t j = 0; j < kMaximumTokenLogprobs; ++j) {
-                const std::size_t slot = std::size_t(c) * kMaximumTokenLogprobs + j;
-                record.top_ids[j]      = host_ids[slot];
-                record.top_values[j]   = host_values[slot];
-                if (!found && in_domain(token) && host_ids[slot] == token) {
-                    record.logprob = host_values[slot];
-                    found          = true;
-                }
+#pragma unroll
+        for (int m = 0; m < MT; ++m) {
+            const int r0 = row0 + (warp_m * MT + m) * 16 + gid;
+            if (c0 < limit) {
+                out[static_cast<std::size_t>(c0) * n_rows + r0]     = __float2bfloat16(acc[m][n][0] * t0);
+                out[static_cast<std::size_t>(c0) * n_rows + r0 + 8] = __float2bfloat16(acc[m][n][2] * t0);
             }
-            // A logit the model cannot reach (-inf) keeps the sentinel: JSON has no infinity.
-            if (!found && in_domain(token) && std::isfinite(host_target_values[c])) {
-                record.logprob = host_target_values[c];
+            if (c0 + 1 < limit) {
+                out[static_cast<std::size_t>(c0 + 1) * n_rows + r0] =
+                    __float2bfloat16(acc[m][n][1] * t1);
+                out[static_cast<std::size_t>(c0 + 1) * n_rows + r0 + 8] =
+                    __float2bfloat16(acc[m][n][3] * t1);
             }
-            out.push_back(record);
         }
     }
 }
 
-} // namespace ninfer::runtime
+// One block per padded token; padded tokens get zero codes and a zero scale.
+template <int SCALE, bool PERMUTE>
+__global__ void quantise(const __nv_bfloat16* __restrict__ x, int k, int tokens, int t_pad,
+                         std::int8_t* __restrict__ codes, void* __restrict__ xs) {
+    const int t      = blockIdx.x;
+    const int lane   = threadIdx.x & 31;
+    const int warp   = threadIdx.x >> 5;
+    const int warps  = blockDim.x >> 5;
+    const int groups = k / kGroupK;
+    std::int8_t* dst = codes + static_cast<std::size_t>(t) * k;
+    if (t >= tokens) {
+        for (int i = threadIdx.x; i < k / 4; i += blockDim.x) {
+            reinterpret_cast<int*>(dst)[i] = 0;
+        }
+        if constexpr (SCALE == kPerGroup) {
+            for (int g = threadIdx.x; g < groups; g += blockDim.x) {
+                static_cast<__half*>(xs)[static_cast<std::size_t>(g) * t_pad + t] = __float2half(0.0f);
+            }
+        } else if (threadIdx.x == 0) {
+            static_cast<float*>(xs)[t] = 0.0f;
+        }
+        return;
+    }
+    const __nv_bfloat16* src = x + static_cast<std::size_t>(t) * k;
+    float inv_token          = 0.0f;
+    if constexpr (SCALE == kPerToken) {
+        __shared__ float partial[32];
+        float amax = 0.0f;
+        for (int i = threadIdx.x; i < k; i += blockDim.x) {
+            amax = fmaxf(amax, fabsf(__bfloat162float(src[i])));
+        }
+        for (int off = 16; off > 0; off >>= 1) {
+            amax = fmaxf(amax, __shfl_xor_sync(0xffffffffu, amax, off));
+        }
+        if (lane == 0) { partial[warp] = amax; }
+        __syncthreads();
+        amax = lane < warps ? partial[lane] : 0.0f;
+        for (int off = 16; off > 0; off >>= 1) {
+            amax = fmaxf(amax, __shfl_xor_sync(0xffffffffu, amax, off));
+        }
+        const float scale = fmaxf(amax, 1e-20f) / 127.0f;
+        if (threadIdx.x == 0) { static_cast<float*>(xs)[t] = scale; }
+        inv_token = 1.0f / scale;
+    }
+    for (int g = warp; g < groups; g += warps) {
+        const uint2 raw = *reinterpret_cast<const uint2*>(src + g * kGroupK + lane * 4);
+        const auto* v   = reinterpret_cast<const __nv_bfloat16*>(&raw);
+        float f[4];
+        for (int j = 0; j < 4; ++j) { f[j] = __bfloat162float(v[j]); }
+        float inv = inv_token;
+        if constexpr (SCALE == kPerGroup) {
+            float amax = fmaxf(fmaxf(fabsf(f[0]), fabsf(f[1])), fmaxf(fabsf(f[2]), fabsf(f[3])));
+            for (int off = 16; off > 0; off >>= 1) {
+                amax = fmaxf(amax, __shfl_xor_sync(0xffffffffu, amax, off));
+            }
+            const __half scale = __float2half(fmaxf(amax, 1e-20f) / 127.0f);
+            if (lane == 0) {
+                static_cast<__half*>(xs)[static_cast<std::size_t>(g) * t_pad + t] = scale;
+            }
+            inv = 1.0f / __half2float(scale);
+        }
+        signed char q[4];
+        for (int j = 0; j < 4; ++j) {
+            q[j] = static_cast<signed char>(max(-127, min(127, __float2int_rn(f[j] * inv))));
+        }
+        std::int8_t* const row = dst + g * kGroupK + lane * 4;
+        if constexpr (PERMUTE) {
+            std::int8_t* const word = dst + g * kGroupK + (lane / 4) * 16;
+            for (int j = 0; j < 4; ++j) { word[permute16((lane % 4) * 4 + j)] = q[j]; }
+        } else {
+            *reinterpret_cast<char4*>(row) = make_char4(q[0], q[1], q[2], q[3]);
+        }
+    }
+}
+
+struct Timing {
+    double quantise = 0.0;
+    double gemm     = 0.0;
+};
+
+class Timer {
+public:
+    Timer(void* flush, std::size_t bytes) : flush_(flush), bytes_(bytes) {
+        for (auto& e : events_) { CHECK(cudaEventCreate(&e)); }
+    }
+    ~Timer() {
+        for (auto& e : events_) { cudaEventDestroy(e); }
+    }
+    template <class A, class B>
+    Timing measure(A&& first, B&& second) {
+        std::vector<float> a, b;
+        for (int i = 0; i < 11; ++i) {
+            CHECK(cudaMemsetAsync(flush_, i & 0xff, bytes_));
+            CHECK(cudaEventRecord(events_[0]));
+            first();
+            CHECK(cudaEventRecord(events_[1]));
+            second();
+            CHECK(cudaEventRecord(events_[2]));
+            CHECK(cudaEventSynchronize(events_[2]));
+            if (i < 2) { continue; }
+            float ms = 0.0f;
+            CHECK(cudaEventElapsedTime(&ms, events_[0], events_[1]));
+            a.push_back(ms);
+            CHECK(cudaEventElapsedTime(&ms, events_[1], events_[2]));
+            b.push_back(ms);
+        }
+        std::sort(a.begin(), a.end());
+        std::sort(b.begin(), b.end());
+        return {a[a.size() / 2] * 1000.0, b[b.size() / 2] * 1000.0};
+    }
+
+private:
+    void* flush_;
+    std::size_t bytes_;
+    cudaEvent_t events_[3]{};
+};
+
+double relative_l2(const void* device, const std::vector<__nv_bfloat16>& reference) {
+    std::vector<__nv_bfloat16> host(reference.size());
+    CHECK(cudaMemcpy(host.data(), device, host.size() * sizeof(__nv_bfloat16),
+                     cudaMemcpyDeviceToHost));
+    double diff = 0.0, norm = 0.0;
+    for (std::size_t i = 0; i < host.size(); ++i) {
+        const double r = __bfloat162float(reference[i]);
+        const double d = __bfloat162float(host[i]) - r;
+        diff += d * d;
+        norm += r * r;
+    }
+    return std::sqrt(diff / std::max(norm, 1e-30));
+}
+
+struct Problem {
+    int n;
+    int k;
+    int tokens;
+    const void* codes;
+    const void* scales;
+    const Tensor* x;
+    std::int8_t* x_codes;
+    void* x_scales;
+    void* out;
+    const std::vector<__nv_bfloat16>* reference;
+    double baseline_us;
+    Timer* timer;
+};
+
+// ABL removes work to see what it costs, and the result is then wrong: bit 0 feeds the raw code
+// 
