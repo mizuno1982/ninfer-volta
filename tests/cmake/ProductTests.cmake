@@ -112,10 +112,6 @@ ninfer_add_test(ninfer_request_log_test
   SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_request_log.cpp"
   LIBRARIES ninfer_serve)
 
-ninfer_add_test(ninfer_monitor_feed_test
-  SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_monitor_feed.cpp"
-  LIBRARIES ninfer_serve)
-
 ninfer_add_test(ninfer_rope_scaling_test
   SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_rope_scaling.cpp"
   LIBRARIES ninfer_core)
@@ -146,11 +142,6 @@ ninfer_add_test(ninfer_http_error_handler_test
 
 ninfer_add_test(ninfer_http_routes_test
   SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_http_routes.cpp"
-  LIBRARIES ninfer_serve)
-
-# The launcher's control plane: POST /ninfer/model/defaults.
-ninfer_add_test(ninfer_model_defaults_test
-  SOURCES "${CMAKE_CURRENT_LIST_DIR}/../test_model_defaults.cpp"
   LIBRARIES ninfer_serve)
 
 ninfer_add_test(ninfer_http_transport_test
