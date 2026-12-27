@@ -1,10 +1,8 @@
-#include "artifact/reader.h"
 #include "ninfer_build_id.h"
 #include "product/module_identity.h"
 #include "product/hub/hub.h"
 #include "product/logging/engine_diagnostics.h"
 #include "product/logging/logging.h"
-#include "product/logging/pretty_format.h"
 #include "product/logging/startup_log.h"
 #include "serve/dexter_server.h"
 #include "serve/model_catalog.h"
@@ -207,8 +205,6 @@ void install_stop_handlers() {
             sigaddset(&only, signal);
             pthread_sigmask(SIG_UNBLOCK, &only, nullptr);
             std::raise(signal);
-            // PID 1 of a container ignores a signal it has no handler for.
-            std::_Exit(128 + signal);
         }
     }).detach();
 }
@@ -268,24 +264,6 @@ int serve_actions(const ninfer::serve::ServeOptions& options,
     }
 }
 
-// A models directory holds n-gram and Engram tables beside the models that name them. A file whose
-// header does not read counts as a model, whose load then says what is wrong with it.
-ninfer::serve::ArtifactTable artifact_table(const std::filesystem::path& path) {
-    try {
-        const ninfer::artifact::Reader reader(path);
-        const auto& directory = reader.directory();
-        for (const std::string name : {"ngram", "engram"}) {
-            const auto component = directory.components.find(name);
-            if (component == directory.components.end()) { continue; }
-            const bool alone = !directory.components.contains("text");
-            if (!alone && directory.bindings.contains(name + "/table")) { continue; }
-            return {.alone  = alone,
-                    .digest = component->second.config.value("table_sha256", std::string())};
-        }
-    } catch (const std::exception&) {}
-    return {};
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -308,8 +286,8 @@ int main(int argc, char** argv) {
     options.build_version   = std::string(NINFER_VERSION) + "+" + NINFER_BUILD_ID;
     options.build_toolchain = NINFER_TOOLCHAIN;
     if (options.version_requested) {
-        std::cout << "ninfer-serve " << options.build_version << " (" << options.build_toolchain
-                  << ")\n";
+        std::cout << NINFER_PRODUCT_NAME << ' ' << NINFER_VERSION << " build " << NINFER_BUILD_ID
+                  << " (" << options.build_toolchain << ")\n";
         return 0;
     }
     // --log-colours on colours the statistics tokens as well as the levels; off keeps the log plain.
@@ -416,7 +394,8 @@ int main(int argc, char** argv) {
         // has been listenable since bind() either way; the difference is whether a caller arriving
         // during the ten seconds of weight loading gets a documented "still loading" or a hang.
         server.start_serving_during_startup();
-        logger->info("build {} ({})", options.build_version, options.build_toolchain);
+        logger->info("{} {} build {} ({})", NINFER_PRODUCT_NAME, NINFER_VERSION, NINFER_BUILD_ID,
+                     options.build_toolchain);
 
         if (!options.slot_save_path.empty()) {
             std::error_code directory_error;
@@ -496,7 +475,7 @@ int main(int argc, char** argv) {
                 }
             }
             for (ninfer::serve::CatalogModel& model : ninfer::serve::build_catalog(
-                     options.models_dir, preset, options.model_layers, artifact_table)) {
+                     options.models_dir, preset, options.model_layers)) {
                 ninfer::serve::ServeOptions model_options =
                     ninfer::serve::parse_serve_options(ninfer::product::CommandLine{
                         .program  = argv[0],
@@ -507,7 +486,6 @@ int main(int argc, char** argv) {
                 model_options.port              = options.port;
                 model_options.api_key           = options.api_key;
                 model_options.model_id_override = model.id;
-                model_options.suspend.where_supported = !model.needs_suspend;
                 std::vector<std::string> arguments = model_options.effective_arguments;
                 definitions.push_back(
                     ninfer::serve::ModelDefinition{.id              = model.id,
@@ -534,11 +512,7 @@ int main(int argc, char** argv) {
                 return std::make_unique<ninfer::serve::EngineModelService>(
                     make_service(definition.options));
             },
-            options.router(),
-            [&logger](const std::string& model, const std::string& error) {
-                logger->warn("model {} cannot go to sleep | {}", model,
-                             ninfer::product::format_pretty_text(error));
-            });
+            options.router());
         try {
             registry.load_startup_models();
         } catch (const std::exception& exception) {

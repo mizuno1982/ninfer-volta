@@ -364,8 +364,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (cli.version_requested) {
-        std::cout << "ninfer " << NINFER_VERSION << '+' << NINFER_BUILD_ID << " (" << NINFER_TOOLCHAIN
-                  << ")\n";
+        std::cout << NINFER_PRODUCT_NAME << ' ' << NINFER_VERSION << " build " << NINFER_BUILD_ID
+                  << " (" << NINFER_TOOLCHAIN << ")\n";
         return 0;
     }
     if (cli.help_requested) {
@@ -379,7 +379,8 @@ int main(int argc, char** argv) {
          .level        = cli.log_level,
          .presentation = ninfer::product::LogPresentation::Tool});
     const std::shared_ptr<spdlog::logger> logger = logging.logger();
-    logger->info("build {} ({})", NINFER_BUILD_ID, NINFER_TOOLCHAIN);
+    logger->info("{} {} build {} ({})", NINFER_PRODUCT_NAME, NINFER_VERSION, NINFER_BUILD_ID,
+                 NINFER_TOOLCHAIN);
     ninfer::product::StartupLogRenderer startup_log(logging);
 
     try {
@@ -475,8 +476,6 @@ int main(int argc, char** argv) {
         engine_options.nvfp4_w4a16              = cli.nvfp4_w4a16;
         engine_options.prefill_cublas           = cli.prefill_cublas;
         engine_options.fast_prefill             = cli.fast_prefill;
-        engine_options.gguf_shared_scales       = cli.gguf_shared_scales;
-        engine_options.int4_w4a8                = cli.int4_w4a8;
         engine_options.prefill_cublas_projections = cli.prefill_cublas_projections;
         // One CLI invocation owns exactly one request, so retained cross-request context has no
         // consumer and must not reserve an extra Device StateImage or run terminal capture.

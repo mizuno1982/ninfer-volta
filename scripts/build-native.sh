@@ -11,7 +11,7 @@
 #   scripts/build-native.sh test        ctest; a test that needs a GPU skips without one
 #
 #   NINFER_CUDA_PATH   CUDA toolkit root            (default /usr/local/cuda)
-#   NINFER_CUDA_ARCH   60, 61, 70, 75, 80, 86, 89 or 120a, or a list such as "75;86;120a"   (default 86)
+#   NINFER_CUDA_ARCH   70 (Tesla V100) only -- this is the Volta-only fork   (default 70)
 #   NINFER_BUILD_DIR   build tree                   (default build-native)
 #   NINFER_TESTS       ON or OFF: build the tests   (default ON)
 #   NINFER_MULTICALL   ON or OFF: the programs as one multi-call executable, ninfer-multicall,
@@ -20,21 +20,26 @@
 #   NINFER_MEDIA_SOURCES  the pinned release archives (default third_party/media-sources)
 #   NINFER_COMPILER_LAUNCHER  explicit compiler cache (default: ccache when installed)
 #   NINFER_JOBS        build parallelism            (default: all cores)
+#   NINFER_STATIC_CUDA_LIBS  ON links the CUDA runtime and cuBLAS into the binary, so the built
+#                      programs need no libcudart or libcubas beside them; the link then holds
+#                      only the device code of the cards this build targets (OFF, the default)
 set -euo pipefail
 
 cuda_path="${NINFER_CUDA_PATH:-/usr/local/cuda}"
-arch="${NINFER_CUDA_ARCH:-86}"
+arch="${NINFER_CUDA_ARCH:-70}"
 build_dir="${NINFER_BUILD_DIR:-build-native}"
 tests="${NINFER_TESTS:-ON}"
 multicall="${NINFER_MULTICALL:-OFF}"
+static_cuda_libs="${NINFER_STATIC_CUDA_LIBS:-OFF}"
 jobs="${NINFER_JOBS:-$(nproc)}"
 
 IFS=';' read -r -a arch_list <<<"$arch"
 for one in "${arch_list[@]}"; do
-  case "$one" in 60|61|70|75|80|86|89|120a) ;; *) printf 'NINFER_CUDA_ARCH must list 60, 61, 70, 75, 80, 86, 89 or 120a, got %s\n' "$arch" >&2; exit 2 ;; esac
+  case "$one" in 70) ;; *) printf 'ninfer-volta builds sm_70 (Tesla V100) only; got %s\n' "$arch" >&2; exit 2 ;; esac
 done
 case "$tests" in ON|OFF) ;; *) printf 'NINFER_TESTS must be ON or OFF, got %s\n' "$tests" >&2; exit 2 ;; esac
 case "$multicall" in ON|OFF) ;; *) printf 'NINFER_MULTICALL must be ON or OFF, got %s\n' "$multicall" >&2; exit 2 ;; esac
+case "$static_cuda_libs" in ON|OFF) ;; *) printf 'NINFER_STATIC_CUDA_LIBS must be ON or OFF, got %s\n' "$static_cuda_libs" >&2; exit 2 ;; esac
 
 export CUDACXX="$cuda_path/bin/nvcc"
 export PATH="$cuda_path/bin:$PATH"
@@ -59,6 +64,7 @@ case "${1:-}" in
     scripts/fetch-media-sources.sh "$media_sources"
     cmake -S . -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_CUDA_ARCHITECTURES="$arch" -DBUILD_TESTING="$tests" -DNINFER_MULTICALL="$multicall" \
+      -DNINFER_STATIC_CUDA_LIBS="$static_cuda_libs" \
       -DNINFER_MEDIA_SOURCES_DIR="$media_sources" \
       ${prefix_args[@]+"${prefix_args[@]}"} ${launcher_args[@]+"${launcher_args[@]}"} ;;
   build)

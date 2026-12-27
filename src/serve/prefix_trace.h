@@ -17,7 +17,7 @@ namespace ninfer::serve {
 class PrefixTrace {
 public:
     std::string complete(std::vector<TokenId> prompt, std::vector<TokenId> generated,
-                         std::size_t cached, std::size_t sampled = 0) {
+                         std::size_t cached) {
         std::lock_guard lock(mutex_);
         std::ostringstream line;
         if (!prompt_.empty()) {
@@ -31,8 +31,7 @@ public:
             const auto offset = static_cast<std::size_t>(a - part.begin());
             line << "[prefix-debug] previous_prompt=" << prompt_.size()
                  << " previous_generated=" << generated_.size() << " prompt=" << prompt.size()
-                 << " cached=" << cached << " common=" << (b - prompt.begin())
-                 << " sampled=" << sampled;
+                 << " cached=" << cached << " common=" << (b - prompt.begin());
             if (a == part.end()) {
                 line << " match=full";
             } else if (b == prompt.end()) {

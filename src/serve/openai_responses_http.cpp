@@ -1,7 +1,6 @@
 #include "serve/http_server.h"
 
 #include "serve/http_transport.h"
-#include "serve/json_dump.h"
 #include "serve/openai_common.h"
 #include "serve/openai_responses.h"
 #include "serve/request_validation.h"
@@ -77,12 +76,11 @@ OpenAIResponseContext terminal_context(OpenAIResponseContext previous,
     return append_openai_response_context(std::move(input), std::move(output_history));
 }
 
-// Whether the response is stored where its request asked for that. One larger than the whole store
-// is answered without being stored, which its `store` field then says.
-bool commit_stored_response(OpenAIResponsesStore& store, PendingResponseStorage pending,
-                            std::string id, Json& response, std::vector<ChatTurn> output_history,
+void commit_stored_response(OpenAIResponsesStore& store, PendingResponseStorage pending,
+                            std::string id, const Json& response,
+                            std::vector<ChatTurn> output_history,
                             std::optional<bool> preserve_thinking) {
-    if (!pending.enabled) { return true; }
+    if (!pending.enabled) { return; }
     if (pending.session_key.empty()) {
         throw std::logic_error("stored Response has no Engine session key");
     }
@@ -94,19 +92,7 @@ bool commit_stored_response(OpenAIResponsesStore& store, PendingResponseStorage 
     stored.context           = terminal_context(std::move(pending.previous_context),
                                                 std::move(pending.input_turns), std::move(output_history));
     stored.preserve_thinking = preserve_thinking;
-    const bool kept          = store.put(std::move(stored));
-    if (!kept) { response["store"] = false; }
-    return kept;
-}
-
-RequestFailure store_capacity_failure() {
-    ApiError error;
-    error.status  = 500;
-    error.type    = "server_error";
-    error.code    = "response_store_capacity_exceeded";
-    error.message = "response exceeds the configured local response store capacity; answered with "
-                    "store false";
-    return make_request_failure(RequestFailurePhase::ResponseStore, error);
+    store.put(std::move(stored));
 }
 
 OpenAIResponsesRuntimeValues runtime_values(const PreparedRequest& prepared,
@@ -258,8 +244,9 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
     OpenAIResponsesResolvedPrompt resolved;
     ModelRegistry::Lease lease;
     const std::string id = new_openai_response_id();
+    const auto defaults   = defaults_.load();
     try {
-        const RequestLimits limits = request_limits(options_);
+        const RequestLimits limits = request_limits(*defaults);
         const auto body            = parse_json_body(req);
         request                    = parse_openai_responses_create_request(body, limits);
         resolved = resolve_openai_responses_prompt(request.prompt, openai_responses_store_, id,
@@ -292,7 +279,8 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         prepared = service->prepare(
             resolved.generation,
             request.stream ? GenerationConsumerMode::Streaming : GenerationConsumerMode::Aggregate,
-            {}, [&req] { return client_disconnected(req); }, std::move(resolved.cache_hints));
+            {}, [&req] { return client_disconnected(req); }, std::move(resolved.cache_hints),
+            defaults.get());
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         enroll_answer_now(prepared, resolved.generation, res);
     } catch (const ApiException& exception) {
@@ -307,11 +295,6 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
             req_id, "openai_responses", resolved.generation, metadata, error));
         write_openai_error(res, error);
         return;
-    }
-
-    if (request.prompt.previous_response_id) {
-        // The accepted continuation keeps its parent recent.
-        (void)openai_responses_store_.get(*request.prompt.previous_response_id);
     }
 
     const std::int64_t created = unix_time_now();
@@ -360,11 +343,8 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         if (resolved.session_key) { storage.session_key = std::move(*resolved.session_key); }
         storage.enabled = request.store;
         try {
-            if (!commit_stored_response(openai_responses_store_, std::move(storage), id,
-                                        response->body, std::move(response->output_history),
-                                        prepared.preserve_thinking)) {
-                lifecycle->response_failure(store_capacity_failure());
-            }
+            commit_stored_response(openai_responses_store_, std::move(storage), id, response->body,
+                                   std::move(response->output_history), prepared.preserve_thinking);
         } catch (const ApiException& exception) {
             const ApiError error = responses_error(exception.error());
             lifecycle->response_failure(
@@ -379,9 +359,8 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         }
 
         try {
-            set_lora_header(res, service->options().steering, resolved.generation);
             set_ngram_generation_header(res, outcome.metrics.ngram_archive);
-            set_owned_json_content(res, dump_response(response->body), prepared.lifetime);
+            set_owned_json_content(res, response->body.dump(), prepared.lifetime);
         } catch (const std::exception& exception) {
             lifecycle->response_failure(make_internal_request_failure(
                 RequestFailurePhase::ResponseRender, exception.what()));
@@ -403,10 +382,9 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         stream->encoder         = std::make_unique<OpenAIResponsesEventStream>(
             id, created, std::move(request), runtime_values(stream->prepared));
 
-        set_lora_header(res, service->options().steering, resolved.generation);
         prepare_sse_response(res);
         res.set_chunked_content_provider(
-            kEventStreamType,
+            "text/event-stream",
             [this, service, stream, id, lifecycle](std::size_t, httplib::DataSink& sink) -> bool {
                 if (stream->started.exchange(true, std::memory_order_acq_rel)) {
                     sink.done();
@@ -494,12 +472,10 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
                 }
 
                 try {
-                    if (!commit_stored_response(openai_responses_store_, std::move(stream->storage),
-                                                id, finished->response.body,
-                                                std::move(finished->response.output_history),
-                                                stream->prepared.preserve_thinking)) {
-                        lifecycle->response_failure(store_capacity_failure());
-                    }
+                    commit_stored_response(openai_responses_store_, std::move(stream->storage), id,
+                                           finished->response.body,
+                                           std::move(finished->response.output_history),
+                                           stream->prepared.preserve_thinking);
                 } catch (const ApiException& exception) {
                     const ApiError error = responses_error(exception.error());
                     lifecycle->response_failure(
@@ -551,16 +527,17 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
 }
 
 void HttpServer::handle_response_input_tokens(const httplib::Request& req, httplib::Response& res) {
+    const auto defaults = defaults_.load();
     try {
-        const RequestLimits limits = request_limits(options_);
+        const RequestLimits limits = request_limits(*defaults);
         OpenAIResponsesPromptRequest request =
             parse_openai_responses_input_tokens_request(parse_json_body(req), limits);
         const ModelRegistry::Lease lease = lease_model(request.model, req);
         OpenAIResponsesResolvedPrompt resolved =
             resolve_openai_responses_prompt(request, openai_responses_store_, std::nullopt, false);
         const int tokens = lease.service().count_prompt_tokens(
-            resolved.generation, [&req] { return client_disconnected(req); });
-        res.set_content(make_openai_response_input_tokens_body(tokens), kJsonType);
+            resolved.generation, [&req] { return client_disconnected(req); }, defaults.get());
+        res.set_content(make_openai_response_input_tokens_body(tokens), "application/json");
     } catch (const ApiException& exception) {
         write_openai_error(res, responses_error(exception.error()));
     } catch (const std::exception& exception) {
@@ -584,7 +561,7 @@ void HttpServer::handle_response_get(const httplib::Request& req, httplib::Respo
         write_openai_error(res, response_not_found(id));
         return;
     }
-    res.set_content(dump_response(stored->response), kJsonType);
+    res.set_content(stored->response.dump(), "application/json");
 }
 
 void HttpServer::handle_response_delete(const httplib::Request& req, httplib::Response& res) {
@@ -594,7 +571,7 @@ void HttpServer::handle_response_delete(const httplib::Request& req, httplib::Re
         return;
     }
     res.set_content(Json{{"id", id}, {"object", "response.deleted"}, {"deleted", true}}.dump(),
-                    kJsonType);
+                    "application/json");
 }
 
 void HttpServer::handle_response_input_items(const httplib::Request& req, httplib::Response& res) {
@@ -605,13 +582,13 @@ void HttpServer::handle_response_input_items(const httplib::Request& req, httpli
         return;
     }
     try {
-        res.set_content(dump_response(paginated_input_items(req, stored->input_items)), kJsonType);
+        res.set_content(paginated_input_items(req, stored->input_items).dump(), "application/json");
     } catch (const ApiException& exception) { write_openai_error(res, exception.error()); }
 }
 
 void HttpServer::handle_response_cancel(const httplib::Request& req, httplib::Response& res) {
     const std::string id = path_response_id(req);
-    if (!openai_responses_store_.peek(id)) {
+    if (!openai_responses_store_.get(id)) {
         write_openai_error(res, response_not_found(id));
         return;
     }

@@ -542,7 +542,7 @@ std::string make_decide_stats_response(const DecideStatsSnapshot& stats) {
 
 void HttpServer::handle_decide_stats(httplib::Response& res) const {
     res.set_header("Cache-Control", "no-store");
-    res.set_content(make_decide_stats_response(decide_stats_.snapshot()), kJsonType);
+    res.set_content(make_decide_stats_response(decide_stats_.snapshot()), "application/json");
 }
 
 void HttpServer::handle_decide(const httplib::Request& req, httplib::Response& res) {
@@ -570,7 +570,7 @@ void HttpServer::handle_decide(const httplib::Request& req, httplib::Response& r
                 }
             },
             decide_stats_);
-        res.set_content(make_decide_response(batch, answers), kJsonType);
+        res.set_content(make_decide_response(batch, answers), "application/json");
     } catch (const ApiException& exception) {
         write_openai_error(res, exception.error());
     } catch (const std::exception& exception) {

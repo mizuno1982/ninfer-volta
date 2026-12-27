@@ -243,7 +243,6 @@ std::string serve_usage_text(const char* argv0) {
            "                                256 more)\n" +
            std::string(ninfer::product::kPrefillTailHelp) +
            std::string(ninfer::product::kIq1mExpertsHelp) +
-           std::string(ninfer::product::kBosExpertGuardHelp) +
            "  --decode-rounds-per-prefill N decode rounds after each prefill chunk while\n"
            "                                others generate (0: chunk / 64; 1 alternates)\n"
            "  --peer-prefill-span-chunks N  Qwen4Exp: cap a prefill span at N chunks\n"
@@ -325,9 +324,8 @@ std::string serve_usage_text(const char* argv0) {
            "                                prefill speedup for a small perplexity cost;\n"
            "                                wants a larger --prefill-chunk\n"
            "  --no-prefill-cublas-projections\n"
-           "                                with --prefill-cublas or, on Muse Glimmer,\n"
-           "                                --fast-prefill, keep the attention and GDN\n"
-           "                                input projections off that route\n"
+           "                                with --prefill-cublas, keep the attention and\n"
+           "                                GDN input projections off that route\n"
            "  --no-prefill-a8               prefill every projection on the A16 routes\n"
            "                                instead of the integer-activation ones\n"
            "  --fp8-fuse-rmsnorm            fuse attention and MLP norms with FP8 A8 quantization\n"
@@ -341,21 +339,13 @@ std::string serve_usage_text(const char* argv0) {
            "  --nvfp4-w4a16                 native-FP4 cards: NVFP4 weights on the A16\n"
            "                                routes instead of W4A4 (GGUF NVFP4 experts:\n"
            "                                int8 activations)\n"
-           "  --int4-w4a8                   packed INT4 weights (Muse Glimmer INT4): INT8\n"
-           "                                activations, one scale a token, as the release was\n"
-           "                                trained; default BF16\n"
            "  --fast-prefill                lossy prompt routes past the defaults (Qwen3.5\n"
-           "                                core, and Muse Glimmer NVFP4 on Turing and Ampere:\n"
-           "                                --prefill-cublas; Muse on Ada: the int8 tensor\n"
-           "                                cores. Mistral 5: Q8 dense products\n"
+           "                                core: --prefill-cublas. Mistral 5: Q8 dense products\n"
            "                                except on Volta, Turing, A100-class and RTX A6000.\n"
-           "                                Experts: E4M3 on Ada and Blackwell, int8 on Ampere).\n"
+           "                                Experts: E4M3 on Ada and Blackwell, int8 on Ampere.\n"
+           "                                Muse Glimmer on Ada: int8 for NVFP4 blocks).\n"
            "                                Decode keeps its usual routes. Off by\n"
            "                                default\n"
-           "  --gguf-shared-scales          lossy: round the activations of GGUF weights' matrix\n"
-           "                                products with one scale per 128 values instead of\n"
-           "                                one per 32 (faster prompts on Turing and newer).\n"
-           "                                Off by default\n"
            "  --mlp-a8-decode               integer-activation MLP gate_up at decode and\n"
            "                                verify widths\n"
            "  --lm-head-q4 | --lm-head-q6   store the output head as Q4 or Q6 while loading\n"
@@ -383,9 +373,8 @@ std::string serve_usage_text(const char* argv0) {
            "                                memory, committing arenas at startup\n"
            "\n"
            "ROUTER (several models, llama.cpp-compatible; give no artifact path)\n"
-           "  --models-dir DIR              serve every model in DIR (and each subdirectory\n"
-           "                                holding one) by its file or directory name, with\n"
-           "                                the n-gram table beside it\n"
+           "  --models-dir DIR              serve every .ninfer in DIR (and each subdirectory\n"
+           "                                holding one) by its file or directory name\n"
            "  --models-preset FILE          INI presets: [id] sections with model = PATH and\n"
            "                                options without dashes; [*] applies to all\n"
            "  --models-max N                models loaded at once (default 1, 0 = no limit);\n"
@@ -573,10 +562,9 @@ std::string serve_usage_text(const char* argv0) {
            "  --cache-taps-per-request N    hybrid: new prefill snapshots per request\n"
            "                                (default 8; 2 without a Host tier)\n"
            "  --cache-tap-ladder N          hybrid: ladder base in tokens for history\n"
-           "                                snapshots (default 4096; max(4096, 2x N) with\n"
-           "                                --prefill-chunk N)\n"
+           "                                snapshots (default max(4096, 2x prefill chunk))\n"
            "  --cache-tap-min-gap N         hybrid: minimum tokens between ladder snapshots\n"
-           "                                (default 1024; max(1024, N) with --prefill-chunk N)\n"
+           "                                (default max(1024, prefill chunk))\n"
            "  --prefix-cache-file PATH      hybrid: restore the Host tier from PATH at\n"
            "                                startup when this binary wrote it for the same\n"
            "                                artifact and KV format, and save it there when\n"
@@ -587,26 +575,20 @@ std::string serve_usage_text(const char* argv0) {
            "\n"
            "SPECULATIVE DECODING\n"
            "  --spec none|mtp|dmtp|dflash|dflash2|dspark|dspine\n"
-           "                                speculative decoding backend (default, where the\n"
-           "                                artifact has the drafter: dflash2 with 4 drafts\n"
-           "                                for Flash-Next with host experts, or with device\n"
-           "                                experts and one slot; mtp with 3 for those over\n"
-           "                                pipeline stages or with only the MTP block, and\n"
-           "                                for Edge0 with host experts or, with one slot,\n"
-           "                                device experts or disk experts on a GPU of 40 GiB\n"
-           "                                or more; mtp with 6 for Qwen4-35B-A3B and Gemma 4\n"
-           "                                26B-A4B; with one slot mtp or dspark with 7 for\n"
-           "                                Gemma 4 31B (3 on Volta and Turing) and mtp\n"
-           "                                with 2 for Mistral 5 Nano; dspark with 3 adapting\n"
-           "                                for Inkling 2, with device experts up to 8 slots;\n"
-           "                                dspark for DeepSeek-V4.1 up to 2 slots; dflash2\n"
-           "                                for Muse Glimmer with its drafter up to 8 slots\n"
-           "                                (7 drafts on Volta and newer GPUs, 4 where one is\n"
-           "                                older; with GGUF blocks 1..15 adapting on a single\n"
-           "                                Ampere or newer GPU, 3 on a single older one, 4 on\n"
-           "                                several); on Volta and newer GPUs dflash2 or mtp\n"
-           "                                for Qwen3.8-27B and mtp for Qwen3.6-35B-A3B, 1..3\n"
-           "                                adapting with 2 to 8 slots),\n"
+           "                                speculative decoding backend (default: dflash2\n"
+           "                                with 4 drafts for Flash-Next host experts on one\n"
+           "                                device whose artifact has that drafter, mtp with\n"
+           "                                3 for those over pipeline stages or with only the\n"
+           "                                MTP block, for Edge0 device experts serving one\n"
+           "                                request at a time and for Gemma 4 host or disk\n"
+           "                                experts whose artifact has the drafter, dspark\n"
+           "                                with 3 adapting for Inkling 2 serving one\n"
+           "                                request at a time whose artifact has its\n"
+           "                                drafter, dflash2 for Muse Glimmer with its\n"
+           "                                drafter up to 2 slots (7 drafts for one slot\n"
+           "                                on a single Volta or newer GPU, or 1..15\n"
+           "                                adapting with GGUF blocks on Ampere and newer\n"
+           "                                and 3 on an older card; 4 otherwise),\n"
            "                                else none; dspark: the release's\n"
            "                                DSpark drafter\n"
            "                                (DeepSeek-V4.1, Inkling 2); dflash2 on Inkling 2:\n"
@@ -625,9 +607,6 @@ std::string serve_usage_text(const char* argv0) {
            "                                Inkling 2; Gemma 4 dflash and dspark: 1..7;\n"
            "                                dspine: up to its block less one, 7 for Gemma 4,\n"
            "                                Flint and DeepSeek-V4.1)\n"
-           "  --batch-draft-tokens A,B,...  Muse DFlash2: the most drafts a request in a round of\n"
-           "                                two requests, of three and so on, the last for more\n"
-           "                                (0..15; --draft-tokens by default)\n"
            "  --draft-tree N                Muse DFlash2: 1..31 nodes (one slot, F16 KV, greedy)\n"
            "  --draft-gemv-order            Muse DFlash2: keep single-token NVFP4 sums during\n"
            "                                verification (one GPU and slot, F16 KV, slower)\n"
@@ -644,14 +623,11 @@ std::string serve_usage_text(const char* argv0) {
            "                                draft at or below P. Default 0 with --spec, 0.5\n"
            "                                for automatic Flash-Next MTP, Inkling 2 DSpark\n"
            "                                and Nano MTP with RAM or disk experts\n"
-           "                                (0.8 on Turing), 0.7 for automatic DFlash2 and\n"
-           "                                the seven drafts of Gemma 4 31B, 0.9\n"
+           "                                (0.8 on Turing), 0.7 for automatic DFlash2, 0.9\n"
            "                                for automatic MTP of six drafts (Qwen4-35B-A3B,\n"
            "                                Gemma 4 26B-A4B).\n"
            "  --draft-confidence C          dspark: verify drafts while their confidence is\n"
-           "                                at least C, 0..1 (default 0.5, or 0.7 with disk\n"
-           "                                experts mostly outside the GPU cache; 0 keeps\n"
-           "                                every draft)\n"
+           "                                at least C, 0..1 (default 0.5; 0 keeps every draft)\n"
            "  --draft-experts N             dspark: each drafter block keeps its N most routed\n"
            "                                experts on the GPU, 3..128 (0 keeps all; default 64\n"
            "                                with the STQ drafter and host or disk experts,\n"
@@ -691,11 +667,9 @@ std::string serve_usage_text(const char* argv0) {
            "                                followed is proposed, alone (Flint, Hy4-Flash,\n"
            "                                DeepSeek-V4.1, Inkling 2, Mistral 5 Nano) or\n"
            "                                where the drafter's proposal would be (default\n"
-           "                                0: off; without --spec 8 on Flint, beside the\n"
+           "                                0: off; without --spec 8 on Flint and beside the\n"
            "                                MTP of Qwen4-35B-A3B, Gemma 4 26B-A4B and\n"
-           "                                Mistral 5 Nano, beside Muse Glimmer's DFlash2\n"
-           "                                and, for table rows alone, Inkling 2's DSpark and\n"
-           "                                Flash-Next's drafters)\n"
+           "                                Mistral 5 Nano)\n"
            "  --lookup-draft-tokens N       drafts a context lookup proposes a round, apart\n"
            "                                from --draft-tokens: 1..63 on Flash-Next's family\n"
            "                                (past 15 with device-resident GGUF experts on\n"
@@ -703,9 +677,7 @@ std::string serve_usage_text(const char* argv0) {
            "                                sealed KV, above 15 may extend DFlash2), 1..7\n"
            "                                on other families\n"
            "                                (default 31 on a wide route, 7 elsewhere, 3 on\n"
-           "                                Inkling 2, DeepSeek-V4.1 and Hy4-Flash; for the\n"
-           "                                next rows of a table 31 on Muse Glimmer, 7 on\n"
-           "                                those three)\n"
+           "                                Inkling 2, DeepSeek-V4.1 and Hy4-Flash)\n"
            "\n"
            "VISION (off by default)\n"
            "  --vision                      accept images and video and load the Vision GPU\n"
@@ -793,8 +765,6 @@ std::string serve_usage_text(const char* argv0) {
            "\n"
            "STEERING (a request's \"lora\": [{\"id\": N, \"scale\": S}] sets its scales)\n" +
            std::string(product::kSteeringHelp) +
-           "  Send \"lora\": [] to disable all adapters for one request. The X-NInfer-LoRA\n"
-           "  response header lists the active adapters and their scales.\n"
            "\n"
            "API BEHAVIOR\n"
            "  --structured-output           enforce response formats (JSON, JSON Schema,\n"
@@ -821,9 +791,8 @@ std::string serve_usage_text(const char* argv0) {
            "                                does; needs thinking disabled\n"
            "  --lenient-assistant-history   accept Responses assistant text or reasoning\n"
            "                                after calls and render it before the calls.\n"
-           "                                Retain a summary or another server's\n"
-           "                                encrypted_content without raw reasoning_text\n"
-           "                                as input metadata only\n"
+           "                                Retain summary or encrypted_content without\n"
+           "                                raw reasoning_text as input metadata only\n"
            "  --lenient-image-detail        read an OpenAI image detail other than auto, low\n"
            "                                or high as auto instead of refusing the request\n"
            "  --usage-chunk-choice          give the streamed usage chunk a zero-delta\n"
@@ -1646,11 +1615,6 @@ ServeOptions parse_serve_arguments(bool artifact_given, const std::vector<std::s
                 parse_nonnegative_int(require_value("--draft-tokens"), "draft-tokens"));
             continue;
         }
-        if (arg == "--batch-draft-tokens") {
-            options.speculative.batch_draft_tokens =
-                product::parse_batch_draft_tokens(require_value("--batch-draft-tokens"));
-            continue;
-        }
         if (arg == "--draft-tree") {
             options.speculative.draft_tree = static_cast<std::uint32_t>(
                 parse_nonnegative_int(require_value("--draft-tree"), "draft-tree"));
@@ -2038,15 +2002,8 @@ ServeOptions parse_serve_arguments(bool artifact_given, const std::vector<std::s
         if (product::switch_option(arg, "nvfp4-w4a16", [&](bool on) { options.nvfp4_w4a16 = on; })) {
             continue;
         }
-        if (product::switch_option(arg, "int4-w4a8", [&](bool on) { options.int4_w4a8 = on; })) {
-            continue;
-        }
         if (product::switch_option(arg, "fast-prefill",
                                    [&](bool on) { options.fast_prefill = on; })) {
-            continue;
-        }
-        if (product::switch_option(arg, "gguf-shared-scales",
-                                   [&](bool on) { options.gguf_shared_scales = on; })) {
             continue;
         }
         if (arg == "--lookup-ngram") {

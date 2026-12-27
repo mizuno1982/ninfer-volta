@@ -157,7 +157,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
     // eight rows, the anchor and seven drafts. Three by default: a round's every visit
     // verifies each row, and seven drafts decoded slower than three where a match proposed text
     // the output did not repeat.
-    const runtime::LookupWidths lookups = runtime::lookup_widths(
+    const std::uint32_t lookup_drafts = runtime::lookup_round_width(
         speculative, 7, SpeculativeOptions::kNarrowLookupDraftTokens, "Inkling 2");
     if (dspine && (speculative.draft_tokens == 0 || speculative.draft_tokens > 7)) {
         throw std::invalid_argument("Inkling 2 verifies 1 to 7 drafts a round (--draft-tokens)");
@@ -223,7 +223,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                                     .experts           = options.expert_residency,
                                     .expert_host_bytes = options.hybrid_experts.host_bytes,
                                     .expert_locked_bytes = options.hybrid_experts.locked_bytes,
-                                    .expert_pinning = models::expert_pinning(options),
+                                    .expert_pinning = {hybrid.routing_profile, options.expert_cache_bytes},
                                     .vision            = vision,
                                     .dspark   = dspark,
                                     .dflash2  = dflash2};
@@ -235,8 +235,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
         load.expert_split = options.tensor_split;
         if (load.expert_split.empty()) {
             load.expert_split = models::inkling2::default_expert_split(
-                reader, load, rank_free_bytes(device), rank_copy_bandwidth(device),
-                options.first_device_reserve_bytes);
+                reader, rank_free_bytes(device), rank_copy_bandwidth(device), load.dspine);
         }
         if (hot) {
             const auto config = models::inkling2::parse_text_config(
@@ -283,7 +282,6 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                                  .media_live_bytes         = options.media_live_bytes,
                                  .media_preprocess_threads = options.media_preprocess_threads,
                                  .vision_max_merged_tokens = options.vision_max_merged_tokens,
-                                 .thinking_budget_message  = options.thinking_budget_message,
                                  .steering                 = directions ? steering : nullptr}),
         .executor = nullptr,
         .capacity = options.max_context});
@@ -311,12 +309,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
             ? model->config().num_passes - 2
             : 0;
     executor.draft_tokens  = dspine ? speculative.draft_tokens : 0;
-    executor.lookup_tokens = lookups.rows;
-    // Several requests verify their drafts in one pass while its rows are few; the Engine plans how
-    // many each request's drafts are worth.
-    executor.shared_rows    = executor.sequences > 1 && (dspine || block || lookups.rows != 0)
-                                  ? models::inkling2::Executor::kMaxSharedRows
-                                  : 0;
+    executor.lookup_tokens = lookup_drafts;
     executor.dspine        = dspine;
     executor.dspark        = dspark;
     executor.dflash2       = dflash2;
@@ -507,16 +500,11 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                            double(memory.vision_encode_bytes) / 1048576.0, vision_budget);
     }
     instance->record_profile = hybrid.record_profile;
-    if (lookups.copies != 0) {
+    if (lookup_drafts != 0) {
         publish_diagnostic(options.diagnostic_observer, DiagnosticLevel::Info,
                            "Inkling 2: context-lookup speculative decoding, %u-token match, up to %u "
-                           "drafts a round for a copy and %u for a table's rows",
-                           speculative.lookup_ngram, lookups.copies, lookups.rows);
-    } else if (lookups.rows != 0) {
-        publish_diagnostic(options.diagnostic_observer, DiagnosticLevel::Info,
-                           "Inkling 2: speculative decoding of a table's rows, up to %u drafts a "
-                           "round",
-                           lookups.rows);
+                           "drafts a round",
+                           speculative.lookup_ngram, lookup_drafts);
     }
     if (dspine) {
         const auto& drafter = *model->dspine();
@@ -524,9 +512,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                            "Inkling 2: DSpine drafter %s, up to %u drafts a round%s, ring of %u "
                            "positions; weights %.0f MiB, ring, table and workspace %.0f MiB",
                            drafter.name().c_str(), speculative.draft_tokens,
-                           lookups.copies != 0 ? " where no context lookup matches"
-                           : lookups.rows != 0 ? " outside a table's rows"
-                                               : "",
+                           lookup_drafts != 0 ? " where no context lookup matches" : "",
                            models::dspine::ring_capacity(drafter.config(), options.max_context),
                            double(drafter.device_bytes()) / 1048576.0,
                            double(instance->executor->memory().drafter_bytes) / 1048576.0);
@@ -547,9 +533,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                            dc.num_hidden_layers, dc.block_size,
                            speculative.draft_tokens != 0 ? speculative.draft_tokens
                                                          : dc.block_size - 1,
-                           lookups.copies != 0 ? " where no context lookup matches"
-                           : lookups.rows != 0 ? " outside a table's rows"
-                                               : "",
+                           lookup_drafts != 0 ? " where no context lookup matches" : "",
                            dc.sliding_window,
                            double(instance->executor->memory().drafter_bytes) / 1048576.0);
     }
@@ -561,9 +545,7 @@ ConstructedInkling2 construct_inkling2(const EngineOptions& options, DeviceConte
                            dc.num_hidden_layers, dc.block_size,
                            speculative.draft_tokens != 0 ? speculative.draft_tokens
                                                          : dc.block_size - 1,
-                           lookups.copies != 0 ? " where no context lookup matches"
-                           : lookups.rows != 0 ? " outside a table's rows"
-                                               : "",
+                           lookup_drafts != 0 ? " where no context lookup matches" : "",
                            double(instance->executor->memory().drafter_bytes) / 1048576.0);
     }
     ConstructedInkling2 out;
@@ -746,10 +728,6 @@ struct Inkling2Core::Request {
     SpeculativeStats speculative; // an Engine with --lookup-ngram only
     // With --adaptive-mtp: how far its block drafter's drafts survive, position by position.
     runtime::MtpAdaptiveSignal block_signal;
-    // How its drafts and its context lookups fare in rounds shared with others
-    // (SharedRoundPlanner), and the drafts of this round expected to survive.
-    runtime::DraftYield draft_yield, lookup_yield;
-    float predicted_drafts = 0.0F;
 };
 
 struct Inkling2Core::Impl {
@@ -799,15 +777,12 @@ struct Inkling2Core::Impl {
     const std::uint32_t lookup_ngram; // --lookup-ngram: tokens a context lookup matches; 0 is off
     // A context lookup's drafts a round (--lookup-draft-tokens), and a DSpine drafter's
     // (--draft-tokens); a block drafter's are block_drafts.
-    // A context lookup's drafts a round: the most, which a table's rows take, and a copy's.
-    const std::uint32_t lookup_drafts, copy_drafts, spine_drafts;
+    const std::uint32_t lookup_drafts, spine_drafts;
     const bool dspine;                // --spec dspine: the drafter proposes where no lookup does
     const SpeculativeBackend backend; // --spec
     // --spec dspark or dflash2: the drafts the block drafter proposes a round where no lookup does
     // (0 is off), and its block's positions.
     const std::uint32_t block_drafts, block_width;
-    // Rows a round of several requests may verify, anchors included, which shared_plan spends.
-    const std::uint32_t shared_rows;
     // --draft-min-p: a drafter's round verifies through its first draft at or below this
     // probability.
     const float draft_floor;
@@ -820,8 +795,6 @@ struct Inkling2Core::Impl {
     // run, and the request it times.
     std::optional<runtime::SpeculationGate> block_gate;
     std::uint64_t block_gate_cohort = 0;
-    // The drafts each request verifies in a round of several.
-    runtime::SharedRoundPlanner shared_plan;
     const DiagnosticObserver diagnostics;
 
     mutable std::mutex queue_mutex;
@@ -859,11 +832,6 @@ struct Inkling2Core::Impl {
     std::filesystem::path cache_file;
     std::string cache_identity;
     PrefixCacheSaveControl cache_save;
-    // The most requests that share a round of drafts: with more, DSpark's pass and a wider
-    // verification cost more than their drafts give. Four and five clients that chat decoded 226
-    // and 253 tok/s in rounds the gate tried against 237 and 264 without drafts on an RTX PRO 4000
-    // Blackwell, 276 and 305 against 285 and 318 on an RTX 3090.
-    static constexpr std::size_t kMostShared = 3;
     // An image holds the sliding rings whatever its length (53 MiB in F16), which copy back in a
     // few milliseconds against about 0.2 ms of prefill per token: the bound is the budget. A
     // conversation's prefixes are many and keep 1024 tokens or more; a shared prefix, which many
@@ -913,8 +881,6 @@ struct Inkling2Core::Impl {
           reuse_prefixes(i.executor->options().checkpoints), drafts(i.executor->verify_tokens()),
           lookup_ngram(options.speculative.lookup_ngram),
           lookup_drafts(i.executor->options().lookup_tokens),
-          copy_drafts(runtime::copy_drafts(options.speculative, lookup_drafts,
-                                           SpeculativeOptions::kNarrowLookupDraftTokens)),
           spine_drafts(i.executor->options().dspine ? i.executor->draft_tokens() : 0U),
           dspine(options.speculative.backend == SpeculativeBackend::DSpine),
           backend(options.speculative.backend),
@@ -922,7 +888,6 @@ struct Inkling2Core::Impl {
                        : options.speculative.draft_tokens != 0 ? options.speculative.draft_tokens
                                                                : i.executor->block_drafts()),
           block_width(i.executor->block_drafts() + 1),
-          shared_rows(i.executor->options().shared_rows),
           draft_floor(options.speculative.draft_min_p.value_or(0.0F)),
           diagnostics(options.diagnostic_observer), slots(i.executor->options().sequences),
           decode_rounds_per_prefill(
@@ -931,13 +896,9 @@ struct Inkling2Core::Impl {
                   : std::max<std::uint32_t>(1, i.executor->options().prefill_chunk / 64)) {
         if (block_drafts != 0 && options.speculative.mtp_policy == MtpDraftPolicy::Adaptive) {
             block_controller.emplace();
-            block_controller->reset(block_drafts);
+            block_controller->reset(block_drafts, 1);
             block_gate.emplace();
         }
-        for (const auto& [rows, round_seconds] : i.executor->shared_round_seconds()) {
-            shared_plan.seed(rows, round_seconds);
-        }
-        if (shared_rows != 0) { shared_plan.limit(shared_rows); }
         if (reuse_prefixes) {
             // The host tier's budget, sized here once the weights are loaded when it is
             // automatic, and pinned now in whole pages.
@@ -964,7 +925,7 @@ struct Inkling2Core::Impl {
                          : std::string()),
                 cache.host_cache_sharing.value());
             store.configure(
-                context_image_store_options(cache, budget, budget, profile, device, diagnostics,
+                context_image_store_options(cache, budget, budget, profile, device,
                                             [executor](std::uint32_t position) {
                                                 return executor->image_stable_bytes(position);
                                             }),
@@ -1160,18 +1121,11 @@ struct Inkling2Core::Impl {
         const auto& executor = *instance.executor;
         const std::uint32_t at    = executor.position(r.slot);
         const std::uint32_t ahead = std::max<std::uint32_t>(
-            (r.words_fed ? held_drafts() : drafts) + 1, static_cast<std::uint32_t>(r.feed.size()));
+            drafts + 1, static_cast<std::uint32_t>(r.feed.size()));
         const auto from =
             r.words_fed ? static_cast<std::uint32_t>(*r.words_fed) : at;
         r.output.allow_bad_words_rewind(from <= at &&
                                         at + ahead - from <= executor.rewind_reach(r.slot, from));
-    }
-
-    // The most drafts a round takes while a banned word may be under way: a table's rows then
-    // take no more than the drafter and a copy do, since a wider round could move the word's first
-    // token out of reach.
-    [[nodiscard]] std::uint32_t held_drafts() const noexcept {
-        return std::max({copy_drafts, spine_drafts, block_drafts});
     }
 
     // After a structured request's accepted tokens: one that decodes plainly starts its next mask
@@ -1327,15 +1281,13 @@ struct Inkling2Core::Impl {
             ++(slot.request->decoding ? decoding : prefilling);
         }
         const std::uint64_t kv_tokens = device_kv_tokens(*this);
-        const std::uint32_t kv_pages  = device_kv_pages(*this);
         std::lock_guard lock(queue_mutex);
         std::lock_guard stats_lock(stats_mutex);
         stats.waiting_requests      = static_cast<std::uint32_t>(pending.size());
         stats.running_requests      = running;
         stats.prefilling_requests   = prefilling;
         stats.decode_ready_requests = decoding;
-        stats.device_kv_occupied_tokens     = kv_tokens;
-        stats.device_main_kv_occupied_pages = kv_pages;
+        stats.device_kv_occupied_tokens = kv_tokens;
     }
 
     // Drops every stored image of a prefix of the request's prompt.
@@ -1584,13 +1536,12 @@ struct Inkling2Core::Impl {
         }
     }
 
-    // The store's identity of sequence `s`'s state: the LoRA scales it was computed with.
+    // Loads the stored image of `tokens` and `media` into sequence `s`; false when the store no
+    // longer holds it.
     [[nodiscard]] ContextImageIdentity state_identity(std::uint32_t s, std::nullptr_t) const {
         return instance.executor->lora_key(s);
     }
 
-    // Loads the stored image of `tokens` and `media` into sequence `s`; false when the store no
-    // longer holds it.
     bool restore_stored(std::uint32_t s, const std::vector<TokenId>& tokens,
                         const std::vector<MediaMark>& media, const ContextImageIdentity& identity) {
         auto& executor   = *instance.executor;
@@ -1787,17 +1738,9 @@ struct Inkling2Core::Impl {
                 std::vector<TokenId> tokens  = store.images()[image].tokens;
                 std::vector<MediaMark> media = store.images()[image].media;
                 const PrefixReusePath path   = store.images()[image].path;
-                // What the sequence held is saved only where the chosen image stays; the save may
-                // move it: restore_stored finds it again.
-                const auto guard = store.protect(image);
                 retire(s);
-                bool restored = false;
-                try {
-                    restored = restore_stored(s, tokens, media, r.lora_key);
-                } catch (const RequestError&) {
-                    forget(slot);
-                } // the prompt computes from its start
-                if (restored) {
+                // Retiring may have dropped or moved the image: restore_stored finds it again.
+                if (restore_stored(s, tokens, media, r.lora_key)) {
                     slot.fed   = std::move(tokens);
                     slot.media = std::move(media);
                     slot.anchor.clear();
@@ -2942,8 +2885,7 @@ struct Inkling2Core::Impl {
         r.feed.assign(1, tokens[accepted > 0 ? accepted - 1 : 0]);
         if (decision.continuation == ContinuationAction::ApplyTargetControl) {
             // A reached thinking budget or the loop guard's conclusion closes Inkling's thinking
-            // block: append the control span (<guidance><|end_message|><|message_model|>) to the
-            // next step's feed.
+            // block: append the control span (<guidance><|end_message|>) to the next step's feed.
             const auto pending_control = r.output.pending_control_tokens();
             const std::vector<TokenId> control(pending_control.begin(), pending_control.end());
             const OutputDecision forced = r.output.preview_control(control, r.budget->remaining());
@@ -2985,6 +2927,17 @@ struct Inkling2Core::Impl {
                1099511628211ULL;
     }
 
+    // The drafts a round takes, of a proposer that drafts up to `widest`, while `decoding` requests
+    // decode at once. Each verified row routes to its own experts, so the rows a round adds cost
+    // more as requests join; Gemma 4's measurement of this on an RTX 3090 (two requests gain with
+    // one draft each and lose with three, four lose with one) sets the same bounds here.
+    // A block drafter drafts for one request at a time, and its Engine speculates then only.
+    [[nodiscard]] std::uint32_t round_drafts(std::size_t decoding,
+                                             std::uint32_t widest) const noexcept {
+        if (block_drafts != 0) { return decoding == 1 ? widest : 0U; }
+        return decoding == 1 ? widest : decoding <= 3 ? std::min(widest, 1U) : 0U;
+    }
+
     // Context lookup (--lookup-ngram N): when the request's last N tokens, its anchor last, appeared
     // earlier in its sequence, up to `steps` tokens that followed then; verification keeps the
     // output exact. The count proposed, 0 without a match.
@@ -2992,19 +2945,16 @@ struct Inkling2Core::Impl {
         std::vector<TokenId>& ledger = slots[r.slot].fed;
         ledger.push_back(r.feed.front());
         const std::uint32_t found = runtime::lookup_draft(
-            ledger, lookup_ngram, std::min(steps, copy_drafts), out, slots[r.slot].lookup_cursor,
-            &r.lookup_index, {&instance.frontend.digit_tokens(), steps});
+            ledger, lookup_ngram, steps, out, slots[r.slot].lookup_cursor, &r.lookup_index);
         ledger.pop_back();
         return found;
     }
 
     // The drafter's proposals of `steps` drafts for each request of `rows` (DSpine's and DFlash2's
     // at once, DSpark's a block each, a block drafter's at most its drafts), each cut after its
-    // first draft at or below the floor, and in `confidence` the drafter's probability of each,
-    // `steps` a request.
-    std::vector<std::vector<TokenId>>
-    drafter_proposals(const std::vector<std::shared_ptr<Request>>& rows, std::uint32_t steps,
-                      std::vector<float>& confidence) {
+    // first draft at or below the floor.
+    std::vector<std::vector<TokenId>> drafter_proposals(
+        const std::vector<std::shared_ptr<Request>>& rows, std::uint32_t steps) {
         if (block_drafts != 0) { steps = std::min(steps, block_drafts); }
         std::vector<std::uint32_t> sequences;
         std::vector<std::int32_t> anchors;
@@ -3020,7 +2970,7 @@ struct Inkling2Core::Impl {
             lengths.push_back(static_cast<std::int32_t>(request->position));
         }
         std::vector<std::int32_t> drafted(rows.size() * steps);
-        confidence.assign(rows.size() * steps, 0.0F);
+        std::vector<float> confidence(rows.size() * steps);
         instance.executor->draft(sequences, anchors, steps, drafted, confidence, configs, lengths);
         NINFER_CUDA_STAGE("draft");
         std::vector<std::vector<TokenId>> out(rows.size());
@@ -3042,53 +2992,10 @@ struct Inkling2Core::Impl {
         return out;
     }
 
-    // Cuts the drafts of the requests that share a round to those worth their rows: the context
-    // lookups' `copied` of the requests `copying`, and the drafter's `drafted` of those `drafting`,
-    // `asked` a request with their `confidence`.
-    void plan_shared_round(const std::vector<std::shared_ptr<Request>>& copying,
-                           std::vector<std::vector<TokenId>>& copied,
-                           const std::vector<std::shared_ptr<Request>>& drafting,
-                           std::vector<std::vector<TokenId>>& drafted, std::uint32_t asked,
-                           const std::vector<float>& confidence) {
-        std::vector<runtime::SharedRoundPlanner::Row> rows;
-        // The correction takes a token of the output budget as well.
-        const auto within_budget = [](const Request& r, std::size_t ready) {
-            return static_cast<std::uint32_t>(std::min<std::uint64_t>(
-                ready, r.output.model_token_budget_remaining(r.budget->remaining()) - 1));
-        };
-        for (std::size_t j = 0; j < copying.size(); ++j) {
-            const Request& r = *copying[j];
-            rows.push_back({.yield  = r.lookup_yield.copy_yield(),
-                            .copied = within_budget(r, copied[j].size())});
-        }
-        for (std::size_t j = 0; j < drafting.size(); ++j) {
-            const Request& r = *drafting[j];
-            rows.push_back(
-                {.probabilities =
-                     std::span(confidence).subspan(j * asked, within_budget(r, drafted[j].size())),
-                 .yield = r.draft_yield.ratio()});
-        }
-        std::vector<std::uint32_t> extents(rows.size());
-        shared_plan.plan(rows, asked, extents);
-        for (std::size_t j = 0; j < rows.size(); ++j) {
-            const bool copy = j < copying.size();
-            Request& r      = copy ? *copying[j] : *drafting[j - copying.size()];
-            (copy ? copied[j] : drafted[j - copying.size()]).resize(extents[j]);
-            // A request whose drafts no longer pay a row learns nothing about them: every round
-            // that leaves them out brings them nearer to another try.
-            if (extents[j] == 0 && !copy) { r.draft_yield.skip(); }
-            if (extents[j] == 0 && rows[j].copied != 0) { r.lookup_yield.leave_out(); }
-            rows[j].yield      = 1.0F;
-            r.predicted_drafts = rows[j].expected(extents[j]);
-        }
-    }
-
     // One step of every decoding request. Those whose context or drafter proposes a continuation
     // run one speculative round together, the rest one batched decode step.
     void decode_step() {
         std::vector<std::shared_ptr<Request>> alone, batch, speculative, drafting;
-        // The requests of a planned round without a drafter whose lookup found nothing.
-        std::vector<std::shared_ptr<Request>> unmatched;
         std::vector<std::vector<TokenId>> proposals;
         // Which of the round's proposals came from a context lookup.
         std::vector<char> looked_up;
@@ -3096,20 +3003,10 @@ struct Inkling2Core::Impl {
         for (const Slot& slot : slots) {
             if (slot.request && slot.request->decoding) { ++decoding; }
         }
-        const bool planned = decoding > 1;
-        // The drafter's drafts a round, and a context lookup's; a request that gathers logprobs
-        // keeps its round at one width (speculative_round).
-        const bool uniform = std::any_of(slots.begin(), slots.end(), [](const Slot& slot) {
-            return slot.request && slot.request->decoding &&
-                   slot.request->options.execution.logprobs;
-        });
-        const auto most    = [&](std::uint32_t widest) {
-            return decoding > kMostShared
-                       ? 0U
-                       : runtime::shared_round_drafts(decoding, widest, shared_rows, {}, uniform);
-        };
-        const std::uint32_t steps        = most(block_drafts != 0 ? block_drafts : spine_drafts);
-        const std::uint32_t lookup_steps = most(lookup_drafts);
+        // The drafter's drafts a round, and a context lookup's.
+        const std::uint32_t steps =
+            round_drafts(decoding, block_drafts != 0 ? block_drafts : spine_drafts);
+        const std::uint32_t lookup_steps = round_drafts(decoding, lookup_drafts);
         std::vector<std::shared_ptr<Request>> deferred;
         // The lone request the speculation gate times this step, and its tokens before it.
         std::shared_ptr<Request> gated;
@@ -3132,17 +3029,10 @@ struct Inkling2Core::Impl {
                 continue;
             }
             if ((steps > 0 || lookup_steps > 0) && speculates(*request)) {
-                const std::uint32_t room = std::min<std::uint32_t>(
-                    request->words_fed ? std::min(lookup_steps, held_drafts()) : lookup_steps,
-                    max_context - request->position - 1);
+                const std::uint32_t room =
+                    std::min<std::uint32_t>(lookup_steps, max_context - request->position - 1);
                 std::vector<TokenId> proposal(room);
-                std::uint32_t found = room != 0 ? lookup(*request, room, proposal.data()) : 0;
-                // In a planned round the drafter takes the rows of a request whose lookups keep
-                // failing or pay no row, for a while (DraftYield::rests).
-                if (planned && found != 0 && steps > 0 && request->lookup_yield.rests()) {
-                    request->lookup_yield.rest();
-                    found = 0;
-                }
+                const std::uint32_t found = room != 0 ? lookup(*request, room, proposal.data()) : 0;
                 if (found != 0) {
                     proposal.resize(found);
                     proposals.push_back(std::move(proposal));
@@ -3168,23 +3058,8 @@ struct Inkling2Core::Impl {
                     drafting.push_back(request);
                     continue;
                 }
-                if (planned && steps == 0) {
-                    unmatched.push_back(request);
-                    continue;
-                }
             }
             batch.push_back(request);
-        }
-        // They verify their next token alone in the others' round, one pass for all of them, or
-        // decode plainly where no lookup found anything.
-        for (const auto& request : unmatched) {
-            if (speculative.empty()) {
-                batch.push_back(request);
-            } else {
-                proposals.emplace_back();
-                speculative.push_back(request);
-                looked_up.push_back(0);
-            }
         }
         if (alone.empty() && batch.empty() && speculative.empty() && drafting.empty() &&
             deferred.empty()) {
@@ -3217,17 +3092,9 @@ struct Inkling2Core::Impl {
         // its probe. It measures the rounds that verify all the drafts it picked.
         bool measured = false;
         block_round_width = 0;
-        // The plan that divides a shared round's rows also says how many drafts to ask for.
-        std::uint32_t width =
-            planned ? shared_plan.ask(speculative.size() + drafting.size(), drafting.size(), steps)
-                    : steps;
-        const std::size_t round_drafters = drafting.size();
-        double draft_seconds             = 0.0;
-        std::vector<std::vector<TokenId>> drafted;
-        std::vector<float> confidence;
         if (!drafting.empty()) {
-            if (block_controller && !planned && drafting.size() == 1 && batch.empty() &&
-                speculative.empty()) {
+            std::uint32_t width = steps;
+            if (block_controller && drafting.size() == 1 && batch.empty() && speculative.empty()) {
                 const Request& r     = *drafting.front();
                 const auto budget    = r.output.model_token_budget_remaining(r.budget->remaining());
                 const std::uint32_t room = static_cast<std::uint32_t>(std::min<std::uint64_t>(
@@ -3241,22 +3108,17 @@ struct Inkling2Core::Impl {
                     steps);
                 block_round_width = width;
             }
-            const auto drafter_start = Clock::now();
-            drafted                  = drafter_proposals(drafting, width, confidence);
-            draft_seconds            = seconds(drafter_start, Clock::now());
-        }
-        if (planned && !(speculative.empty() && drafting.empty())) {
-            plan_shared_round(speculative, proposals, drafting, drafted, width, confidence);
-        }
-        for (std::size_t j = 0; j < drafting.size(); ++j) {
-            if (drafted[j].empty() && !planned) {
-                batch.push_back(drafting[j]);
-                continue;
+            auto drafted = drafter_proposals(drafting, width);
+            for (std::size_t j = 0; j < drafting.size(); ++j) {
+                if (drafted[j].empty()) {
+                    batch.push_back(drafting[j]);
+                    continue;
+                }
+                measured = block_round_width != 0 && drafted[j].size() == width;
+                proposals.push_back(std::move(drafted[j]));
+                speculative.push_back(drafting[j]);
+                looked_up.push_back(0);
             }
-            measured = block_round_width != 0 && drafted[j].size() == width;
-            proposals.push_back(std::move(drafted[j]));
-            speculative.push_back(drafting[j]);
-            looked_up.push_back(0);
         }
         if (!deferred.empty()) { sample_deferred(deferred); }
         for (const auto& request : alone) {
@@ -3284,10 +3146,7 @@ struct Inkling2Core::Impl {
             } catch (...) { fail(request, std::current_exception()); }
         }
         if (!batch.empty()) { plain_step(batch); }
-        std::uint32_t verified = 0;
-        if (!speculative.empty()) {
-            verified = speculative_round(speculative, proposals, looked_up);
-        }
+        if (!speculative.empty()) { speculative_round(speculative, proposals, looked_up); }
         if (measured && batch.empty() && deferred.empty() && alone.empty()) {
             block_controller->observe_execution(1, block_round_width, seconds(start, Clock::now()));
         }
@@ -3301,11 +3160,6 @@ struct Inkling2Core::Impl {
                 seconds(start, Clock::now()));
         }
         const double step_seconds = seconds(start, Clock::now());
-        // The plan times rounds alone: a step that ran nothing else.
-        if (planned && !speculative.empty() && alone.empty() && batch.empty() && deferred.empty()) {
-            shared_plan.observe(proposals.size(), round_drafters, width, draft_seconds, verified,
-                                step_seconds - draft_seconds);
-        }
         if (batch_gated) {
             std::size_t tokens = 0;
             for (const auto& [request, before] : gated_from) {
@@ -3425,13 +3279,13 @@ struct Inkling2Core::Impl {
     }
 
     // One round of each request: the target verifies the anchor and its context's proposal at once,
-    // the acceptance licenses a run of tokens on the device (the accepted drafts and a correction
-    // or bonus, each the target's own keyed draw, so the output is what plain decoding samples),
-    // the output policy takes what it accepts of the run, and the executor commits the tokens fed
-    // up to the last of them. Returns the rows verified.
-    std::uint32_t speculative_round(const std::vector<std::shared_ptr<Request>>& batch,
-                                    const std::vector<std::vector<TokenId>>& proposals,
-                                    const std::vector<char>& looked_up) {
+    // the acceptance licenses a run of tokens on the device (the accepted drafts and a correction or
+    // bonus, each the target's own keyed draw, so the output is what plain decoding samples), the
+    // output policy takes what it accepts of the run, and the executor commits the tokens fed up to
+    // the last of them.
+    void speculative_round(const std::vector<std::shared_ptr<Request>>& batch,
+                           const std::vector<std::vector<TokenId>>& proposals,
+                           const std::vector<char>& looked_up) {
         auto& executor      = *instance.executor;
         const std::size_t b = batch.size();
         std::vector<std::uint32_t> sequences;
@@ -3455,19 +3309,6 @@ struct Inkling2Core::Impl {
             draft_extents[j] =
                 static_cast<std::uint32_t>(std::min<std::size_t>(draft_extents[j], remaining - 1));
         }
-        // The rows are packed at their own widths, no row verifying columns it cannot take; a row
-        // that gathers logprobs keeps every row at the round's width, the layout their gather
-        // reads, and the round to the width that every row's context has room for.
-        const bool packed = std::none_of(batch.begin(), batch.end(), [](const auto& request) {
-            return request->options.execution.logprobs;
-        });
-        if (!packed) {
-            std::uint32_t room = max_context;
-            for (const auto& request : batch) {
-                room = std::min(room, max_context - request->position - 1);
-            }
-            for (std::uint32_t& extent : draft_extents) { extent = std::min(extent, room); }
-        }
         const std::size_t k = std::max<std::size_t>(
             1, *std::max_element(draft_extents.begin(), draft_extents.end()));
         const std::size_t w = k + 1;
@@ -3478,6 +3319,11 @@ struct Inkling2Core::Impl {
             proposed.insert(proposed.end(), all_drafts.begin() + std::ptrdiff_t(j * drafts),
                             all_drafts.begin() + std::ptrdiff_t(j * drafts + k));
         }
+        // The rows are packed at their own widths, no row verifying columns it cannot take; a row
+        // that gathers logprobs keeps every row at the round's width, the layout their gather reads.
+        const bool packed = std::none_of(batch.begin(), batch.end(), [](const auto& request) {
+            return request->options.execution.logprobs;
+        });
         std::vector<std::uint32_t> widths(b);
         std::vector<std::int32_t> starts(b);
         std::vector<TokenId> tokens;
@@ -3677,13 +3523,6 @@ struct Inkling2Core::Impl {
             r.speculative.rounds += 1;
             r.speculative.drafted_tokens += draft_extents[j];
             r.speculative.accepted_tokens += std::uint32_t(drafts_n);
-            if (const float predicted = std::exchange(r.predicted_drafts, 0.0F); predicted > 0.0F) {
-                if (looked_up[j] != 0) {
-                    r.lookup_yield.observe_copy(predicted, std::uint32_t(drafts_n));
-                } else {
-                    r.draft_yield.observe(predicted, std::uint32_t(drafts_n));
-                }
-            }
             if (looked_up[j] != 0) {
                 // Reported with the n-gram proposals as well: the context, not a model, proposed
                 // them.
@@ -3759,7 +3598,6 @@ struct Inkling2Core::Impl {
             }
             if (r.constrained) { next_mask(batch[j]); }
         }
-        return static_cast<std::uint32_t>(verified_columns);
     }
 
     std::vector<float> score(const std::vector<TokenId>& window, std::uint32_t window_target) {

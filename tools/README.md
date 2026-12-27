@@ -14,6 +14,7 @@ Python tools are independent of CMake; there is no `NINFER_BUILD_TOOLS` option.
 | Task | Location |
 |---|---|
 | Convert weights with an official or custom recipe | [`convert/`](convert/); [user guide](https://iamwavecut.github.io/ninfer-all/docs/weight-conversion.html) |
+| Convert Qwen4-35B-A3B with the W16 / W8G128 / DF2 chain (v2 containers, ported from ninfer-v100xN; runtime integration pending) | [`convert/qwen4_35b_a3b/`](convert/qwen4_35b_a3b/); [guide](convert/qwen4_35b_a3b/README.md) |
 | Convert a Basalt Flash-Next pack and serving JSON | [`convert/basalt.py`](convert/basalt.py), [`convert/basalt_config.py`](convert/basalt_config.py); [guide](https://iamwavecut.github.io/ninfer-all/docs/basalt-conversion.html) |
 | Repack or verify v3 and v4 artifacts | [Package tool](artifact/pack.py), [expert order](artifact/order.py) and [PLE import](artifact/import_table.py) |
 | Inspect artifact metadata and objects | [`artifact/inspect.py`](artifact/inspect.py) |

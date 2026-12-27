@@ -25,17 +25,13 @@ enum class QuantLayout : std::uint16_t {
     RowInterleaved = 6,
     // Rows of whole blocks of this project's own formats.
     RowBlocks = 7,
-    // GGUF_MXFP4 blocks in tiles of kColumnTileRows rows whose code bytes lie together by column,
-    // so that a product reads only the columns whose inputs are not zero. A tile takes the bytes
-    // its rows take in GgufBlocks, at the same offset.
-    ColumnTiles = 8,
-    // An STQ matrix: its 16 x 16 tiles, the tiles of 16 consecutive rows together from the first
-    // column to the last, then one BF16 norm per row.
-    TrellisTiles = 9,
+    // RowSplit's bytes, permuted for the SM70 NVFP4 tensor-core QPN decode route: the qdata and
+    // scale planes are rearranged at load time so the m8n8k4 kernel's 8-row tiles stream whole
+    // cache lines and read one scale byte per lane per 64-k chunk. Produced by a load-time
+    // permute, never stored in a `.ninfer`; the stored bytes, size and scales are unchanged.
+    // Device-only, SM70 only.
+    VoltaQpnPrepacked = 8,
 };
-
-inline constexpr int kColumnTileRows  = 64;
-inline constexpr int kTrellisTileRows = 16;
 
 // Rows per stored panel. Four 32-byte records is exactly one 128-byte line, which is all the
 // prefill kernels need (measured flat from 2 to 64 in tools/w4a8_marlin_probe.cu), and it is the
@@ -50,24 +46,6 @@ static_assert((1 << kRowSplitPanelShift) == kRowSplitPanelRows,
 [[nodiscard]] constexpr int row_split_panel_shift(QuantLayout layout) {
     return layout == QuantLayout::RowSplitPanel ? kRowSplitPanelShift : 0;
 }
-
-// The basis and the quantization of an STQ matrix's input, on the device that holds the matrix:
-// `rounds` RPBH rotations (OrbitQuant's permutation, signs and block Hadamard transform) one after
-// the other, then INT8 codes: with a codebook, a row over its norm in `levels` cells whose codes
-// stand for code * code_scale; without one, the row over its largest magnitude / 127.
-struct RpbhInput {
-    const std::int32_t* permutation = nullptr; // [rounds, K]
-    const std::int8_t* signs        = nullptr; // [rounds, K], 1 or -1
-    std::int32_t rounds             = 0;
-    std::int32_t block              = 0;       // a power of two that divides K
-    const float* boundaries         = nullptr; // [levels - 1], ascending
-    const std::int8_t* codes        = nullptr; // [levels]
-    std::int32_t levels             = 0;       // 0 without a codebook
-    float code_scale                = 1.0F;
-    float eps                       = 0.0F; // added to a row's norm
-
-    friend bool operator==(const RpbhInput&, const RpbhInput&) = default;
-};
 
 struct Weight {
     const void* payload            = nullptr;
@@ -92,6 +70,9 @@ struct Weight {
     float weight_scale_divisor = 0.0F;
     float input_scale_divisor  = 0.0F;
 
+    // Private SM70 NVFP4 execution profile; stored codes/scales/divisors stay unchanged.
+    bool volta_fp32_scale = false;
+
     // An NVFP4 plane assembled from several source matrices carries one divisor per source, in the
     // payload after the scales. `weight_divisors` addresses them and `weight_divisor_rows` says how
     // many consecutive rows each covers, so the divisor of row r is element r /
@@ -111,13 +92,6 @@ struct Weight {
     // the GGUF vector kernels of the block types other than PTQ1_0 read it, in calls of at most
     // gguf::kWideVectorColumns columns; every other route refuses it. Null for every other matrix.
     const std::int32_t* output_rows = nullptr;
-
-    // A GGUF NVFP4 matrix's own FP32 factor (`<name>.scale`): its products are multiplier * (W x).
-    // The GGUF kernels multiply every FP32 row sum by it; 1 for every other matrix.
-    float multiplier = 1.0F;
-
-    // The input basis of an STQ matrix; empty for every other matrix.
-    RpbhInput rpbh{};
 };
 
 } // namespace ninfer

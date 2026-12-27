@@ -17,13 +17,14 @@ namespace ninfer::serve {
 void HttpServer::handle_count_tokens(const httplib::Request& req, httplib::Response& res) {
     const std::string request_id = new_anthropic_request_id();
     res.set_header("request-id", request_id);
+    const auto defaults = defaults_.load();
     try {
         const AnthropicCountTokensRequest request =
             parse_anthropic_count_tokens_request(parse_json_body(req));
         const ModelRegistry::Lease lease = lease_model(anthropic_model(request.model), req);
         const int input_tokens           = lease.service().count_prompt_tokens(
-            request.generation, [&req] { return client_disconnected(req); });
-        res.set_content(make_anthropic_count_tokens_response(input_tokens), kJsonType);
+            request.generation, [&req] { return client_disconnected(req); }, defaults.get());
+        res.set_content(make_anthropic_count_tokens_response(input_tokens), "application/json");
     } catch (const ApiException& exception) {
         write_anthropic_error(res, exception.error(), request_id);
     } catch (const std::exception& exception) {
@@ -42,8 +43,9 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
     res.set_header("request-id", request_id);
 
     AnthropicMessagesRequest request;
+    const auto defaults = defaults_.load();
     try {
-        const RequestLimits limits       = request_limits(options_);
+        const RequestLimits limits       = request_limits(*defaults);
         const auto body                  = parse_json_body(req);
         request                          = parse_anthropic_messages_request(body, limits);
         request.generation.ngram_session = resolve_ngram_session(req, body, options_);
@@ -79,7 +81,8 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
         prepared            = service->prepare(request.generation,
                                                request.stream ? GenerationConsumerMode::Streaming
                                                               : GenerationConsumerMode::Aggregate,
-                                               {}, [&req] { return client_disconnected(req); });
+                                               {}, [&req] { return client_disconnected(req); }, {},
+                                               defaults.get());
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         enroll_answer_now(prepared, request.generation, res);
     } catch (const ApiException& exception) {
@@ -133,7 +136,6 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
             return;
         }
         try {
-            set_lora_header(res, service->options().steering, request.generation);
             set_ngram_generation_header(res, outcome.metrics.ngram_archive);
             set_owned_json_content(
                 res, make_anthropic_messages_response(identity, outcome, request.hide_thinking),
@@ -159,10 +161,9 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
         auto encoder = std::make_shared<AnthropicMessagesStream>(identity, input_tokens,
                                                                  request.hide_thinking);
 
-        set_lora_header(res, service->options().steering, request.generation);
         prepare_sse_response(res);
         res.set_chunked_content_provider(
-            kEventStreamType,
+            "text/event-stream",
             [this, service, stream, encoder, lifecycle](std::size_t,
                                                         httplib::DataSink& sink) -> bool {
                 if (stream->started.exchange(true, std::memory_order_acq_rel)) {

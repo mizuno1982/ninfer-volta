@@ -25,8 +25,9 @@ std::string sse_error_event(const ApiError& error) {
 void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::Response& res) {
     OpenAIChatRequest request;
     ModelRegistry::Lease lease;
+    const auto defaults = defaults_.load();
     try {
-        const RequestLimits limits       = request_limits(options_);
+        const RequestLimits limits       = request_limits(*defaults);
         const auto body                  = parse_json_body(req);
         request                          = parse_chat_completion_request(body, limits);
         request.generation.ngram_session = resolve_ngram_session(req, body, options_);
@@ -53,7 +54,8 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
         prepared = service->prepare(request.generation,
                                     request.stream ? GenerationConsumerMode::Streaming
                                                    : GenerationConsumerMode::Aggregate,
-                                    observation, [&req] { return client_disconnected(req); });
+                                    observation, [&req] { return client_disconnected(req); }, {},
+                                    defaults.get());
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         enroll_answer_now(prepared, request.generation, res);
     } catch (const ApiException& exception) {
@@ -97,7 +99,6 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
         }
         lifecycle->done(outcome);
         try {
-            set_lora_header(res, service->options().steering, request.generation);
             set_ngram_generation_header(res, outcome.metrics.ngram_archive);
             set_owned_json_content(res, make_chat_completion_response(
                                        identity, outcome,
@@ -124,10 +125,9 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
                                                           options_.usage_chunk_choice,
                                                           request.generation.reported_top_logprobs());
 
-        set_lora_header(res, service->options().steering, request.generation);
         prepare_sse_response(res);
         res.set_chunked_content_provider(
-            kEventStreamType,
+            "text/event-stream",
             [this, service, stream, encoder, lifecycle, return_progress,
              timings_per_token](std::size_t, httplib::DataSink& sink) -> bool {
                 if (stream->started.exchange(true, std::memory_order_acq_rel)) {

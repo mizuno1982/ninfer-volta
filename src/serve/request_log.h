@@ -59,6 +59,10 @@ std::string format_request_error_json(const std::string& server_instance_id,
 std::string format_throughput_json(const std::string& server_instance_id,
                                    std::uint64_t timestamp_unix_ms, const ThroughputReport& report);
 
+// The finish reason token the JSONL records name (one per ninfer::FinishReason); the monitor
+// feed renders the same word.
+const char* finish_reason_name(ninfer::FinishReason reason);
+
 ServerLogEnvironment query_server_log_environment(int device);
 
 // Opens in append mode so one campaign file can contain multiple independently started MTP/model
