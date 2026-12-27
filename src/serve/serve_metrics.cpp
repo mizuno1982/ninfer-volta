@@ -187,18 +187,17 @@ void ServeMetrics::record_rejection() {
 }
 
 std::string ServeMetrics::render(const LoadCapacity& capacity, const LoadSample& sample,
-                                 std::span<const ninfer::GpuReading> gpus,
-                                 const ninfer::HostReading& host) const {
+                                 std::span<const ninfer::GpuReading> gpus) const {
     const ninfer::RuntimeStats& stats = sample.stats;
-    // An Engine without KV pages counts its device KV in tokens.
+    // An Engine that counts its device KV in tokens reports them, with KV pages or without.
     const bool paged = capacity.kv_capacity_pages != 0;
     const double page_tokens =
         paged ? static_cast<double>(capacity.kv_capacity_tokens) / capacity.kv_capacity_pages
               : 0.0;
-    const double kv_tokens = paged
-                                 ? static_cast<double>(stats.device_main_kv_occupied_pages) *
-                                       page_tokens
-                                 : static_cast<double>(stats.device_kv_occupied_tokens);
+    const double kv_tokens =
+        stats.device_kv_occupied_tokens != 0
+            ? static_cast<double>(stats.device_kv_occupied_tokens)
+            : static_cast<double>(stats.device_main_kv_occupied_pages) * page_tokens;
     // Tokens and seconds both come from the Engine's per-unit counters, so they cover the same
     // work (in-flight, failed and cancelled requests included) and their ratio is a real rate.
     const auto prompt_tokens    = static_cast<double>(stats.computed_prefill_tokens);
@@ -321,24 +320,6 @@ std::string ServeMetrics::render(const LoadCapacity& capacity, const LoadSample&
            static_cast<double>(stats.parked_requests));
     append_context_cache(out, stats, paged, kv_tokens);
     append_gpus(out, gpus);
-    // The machine the server runs on, so a dashboard can watch host RAM and CPU beside the GPUs.
-    if (host.memory_total_bytes) {
-        append(out, "ninfer:host_memory_total_bytes", "gauge",
-               "Host memory this process may use: physical memory, or the tightest cgroup limit "
-               "above it.",
-               static_cast<double>(*host.memory_total_bytes));
-    }
-    if (host.memory_used_bytes) {
-        append(out, "ninfer:host_memory_used_bytes", "gauge",
-               "Host memory in use: the budget above less what is still available.",
-               static_cast<double>(*host.memory_used_bytes));
-    }
-    if (host.cpu_utilization_percent) {
-        append(out, "ninfer:cpu_utilization_percent", "gauge",
-               "Whole-machine CPU busy share over the window since the previous reading, in "
-               "percent; the first reading after startup gives no sample.",
-               *host.cpu_utilization_percent);
-    }
     return out;
 }
 

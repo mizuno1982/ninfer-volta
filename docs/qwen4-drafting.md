@@ -155,7 +155,7 @@ layer takes 2,048 bytes. At 32,768 positions the companion KV uses 80 MiB per se
 before snapshots and workspace. Prefix images include the companion's identity. Different
 companions cannot reuse one another's images.
 
-Start with one request. Compare against `--spec mtp --draft-tokens 2` on your own prompts.
+Start with one request. Compare against the default drafting (no `--spec`) on your own prompts.
 A long run of accepted proposals can pay for the extra block. When the target regularly
 rejects its early proposals, MTP alone can be faster. The server reports accepted and
 proposed tokens per request. Include prompt time in the comparison, especially for short
@@ -165,8 +165,9 @@ answers. The batch gate can choose an ordinary step when it measures higher thro
 
 RadixArk's [Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2), an
 SGLang release of BF16 safetensors (790 MB), drafts a block of tokens from the features of five of
-the model's layers ([the drafter](https://iamwavecut.github.io/ninfer-all/docs/maintainer/dflash.html#qwen4-35b-a3b)). The GSQ-RCO artifacts carry
-it, and QUASAR IQ2_S [a drafter trained on from it](https://iamwavecut.github.io/ninfer-all/docs/qwen4-validation.html#quasar-iq2_s); `attach_dflash2.py` appends it
+the model's layers ([the drafter](https://iamwavecut.github.io/ninfer-all/docs/maintainer/dflash.html#qwen4-35b-a3b)). GSQ-RCO IQ2_S, IQ3_S
+and IQ3_XXS Uncensored carry it, and QUASAR IQ2_S, GSQ-RCO Q3_K and Q4_K_S, NVFP4 and Uncensored
+DealignAI Q4_K_M [a drafter trained on from it](https://iamwavecut.github.io/ninfer-all/docs/qwen4-validation.html#quasar-iq2_s); `attach_dflash2.py` appends it
 to the others:
 
 ```bash
@@ -176,7 +177,7 @@ python3.11 -m scripts.pods.attach_dflash2 \
   --safetensors models/Qwen4-35B-A3B-Dflash2/model.safetensors \
   --config models/Qwen4-35B-A3B-Dflash2/config.json \
   --source repo=RadixArk/Qwen4-35B-A3B-Dflash2 \
-  --output models/Qwen4-35B-A3B-UD-IQ4_XS-dflash2-ninfer-v3.ninfer
+  --output models/Qwen4-35B-A3B-UD-IQ4_XS-dflash2-ninferall-v4.ninfer
 ```
 
 The drafter keeps its BF16 words; `--matrix-format q8_0` stores its projections as Q8_0 blocks,
@@ -187,6 +188,28 @@ drafts with RadixArk's drafter (up to seven tokens a round), which pays on math 
 prose it ran from 0.89 to 1.09 times as fast as the block, depending on the prompt, the card and the
 artifact, and it loses on sampled prose and, with device experts, on prompts of 3,965 to 65,130
 tokens ([prompt length](https://iamwavecut.github.io/ninfer-all/docs/qwen4-performance.html#prompt-length)), so the block keeps the default.
+
+Two later drafters of the same layout attach with the same command: OceanZ's
+[Qwen4-35B-A3B-DFlash2](https://huggingface.co/OceanZ/Qwen4-35B-A3B-DFlash2) and version 9 of Prexon's
+[Qwen4-35B-A3B-NVFP4-DFlash2](https://huggingface.co/prexon-ai/Qwen4-35B-A3B-NVFP4-DFlash2), both
+trained on from RadixArk's. Prexon's is the fastest of the three on most prompts and pays on math,
+code and agents; chat, Russian and file edits decode faster with the automatic MTP drafts. Decode
+tok/s, greedy, on one RTX 3090 (400 W):
+
+| Drafts | Chat | Code | File edits | Russian | Thinking | Math | Agent |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| none | 183 | 183 | 182 | 183 | 196 | 189 | 183 |
+| automatic (MTP and lookup) | 261 | 356 | 762 | 267 | 313 | 409 | 511 |
+| RadixArk's, 6, floor 0.6 | 246 | 363 | 556 | 209 | 308 | 484 | 374 |
+| OceanZ's, 6, floor 0.6 | 244 | 363 | 554 | 211 | 309 | 481 | 506 |
+| Prexon's, 6, floor 0.6 | 250 | 378 | 563 | 241 | 318 | 483 | 532 |
+| Prexon's, 6, floor 0.6, and lookup 8 | 249 | 368 | 747 | 242 | 317 | 466 | 505 |
+
+UD-IQ4_XS with the IQ4_NL table, Q8_0 projections, a context of 8,192, `ninfer-serve` with one request
+at a time, driver 595.112.07, eight prompts a kind of up to 300 tokens, one run a cell, December 25,
+2026. The agent prompts end in tool calls. With four drafts at the floor 0.7 Prexon's drafter decoded
+252, 364, 488, 243, 318, 449 and 468 tok/s. At temperature 1 its six drafts gave 246, 373, 558, 242,
+298, 464 and 536 against the automatic 262, 355, 764, 265, 298, 397 and 503.
 
 `--matrix-format q4_0` stores the projections as Q4_0 blocks, 134 MB less than Q8_0, for cards
 short of memory. On an RTX 3060 12 GB (170 W, driver 580.95.05, 2026-12-12) with UD-IQ1_S, the
@@ -218,7 +241,7 @@ With the experts in host memory (`--expert-residency host`; the AIME and greedy 
 | Drafts | AIME, thinking | Code | Greedy prose | Code, thinking |
 |---|---:|---:|---:|---:|
 | none | 142.6 | 135.7 | 139.2 | 141.4 |
-| MTP, 3, floor 0.5 (automatic) | 246.3 (2.95) | 193.9 (2.37) | 174.2 (1.86) | 205.4 (2.24) |
+| MTP, 3, floor 0.5 (then automatic) | 246.3 (2.95) | 193.9 (2.37) | 174.2 (1.86) | 205.4 (2.24) |
 | DFlash2 BF16, 4, floor 0.7 | 302.2 (4.09) | 224.8 (3.00) | 159.7 (1.75) | 201.3 (2.33) |
 | DFlash2 Q8_0, 4, floor 0.7 | 310.2 (4.12) | 225.9 (3.02) | 163.4 (1.72) | 208.5 (2.38) |
 

@@ -11,9 +11,6 @@ Check readiness, inspect slots, monitor usage or suspend a model.
 | `GET /health` | process health and build version (see [Server version](#server-version)) |
 | `GET /v1/load` | serving capacity, current load, and monotonic token counters (see [Load](#load)) |
 | `GET /metrics` | Prometheus text with llama.cpp's `--metrics` series plus NInfer's (see [Metrics](#metrics)) |
-| `GET /monitor` | the built-in web monitor page, always registered (see [Web monitor](#web-monitor)) |
-| `GET /monitor/requests` | recent request rows for the monitor page, key-gated (see [Web monitor](#web-monitor)) |
-| `GET /monitor/log` | recent request-log lines for the monitor page, key-gated (see [Web monitor](#web-monitor)) |
 | `GET /stats` | the `/v1/load` snapshot plus the ingress peak and every Engine counter since startup (see [Stats](#stats)) |
 | `GET /slots` | per-cell occupancy of the private context cache (see [Slots](#slots)) |
 | `POST /slots/{id}?action=save\|restore\|erase` | save a retained session to a file, restore one, or evict one (see [Slots](#slots)) |
@@ -197,9 +194,10 @@ curl http://127.0.0.1:8080/v1/load -H 'Authorization: Bearer local-secret'
 - `capacity` is fixed once the Engine is ready. `max_admitted_requests` is
   `max_concurrency + max_pending_requests`, the ingress bound described in
   [Execution behavior](https://iamwavecut.github.io/ninfer-all/docs/scheduling.html#execution-behavior); `kv_capacity_tokens` is the resolved page-aligned Main
-  KV pool and `kv_page_tokens` its page size. An Engine without KV pages (Gemma 4, Flint,
-  DeepSeek-V4.1, Inkling 2, Qwen3.8-Flash-Next; `kv_capacity_pages` 0) gives each sequence a cache
-  of `max_context` positions, so its `kv_capacity_tokens` is `max_context` times `max_concurrency`.
+  KV pool and `kv_page_tokens` its page size. An Engine without KV pages (every family but the
+  Qwen3.5-core models; `kv_capacity_pages` 0) gives each sequence a cache of `max_context` positions,
+  so its `kv_capacity_tokens` is `max_context` times `max_concurrency`. With `--kv-page-budget` such
+  a family reports the pool's pages here, but no occupied pages or tokens under `occupancy`.
 - `requests.admitted` counts requests holding ingress capacity, from preparation until the response
   is released; a new generation request is rejected with `server_overloaded` (HTTP 429, or 529 on
   Anthropic endpoints, with [`Retry-After`](https://iamwavecut.github.io/ninfer-all/docs/scheduling.html#execution-behavior)) when it would exceed
@@ -210,10 +208,12 @@ curl http://127.0.0.1:8080/v1/load -H 'Authorization: Bearer local-secret'
   fits.
 - `occupancy` reports current Main KV pages (and tokens), Device and Host StateImage slots, and Host
   KV bytes in use. Main KV occupancy includes retained reusable prefixes, which the resource planner
-  may evict under pressure, so a full pool does not by itself mean new requests will wait. Gemma 4,
-  Flint, Muse Glimmer, DeepSeek-V4.1, Inkling 2 and Qwen3.8-Flash-Next keep their device KV without pages
-  (`kv_capacity_pages` 0): their `device_main_kv_tokens` is the sum of their sequences' cached
-  lengths, a retained conversation's included, and their pages and StateImage slots stay 0.
+  may evict under pressure, so a full pool does not by itself mean new requests will wait. The
+  families other than the Qwen3.5-core models have StateImage slots of 0, and their
+  `device_main_kv_tokens` is the sum of their sequences' cached lengths, a retained conversation's
+  included. They keep their device KV without pages (`kv_capacity_pages` 0) unless
+  `--kv-page-budget` gives them a pool; `device_main_kv_pages` then counts the pages their sequences
+  hold, those granted to a request and not yet written included.
 - `counters` are monotonic since startup; derive rates by differencing two polls.
   `computed_prefill_tokens` excludes prefix-reused prompt tokens (reported separately in
   `reused_prompt_tokens`). `committed_decode_tokens` counts tokens committed by decode rounds and
@@ -249,7 +249,8 @@ Graphs, block tables and Host caches stay as they are. A resume maps fresh memor
 addresses, uploads the weights and copies the retained state back, so conversations retained before
 the suspend reuse their prefixes afterwards exactly as before. It needs CUDA virtual memory
 management on every device and cannot be combined with `--wddm-evictable-budget`. The other
-families have no suspend and refuse the flag at startup.
+families have no suspend and refuse the flag at startup, except where a
+[router](https://iamwavecut.github.io/ninfer-all/docs/routing.html#several-models-router) gives it to all its models.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/v1/models/qwen3.8-27b/suspend -d '{}'
@@ -266,8 +267,10 @@ without it requests fail with `503` and `GET /health` reports the server unavail
 resume (the device no longer has the memory, say) fails the requests waiting on it, leaves the
 model suspended with its state intact and reports `last_error`; the next request or `resume`
 retries. Session save, restore and erase resume the model first, under the same rule. Stopping a
-suspended server resumes it to save the prefix cache and the disk tier when `auto_resume` is set;
-otherwise it exits without saving what only the device held.
+suspended server, or unloading a sleeping model of a [router](https://iamwavecut.github.io/ninfer-all/docs/routing.html),
+writes the prefix cache file (`--prefix-cache-file`) from host memory and leaves the GPU alone. With
+the disk tier (`--disk-kv-path`) the stop resumes the model when `auto_resume` is set; otherwise it
+exits without saving what only the device held.
 
 | Option | Effect |
 |---|---|
@@ -358,8 +361,10 @@ that saved them.
 
 Errors: `409 slot_busy` while the slot or any context-cache transaction is in use (retry),
 `409 slot_session_mismatch` for a failed `if_digest`, `400 invalid_slot`, `invalid_action`,
-`invalid_filename`, and `400 slot_save_failed`/`slot_restore_failed` for a missing, corrupt or
-incompatible file or a slot with nothing to save. A failed restore leaves the slot empty.
+`invalid_filename`, `400 slot_save_failed`/`slot_restore_failed` for a missing, corrupt or
+incompatible file or a slot with nothing to save, and `503 service_unavailable` while the server
+stops or the model is suspended, or when the driver has no memory for the session's copy (retry).
+A failed restore leaves the slot empty.
 
 With `--auto-save-evicted`, a session last saved to or restored from a file is written back to that
 file, on a background thread, before an involuntary eviction destroys it, whether a request or
@@ -378,7 +383,7 @@ even a short session is a few hundred MB: a 39-token Qwen3.8-27B session takes 2
 
 `POST /v1/cache/clear` makes the model forget every earlier prompt: retained sessions, checkpoints
 and cached prefixes on the GPUs, in host memory and in the disk tier (`--disk-kv-path`), prepared
-images, and the answers kept for repeated reads. The next request reads its whole prompt, as after a
+images, the tokens of earlier replies, and the answers kept for repeated reads. The next request reads its whole prompt, as after a
 start. Saved session files, stored Responses and the weights stay, and so does the startup's reserved
 memory. The body is empty or `{}`, and `?model=` names one of several models. The answer is
 `{"model": ID, "cleared": true}`, or `409 cache_busy` while a request runs; requests that wait in
@@ -439,23 +444,17 @@ they advance during a long request rather than at its completion, and their rati
 | `ninfer:context_transfer_bytes_total{object,direction}` | counter | context-cache bytes moved between Device and Host: `object` `state`, `main_kv` or `backend_kv`, `direction` `d2h` or `h2d` |
 | `ninfer:context_transfer_seconds_total` | counter | time admissions waited for context-cache transfers |
 | `ninfer:context_historical_fork_hits_total` | counter | admissions that forked a historical checkpoint instead of the latest endpoint |
-| `ninfer:context_occupancy{pool}` | gauge | `device_state_slots`, `host_state_slots`, `device_main_kv_pages`, `device_backend_kv_pages`, `device_kv_tokens`, `host_kv_bytes` in use; an Engine without KV pages (Gemma 4, Flint, Muse Glimmer, DeepSeek-V4.1, Inkling 2, Qwen3.8-Flash-Next) has only `device_kv_tokens` and `host_kv_bytes` |
+| `ninfer:context_occupancy{pool}` | gauge | `device_state_slots`, `host_state_slots`, `device_main_kv_pages`, `device_backend_kv_pages`, `device_kv_tokens`, `host_kv_bytes` in use; an Engine without KV pages (every family but the Qwen3.5-core models, unless `--kv-page-budget` gives it a pool) has only `device_kv_tokens` and `host_kv_bytes` |
 | `ninfer:gpu_utilization_percent{device}` | gauge | share of NVML's last sample period in which a kernel ran, 0-100 |
 | `ninfer:gpu_memory_utilization_percent{device}` | gauge | share of that period in which device memory was read or written, 0-100 |
 | `ninfer:gpu_memory_used_bytes{device}`, `ninfer:gpu_memory_total_bytes{device}` | gauge | device memory in use by all processes, and the device's total |
 | `ninfer:gpu_temperature_celsius{device}` | gauge | GPU die temperature |
 | `ninfer:gpu_power_watts{device}`, `ninfer:gpu_power_limit_watts{device}` | gauge | board power draw and the enforced power limit |
 | `ninfer:gpu_sm_clock_mhz{device}`, `ninfer:gpu_memory_clock_mhz{device}` | gauge | SM and memory clocks |
-| `ninfer:host_memory_total_bytes`, `ninfer:host_memory_used_bytes` | gauge | host memory this process may use (physical memory, or the tightest cgroup limit above it) and what is in use |
-| `ninfer:cpu_utilization_percent` | gauge | whole-machine CPU busy share since the previous `/metrics` reading, 0-100 |
 
 The `ninfer:gpu_` series are read from NVML at each request to `/metrics`, for every CUDA device the
 process sees (`device` is its CUDA ordinal, matched to NVML by PCI bus id). A value NVML does not
-report gives no sample; a host without NVML gives none of these series. The `ninfer:host_` series
-and `ninfer:cpu_utilization_percent` describe the machine the server runs on: memory comes from the
-same cgroup-aware budgets the Engine plans with, and CPU from `/proc/stat`. The first `/metrics`
-reading after startup gives no CPU sample; Linux only, and no sample where the platform cannot read
-them.
+report gives no sample; a host without NVML gives none of these series.
 
 ### WebUI
 
@@ -495,58 +494,6 @@ host it is given, and verifies an HTTPS server's certificate against the
 WebUI sends its configured key unprefixed beside the MCP server's prefixed headers. It holds at most
 1 MiB of a reply the browser has not read yet and stops reading the MCP server until the browser
 catches up. It reaches any host, so enable it only on a trusted bind address.
-
-### Web monitor
-
-The built-in web monitor is served at `GET /monitor`: one static page, inline CSS and JS, no external
-assets. `GET /monitor/` answers the same. The route is always registered -- a WebUI compiled into the
-binary would otherwise claim `/monitor` -- and startup prints its URL after the listening line,
-through loopback for a wildcard bind like every other announced URL.
-
-The page polls three endpoints: `GET /metrics` every two seconds, parsed client-side, plus
-`GET /monitor/requests?limit=20` and `GET /monitor/log?limit=200` for the Recent requests and
-Model log cards. The figure cards still derive from the Prometheus text, so every figure they
-show is a series [Metrics](#metrics) already publishes. The layout and the metric set follow the
-NInfer frame of the llm-monitor dashboard:
-
-| Figure | Source |
-|---|---|
-| Decode rate | `llamacpp:tokens_predicted_total` over `llamacpp:tokens_predicted_seconds_total` |
-| Prefill rate | `llamacpp:prompt_tokens_total` over `llamacpp:prompt_seconds_total` |
-| Cache hit | `ninfer:prefix_cache_hit_tokens_total` over prompt plus hit tokens |
-| Draft acceptance | `ninfer:draft_accepted_tokens_total` over `ninfer:draft_tokens_total` |
-| KV-cache usage | `llamacpp:kv_cache_usage_ratio` |
-| Waiting | `llamacpp:requests_deferred` plus `ninfer:parked_requests` |
-| GPU load, VRAM, temperature, power | `ninfer:gpu_*` per device |
-| Host RAM, CPU | `ninfer:host_memory_*`, `ninfer:cpu_utilization_percent` |
-
-Both rates divide the engine's own execution-time counters rather than the poll interval, so a
-short burst reads at the rate it ran at. The two ratios move only when a request completed
-(`ninfer:requests_total` grew), so they keep the meaning "of the work that finished"; a poll gap
-longer than ten seconds is discarded instead of averaged across. The state card derives Idle,
-Generating, Queued or Error from `llamacpp:requests_processing` and the waiting count; the progress
-bar is the KV-cache usage.
-
-`GET /monitor/requests` answers the Recent requests card: the newest request rows -- time, request
-number, status chip, prompt and output tokens, cache hit, TTFT, decode and prefill rate and the MTP
-accept rate -- newest first, at most 200 of them (`limit`, capped at 200), beside the kept
-completion count. `GET /monitor/log` answers the Model log card: the newest request-log lines,
-oldest first, at most 1000 of them (`limit`, capped at 1000). Both read one in-memory ring (1000
-entries) that the server fills at the same chokepoints as the `--request-log-jsonl` file and the
-operational log, and seeds from that JSONL's tail at startup (the newest 2 MB), so the cards show
-history right after a restart. Rejections occupy ring entries but do not raise the kept count.
-
-The page itself needs no API key and answers while the model is still loading (showing the loading
-state); the `/metrics` and the two feeds it reads keep the readiness and API-key rules -- the feeds
-bypass the ready gate so the cards render with their seeded history during loading, and stay
-key-gated like the other API paths. With a key configured the
-page asks for it on its first screen, keeps it in the browser's local storage and sends it as a
-bearer token; the eye button at the right of the field shows the key in clear text and hides it
-again, and the gate closes once the server accepts the key. Card order and the dark/light theme
-survive a restart in the same local storage. The Chat tab is purely client-side: it lists
-`GET /v1/models`, then posts the typed prompt to `POST /v1/chat/completions` with the key the page
-already holds and renders the streamed answer and its usage in the browser; the server adds no
-chat-specific route.
 
 ### Models
 

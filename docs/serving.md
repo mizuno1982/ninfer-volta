@@ -25,7 +25,7 @@ ninfer-serve --config configs/bonsai2.5-27b-mtp.ini
 | [Typed decision API](https://iamwavecut.github.io/ninfer-all/docs/decisions.html) | Read probabilities for up to 255 choices per question, rotate and calibrate choices and limit the share that starts a reasoning pass. |
 | [OpenAI Responses API](https://iamwavecut.github.io/ninfer-all/docs/responses.html) | Create a response, stream events and continue a conversation. |
 | [Anthropic Messages API](https://iamwavecut.github.io/ninfer-all/docs/messages.html) | Pass messages and tools to the Anthropic endpoint. |
-| [Grafts and adapters](https://iamwavecut.github.io/ninfer-all/docs/adapters.html) | Load a prompt prefix or set per-request LoRA scales on Qwen3.5-core, Mistral 5 and Muse Glimmer. |
+| [Grafts and adapters](https://iamwavecut.github.io/ninfer-all/docs/adapters.html) | Load a prompt prefix or set per-request LoRA scales, including [OpenUncensored edits](https://iamwavecut.github.io/ninfer-all/docs/adapters.html#openuncensored-direction-adapters). |
 | [Server command reference](https://iamwavecut.github.io/ninfer-all/docs/server-options.html) | Set startup limits, storage, sampling and network options. |
 | [Server logs](https://iamwavecut.github.io/ninfer-all/docs/request-logs.html) | Interpret startup memory, request timing and errors. |
 | [Server context cache](https://iamwavecut.github.io/ninfer-all/docs/context-cache.html) | Select a cache tier and control prefix reuse. |
@@ -97,8 +97,9 @@ allocated, and media requests and token-count requests fail with HTTP 400 `visio
 `--vision` when the server must accept image or video input. Speculative residency is likewise
 frozen by `--spec mtp|dflash|dflash2` and `--draft-tokens`; omitting `--spec` loads no speculative backend,
 except for the artifacts that draft by default ([`--spec`](https://iamwavecut.github.io/ninfer-all/docs/server-options.html#server-options); `--spec none` turns that off).
-[Muse Glimmer](https://iamwavecut.github.io/ninfer-all/docs/muse-glimmer.html#drafting) with its drafter uses 7 DFlash2 drafts at
-`--max-concurrency 1` on a single Ampere or newer GPU and 4 on other setups at concurrency 1 or 2.
+[Muse Glimmer](https://iamwavecut.github.io/ninfer-all/docs/muse-glimmer.html#drafts-with-several-slots) with its drafter takes up to 7
+DFlash2 drafts a request at `--max-concurrency` 1 to 8 on a single Volta or newer GPU and up to 4 on
+other setups; with GGUF blocks 1 to 15 drafts, adapting, on Ampere and newer, and 3 on an older GPU.
 A selected backend also loads the artifact's optimized proposal head when it stores one
 (`--full-draft-head` keeps the full output head instead). DFlash on 35B-A3B and DFlash2 on
 Qwen3.8-27B can be combined with `--vision`; each accelerates generated-text decode after multimodal prefill, while Vision encode
@@ -181,46 +182,11 @@ stands still (a stop signal, a debugger, a paused container) does not count towa
 [`NINFER_DEVICE_STALL_SECONDS`](https://iamwavecut.github.io/ninfer-all/docs/memory.html#device-stall-watch) changes the limit or turns both watches
 off.
 
-## Runtime model defaults
-
-A launcher that manages a running server can change the serving defaults without restarting it.
-`POST /ninfer/model/defaults` takes a JSON array of serving options and replaces the mutable
-defaults of every later request: the token cap a request without `max_tokens` gets, the thinking
-budget and whether thinking is on at all, the prefix cache, and the sampling parameters. The
-options that shape the engine or the model (the context length, the devices, the draft backend)
-still need a restart and are refused.
-
-The route is registered only when the environment carries `NINFER_LAUNCHER_TOKEN`, and every
-request must carry that same token in an `X-NInfer-Launcher` header. The token is a credential of
-its own: with `--api-key` set, a request needs both.
-
-```bash
-curl http://127.0.0.1:8080/ninfer/model/defaults \
-  -H 'X-NInfer-Launcher: local-launcher-secret' \
-  -H 'Content-Type: application/json' \
-  -d '["--default-max-tokens","4096","--temperature","0.7"]'
-```
-
-The accepted options are `--default-max-tokens`, `--default-thinking-budget`, `--no-thinking`,
-`--preserve-thinking`, `--no-prefix-reuse`, `--greedy`, `--temperature`, `--top-p`, `--top-k`,
-`--min-p`, `--presence-penalty`, `--frequency-penalty` and `--seed`. A request without the
-header is answered 403. A body that is not an array, an argument that is not one of those
-options, an option without its value, or more than 24 options are answered 400.
-
-The list names the whole mutable set: an option the list does not name falls back to the
-serving parser's default, not to the value the server started with. A launcher that posts a
-partial list therefore resets the options it leaves out; to keep a startup value, post it.
-
 ## Authentication and CORS
 
 Pass `--api-key VALUE` to require the same value as an OpenAI bearer token or Anthropic
-`x-api-key` header. `GET /health` and CORS preflight requests remain unauthenticated, and so does
-the static monitor page at `/monitor` (always served): it carries no data of its own, and the
-`/metrics` and the `/monitor/requests` and `/monitor/log` feeds it reads remain gated (see
-[Web monitor](https://iamwavecut.github.io/ninfer-all/docs/server-endpoints.html#web-monitor)).
-`GET /v1/load`, `GET /stats`, `GET /metrics`, `GET /monitor/requests` and `GET /monitor/log`
-require the key, on `--stats-port` too.
-Registered, `POST /shutdown`
+`x-api-key` header. `GET /health` and CORS preflight requests remain unauthenticated; `GET /v1/load`,
+`GET /stats` and `GET /metrics` require the key, on `--stats-port` too. Registered, `POST /shutdown`
 requires the key like every API route, and its own `--admin-token` on top of it (see
 [Stop the server](#stop-the-server)).
 
@@ -233,7 +199,24 @@ curl http://127.0.0.1:8080/v1/models \
 `Access-Control-Request-Headers` are allowed on top of the fixed list, so browser clients that send
 their own headers (a WebUI's `x-conversation-id`) pass the preflight.
 
-After the listening line, startup prints the URLs to open: the API base (`/v1`), the WebUI when
-one is served, and the monitor (`/monitor`). A wildcard bind address
-(`0.0.0.0`, `::`) is announced through loopback, since a
+After the listening line, startup prints the URLs to open: the API base (`/v1`) and the WebUI when
+one is served. A wildcard bind address (`0.0.0.0`, `::`) is announced through loopback, since a
 browser does not accept it as a destination.
+
+## Active LoRA adapters
+
+When the selected model has [LoRA adapters](https://iamwavecut.github.io/ninfer-all/docs/adapters.html)
+loaded, the server sends `X-NInfer-LoRA` on generation responses for Chat Completions,
+Responses, Anthropic Messages, text completions and llama.cpp completion.
+Read the HTTP header once, including for a stream. The JSON array lists the adapters
+with nonzero scales in load order.
+
+```http
+X-NInfer-LoRA: [{"id":0,"name":"Muse-Glimmer-1.5-30B-OpenUncensored.gguf","scale":1.0,"source":"default"}]
+```
+
+Each entry gives the adapter ID, filename without directories, effective scale and source.
+`default` means the request inherited the server settings. `request` means the request supplied
+its own list. If an ID occurs more than once, its last scale wins. The header value is `[]`
+when all loaded adapters are off, including after `"lora": []`. The server omits the header
+when the model has no external LoRA adapters. An embedded ablation has no adapter ID.

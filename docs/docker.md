@@ -1,12 +1,5 @@
 # Run with Docker
 
-> **This repository is the Volta fork.** The images below are the upstream `ninfer-all` releases of
-> NInfer-all, one for many architectures; the fork publishes its own `sm_70`-only image, built from
-> this tree's `Dockerfile`, in the GitHub Container Registry
-> (`ghcr.io/mizuno1982/ninfer-volta:sm70`) and as a GitHub release asset. It links the CUDA
-> runtime and cuBLAS into the binary, so it carries no CUDA library of its own. Its
-> [Docker section](../README.md#docker) has the download, the sizes and the build command.
-
 ## Choose an image
 
 Choose `cuda12.9` for Pascal and Volta, or `cuda13.4` for consumer Blackwell.
@@ -28,7 +21,10 @@ docker run --rm --gpus all -p 8080:8080 --ulimit memlock=-1 \
   -v "$PWD/models:/models" -v ninfer-cache:/cache "$image" run bonsai2.5-27b-pq2_0
 ```
 
-When the server is ready, send a chat request from a second terminal.
+When the server is ready, open its [chat page](https://iamwavecut.github.io/ninfer-all/docs/server-endpoints.html#webui) at `http://localhost:8080/`
+or send a request from a second terminal.
+The container listens on every address of the host, so give the server a key on a shared network:
+`run <model> -- --api-key KEY`.
 
 ```bash
 curl http://localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \

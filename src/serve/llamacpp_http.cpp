@@ -150,7 +150,7 @@ void HttpServer::handle_tokenize(const httplib::Request& req, httplib::Response&
             tokens.push_back(token);
         }
     }
-    res.set_content(dump(OutJson{{"tokens", std::move(tokens)}}), "application/json");
+    res.set_content(dump(OutJson{{"tokens", std::move(tokens)}}), kJsonType);
 }
 
 void HttpServer::handle_detokenize(const httplib::Request& req, httplib::Response& res) const {
@@ -169,23 +169,21 @@ void HttpServer::handle_detokenize(const httplib::Request& req, httplib::Respons
                                    static_cast<ninfer::TokenId>(token.get<std::int64_t>()));
         }
     }
-    res.set_content(dump(OutJson{{"content", std::move(content)}}), "application/json");
+    res.set_content(dump(OutJson{{"content", std::move(content)}}), kJsonType);
 }
 
 void HttpServer::handle_apply_template(const httplib::Request& req, httplib::Response& res) const {
-    const auto defaults             = defaults_.load();
     const RequestJson body          = parse_object_body(req);
-    const OpenAIChatRequest request = parse_chat_completion_request(body, request_limits(*defaults));
+    const OpenAIChatRequest request = parse_chat_completion_request(body, request_limits(options_));
     const ModelRegistry::Lease lease = lease_host_model(request.model, req);
     const std::string prompt         = lease.service().render_prompt(
-        request.generation, [&req] { return client_disconnected(req); }, defaults.get());
-    res.set_content(dump(OutJson{{"prompt", prompt}}), "application/json");
+        request.generation, [&req] { return client_disconnected(req); });
+    res.set_content(dump(OutJson{{"prompt", prompt}}), kJsonType);
 }
 
 void HttpServer::handle_rerank(const httplib::Request& req, httplib::Response& res) {
     RerankRequest request;
     ModelRegistry::Lease lease;
-    const auto defaults = defaults_.load();
     try {
         request       = parse_rerank_request(parse_json_body(req));
         lease         = lease_model(request.model, req);
@@ -229,7 +227,7 @@ void HttpServer::handle_rerank(const httplib::Request& req, httplib::Response& r
             }
             try {
                 branched.emplace(service.submit_branches(reads, {.phase_timings = true}, cancelled,
-                                                         judgement_cache, defaults.get()));
+                                                         judgement_cache));
             } catch (const std::length_error&) {}
         }
         if (branched) {
@@ -266,8 +264,7 @@ void HttpServer::handle_rerank(const httplib::Request& req, httplib::Response& r
                 for (std::size_t index = begin; index < end; ++index) {
                     staged.push_back(
                         service.stage(judgements[index], GenerationConsumerMode::Aggregate,
-                                      {.phase_timings = true}, cancelled, judgement_cache,
-                                      defaults.get()));
+                                      {.phase_timings = true}, cancelled, judgement_cache));
                 }
                 std::vector<PreparedRequest> batch = service.submit_group(std::move(staged));
                 std::vector<std::shared_ptr<RequestLifecycle>> lifecycles;
@@ -307,8 +304,7 @@ void HttpServer::handle_rerank(const httplib::Request& req, httplib::Response& r
         write_openai_error(res, error);
         return;
     }
-    res.set_content(make_rerank_response(request, std::move(scores), prompt_tokens),
-                    "application/json");
+    res.set_content(make_rerank_response(request, std::move(scores), prompt_tokens), kJsonType);
 }
 
 void HttpServer::handle_text_completion(const httplib::Request& req, httplib::Response& res,
@@ -317,10 +313,9 @@ void HttpServer::handle_text_completion(const httplib::Request& req, httplib::Re
     const char* protocol = llama ? "llamacpp_completion" : "openai_completions";
     TextCompletionRequest request;
     ModelRegistry::Lease lease;
-    const auto defaults = defaults_.load();
     try {
         const auto body = parse_json_body(req);
-        request         = parse_text_completion_request(body, request_limits(*defaults), dialect);
+        request         = parse_text_completion_request(body, request_limits(options_), dialect);
         request.generation.ngram_session = resolve_ngram_session(req, body, options_);
         lease                            = lease_model(request.model, req, &request.generation);
         request.model                    = lease.model();
@@ -352,8 +347,7 @@ void HttpServer::handle_text_completion(const httplib::Request& req, httplib::Re
         prepared = service->prepare(request.generation,
                                     request.response.stream ? GenerationConsumerMode::Streaming
                                                             : GenerationConsumerMode::Aggregate,
-                                    observation, [&req] { return client_disconnected(req); }, {},
-                                    defaults.get());
+                                    observation, [&req] { return client_disconnected(req); });
         prepared.model_hold = std::make_shared<ModelRegistry::Lease>(std::move(lease));
         if (llama || request.response.echo) {
             prompt = prompt_text(*service, *request.generation.raw_prompt);
@@ -399,6 +393,7 @@ void HttpServer::handle_text_completion(const httplib::Request& req, httplib::Re
         }
         lifecycle->done(outcome);
         try {
+            set_lora_header(res, service->options().steering, request.generation);
             set_ngram_generation_header(res, outcome.metrics.ngram_archive);
             set_owned_json_content(res, make_text_completion_response(context, outcome),
                                    prepared.lifetime);
@@ -420,9 +415,10 @@ void HttpServer::handle_text_completion(const httplib::Request& req, httplib::Re
         auto stream                = std::make_shared<HttpGenerationStream>(std::move(prepared));
         auto encoder               = std::make_shared<TextCompletionStream>(std::move(context));
 
+        set_lora_header(res, service->options().steering, request.generation);
         prepare_sse_response(res);
         res.set_chunked_content_provider(
-            "text/event-stream",
+            kEventStreamType,
             [service, stream, encoder, lifecycle, return_progress,
              live_timings](std::size_t, httplib::DataSink& sink) -> bool {
                 if (stream->started.exchange(true, std::memory_order_acq_rel)) {

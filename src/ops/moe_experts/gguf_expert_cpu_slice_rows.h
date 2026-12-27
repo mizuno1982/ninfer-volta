@@ -15,13 +15,15 @@ void slice_rows(const GgufCpuMatrix& w, const GgufCpuActivation& x, int row_begi
                 float* y, std::size_t y_stride, Dots dots) {
     const int tokens = x.tokens();
     const int slices = w.k / 32;
-    const bool q2    = w.format == QType::GGUF_Q2_0;
+    const CodeOrder order = code_order(w.format);
+    const int repeat      = code_order_values(order);
     const bool two   = w.format == QType::GGUF_IQ2_S || w.format == QType::GGUF_IQ2_XS ||
                      w.format == QType::GGUF_IQ1_M;
     const bool delta = w.format == QType::GGUF_IQ1_S;
     const bool six   = w.format == QType::GGUF_Q6_K || w.format == QType::GGUF_Q3_K ||
                      w.format == QType::GGUF_NVFP4;
-    const bool min   = w.format == QType::GGUF_Q4_K || w.format == QType::GGUF_Q5_K;
+    const bool min   = w.format == QType::GGUF_Q4_K || w.format == QType::GGUF_Q5_K ||
+                     w.format == QType::GGUF_Q4_1 || w.format == QType::GGUF_Q5_1;
     const bool mins  = w.format == QType::GGUF_Q2_K;
     std::vector<float> lanes(std::size_t(tokens) * 32);
     GgufCpuSlice slice;
@@ -31,9 +33,9 @@ void slice_rows(const GgufCpuMatrix& w, const GgufCpuActivation& x, int row_begi
         for (int s = 0; s < slices; ++s) {
             decode_slice(w.format, r, s, slice);
             for (int t = 0; t < tokens; ++t) {
-                // Q2_0 activations sit in the vector decoders' lane order.
-                const std::int8_t* a = x.codes(t) + (q2 ? (s / 2) * 64 : 32 * s);
-                const auto dot = dots(slice.weights, a, q2, s);
+                // The codes of the format's order (code_position), from its repeat that holds the slice.
+                const std::int8_t* a = x.codes(t) + 32 * s / repeat * repeat;
+                const auto dot = dots(slice.weights, a, order, s);
                 const float scale = x.scales(t)[s];
                 float product     = 0;
                 if (two) {

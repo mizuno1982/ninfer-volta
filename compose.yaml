@@ -1,50 +1,25 @@
-# NInfer on Tesla V100 -- the Volta-only fork (sm_70, CUDA 12.x). The host needs the NVIDIA
-# Container Toolkit and a CUDA 12.x driver. The fork publishes an sm_70-only image at
-# ghcr.io/mizuno1982/ninfer-volta:sm70 (the rolling tag of the newest build); compose uses
-# ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}, `docker compose pull` fetches the
-# registry image, and when it is missing `docker compose build` (or `up --build`) compiles the
-# single sm_70 backend and tags it with that name.
+# NInfer on one NVIDIA GPU. The host needs NVIDIA Container Toolkit and a compatible driver.
+# Set NINFER_CUDA_TAG=cuda12.9 for Volta; the default cuda13.4 includes Blackwell.
 #
 #   docker compose run --rm ninfer download qwen38-27b    fetch the model into ./models
 #   docker compose up -d --wait                           serve it on http://localhost:8080/v1
 #
-# The `ninfer-w16` service loads the Qwen4-35B-A3B W16 artifact from the host's conversion output
-# (default /data/build/ninfer-convert/output, override with NINFER_W16_DIR) on port 8081. It does
-# not serve the model yet: that artifact is an NInfer v2 container and this engine reads v3 and v4
-# only, so the server stops at startup with "NInfer v2 artifact is not supported" (verified on the
-# reference host, 2026-12-20; docs/qwen4-35b-a3b.md#serving-the-w16-artifact). It needs both
-# Tesla V100s, so stop the qwen38-27b service first when it is running:
-#
-#   docker compose stop ninfer
-#   docker compose --profile w16 up -d --wait ninfer-w16
-#
-# The default command runs the qwen38-27b v100 profile: an INT8 KV cache (the tuned profile's rk4v4
-# has no sm_70 route), sized for the reference host's two V100-SXM2-16GB. Those two cards share the
-# model by tensor parallelism -- the profile passes `--devices 0,1 --tensor-parallel`, which divides
-# the GDN key heads, the sparse-attention KV heads and the routed experts while every device keeps
-# the hyper-connection stack. That is the same TP2 split the W16/hyper-connection path uses, so the
-# container is shaped for it; NINFER_DEVICES overrides the device list.
-#
 # Every NINFER_* variable scripts/run.sh documents can be set under `environment`.
 services:
   ninfer:
-    build:
-      context: .
-    image: ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}
-    # The web monitor answers at /monitor on the same port, its URL printed at startup.
-    command: ["run", "qwen38-27b", "v100"]
+    image: ghcr.io/iamwavecut/ninfer-all:${NINFER_CUDA_TAG:-cuda13.4}
+    command: ["run", "qwen38-27b"]
     ports:
-      - "${NINFER_PORT:-8080}:8080"
+      - "8080:8080"
     volumes:
       - ./models:/models          # .ninfer artifacts
       - ./grafts:/grafts          # optional prompt grafts: grafts/<model>/NAME.bin + NAME.json
       - ninfer-cache:/cache       # device profiles from calibration
     # environment:
-    #   NINFER_DEVICES: "0,1"          # tensor-parallel device list (v100 profile default)
     #   NINFER_SPEC: mtp
-    #   NINFER_CONTEXT: "163840"
+    #   NINFER_CONTEXT: "131072"
     #   NINFER_DEFAULT_GRAFT: v1
-    # The v100 profile pins host memory for the context cache.
+    # The tuned profile pins host memory for the context cache.
     ulimits:
       memlock: -1
     healthcheck:
@@ -59,48 +34,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 2                    # reference host: 2x Tesla V100-SXM2-16GB
-              capabilities: [gpu]
-
-  # The W16 service: the Qwen4-35B-A3B W16 artifact (w16.ninfer) from the host's conversion
-  # output, mounted read-only. It takes both cards, so it lives behind the `w16` profile and the
-  # qwen38-27b service must be stopped first (see the header). The run.sh w16/v100 profile keeps
-  # the ordinary qwen4_exp path: INT8 KV, two lanes, tensor parallelism, no speculation -- the W16
-  # hyper-connection kernels are compile-verified but not engine-wired yet, and the artifact's MTP
-  # component is not bound yet either (docs/maintainer/volta-feature-porting-plan.md). The artifact
-  # is an NInfer v2 container, so the server stops at startup with "NInfer v2 artifact is not
-  # supported" -- the service is the documented path, not a working one
-  # (docs/qwen4-35b-a3b.md#serving-the-w16-artifact).
-  ninfer-w16:
-    build:
-      context: .
-    image: ${NINFER_IMAGE:-ghcr.io/mizuno1982/ninfer-volta:sm70}
-    profiles: ["w16"]
-    command: ["run", "w16", "v100"]
-    ports:
-      - "${NINFER_W16_PORT:-8081}:8080"
-    volumes:
-      - ${NINFER_W16_DIR:-/data/build/ninfer-convert/output}:/models:ro   # w16.ninfer lives here
-      - ninfer-cache:/cache       # device profiles from calibration
-    # environment:
-    #   NINFER_DEVICES: "0,1"          # tensor-parallel device list (v100 profile default)
-    #   NINFER_CONTEXT: "163840"       # the profile's default; the engine steps down on OOM only
-    #                                  # under `tuned`, so set this to what the cards hold
-    ulimits:
-      memlock: -1
-    healthcheck:
-      test: ["CMD-SHELL", 'curl -fsS --max-time 4 "http://127.0.0.1:$${NINFER_PORT:-8080}/health"']
-      start_period: 5m
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    restart: unless-stopped
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 2                    # reference host: 2x Tesla V100-SXM2-16GB
+              count: 1
               capabilities: [gpu]
 
 volumes:
