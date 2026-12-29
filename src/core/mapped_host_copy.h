@@ -10,6 +10,7 @@ namespace ninfer {
 
 class DeviceBuffer;
 class PinnedHostBuffer;
+struct DeviceContext;
 
 // Whether the driver model queues a device's memory copies behind one another whatever their
 // streams: WDDM, which is every Windows build and, through /dev/dxg, a Linux build under WSL2.
