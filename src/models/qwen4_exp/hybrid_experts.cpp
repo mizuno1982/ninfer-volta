@@ -843,7 +843,7 @@ HybridExperts::HybridExperts(DeviceContext& d, std::vector<HybridExpertLayer> la
                              std::optional<bool> mapped_exchange)
     : impl_(std::make_unique<Impl>(d, std::move(layers), tokens, cache_bytes, options,
                                    std::move(before_cpu),
-                                   mapped_exchange.value_or(serialized_copy_queue()))) {}
+                                   mapped_exchange.value_or(constrained_expert_copies(d)))) {}
 HybridExperts::~HybridExperts() = default;
 void HybridExperts::run(std::size_t layer, const Tensor& x, const Tensor& ids, const Tensor& weights,
                          const Tensor* shared, ops::NativeMoeWeights banks, bool cpu_allowed,

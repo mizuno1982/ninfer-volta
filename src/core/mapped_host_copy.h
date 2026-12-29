@@ -18,6 +18,13 @@ class PinnedHostBuffer;
 // host-to-device copy behind such a wait uses MappedHostBuffer instead where this is true.
 [[nodiscard]] bool serialized_copy_queue() noexcept;
 
+// Expert graphs must not wait for work on a stream that can share their queue. Before Ampere CUDA
+// exposes no separate copy connection limit, so even with the default connections a replay can
+// stall during decode (an RTX 2080 Ti Qwen4 decode with host experts did); those devices keep the
+// exchange in the graph. On Ampere and newer the path follows a reduced CUDA connection limit.
+[[nodiscard]] bool constrained_expert_copies(int compute_capability) noexcept;
+[[nodiscard]] bool constrained_expert_copies(const DeviceContext& device);
+
 // Pinned host memory that every device also maps into its address space, so a kernel reads it in
 // place: its copy to device memory is an exact, capturable kernel launch on the compute queue.
 class MappedHostBuffer {
@@ -41,13 +48,14 @@ private:
 
 // Whether a host service copies with SegmentCopies instead of the copy engine:
 // NINFER_MISS_COPY_KERNEL=0|1 forces either copy for A/B runs and diagnosis; else where a replayed
-// graph may wait on the device for the service (`device_waits`) and either serialized_copy_queue()
+// graph may wait on the device for the service (`device_waits`) and either constrained_expert_copies()
 // holds or that graph has a branch beside its wait (`branches`): the device work the service
 // submitted for an expert's admission then never finished, with its table patch as a kernel and as
 // copy-engine copies alike (Qwen3.8-Flash-Next and Qwen4-35B-A3B host experts beside the weight
 // read-ahead, RTX 5090, Linux, CUDA 13.4). Without CUDA Graphs only the host waits for the
 // service, so no copy-engine copy can sit behind a device-side wait.
-[[nodiscard]] bool copy_kernel_default(bool device_waits, bool branches = false);
+[[nodiscard]] bool copy_kernel_default(bool device_waits, bool constrained,
+                                       bool branches = false);
 
 // A non-blocking stream for such a service's copies on the current device. With `kernel` (its
 // copies are SegmentCopies launches) it has the device's greatest priority, so the copies' few

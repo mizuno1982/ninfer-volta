@@ -1,5 +1,6 @@
 #include "core/mapped_host_copy.h"
 
+#include "core/device.h"
 #include "core/device_buffer.h"
 #include "core/device_launch.h"
 #include "core/device_poll.cuh"
@@ -190,6 +191,29 @@ bool serialized_copy_queue() noexcept {
 #endif
 }
 
+bool constrained_expert_copies(int compute_capability) noexcept {
+    // Before Ampere CUDA exposes no separate copy connection limit. Even with the default
+    // connections a replay stalled during decode on Turing. Keep the exchange in the graph
+    // so the service cannot wait for a copy queued behind the device's wait for the service.
+    if (compute_capability < 80 || serialized_copy_queue()) { return true; }
+    // A reduced connection limit can also put the two streams on one queue.
+    const auto reduced = [](const char* name) {
+        const char* value = std::getenv(name);
+        if (value == nullptr) { return false; }
+        char* end = nullptr;
+        const long count = std::strtol(value, &end, 10);
+        return *end == '\0' && count > 0 && count < 8;
+    };
+    return reduced("CUDA_DEVICE_MAX_CONNECTIONS") || reduced("CUDA_DEVICE_MAX_COPY_CONNECTIONS");
+}
+
+bool constrained_expert_copies(const DeviceContext& device) {
+    for (std::size_t i = 0; i < device.size(); ++i) {
+        if (constrained_expert_copies(device.rank(i).compute_capability())) { return true; }
+    }
+    return false;
+}
+
 MappedHostBuffer::MappedHostBuffer(std::size_t bytes) : size_(bytes) {
     if (bytes == 0) { throw std::invalid_argument("MappedHostBuffer size must be nonzero"); }
     CUDA_CHECK(cudaHostAlloc(&data_, bytes, cudaHostAllocMapped | cudaHostAllocPortable));
@@ -213,12 +237,12 @@ void MappedHostBuffer::copy_to_device(void* destination, std::size_t bytes,
     CUDA_CHECK(cudaGetLastError());
 }
 
-bool copy_kernel_default(bool device_waits, bool branches) {
+bool copy_kernel_default(bool device_waits, bool constrained, bool branches) {
     const char* value = std::getenv("NINFER_MISS_COPY_KERNEL");
     if (value != nullptr && (value[0] == '0' || value[0] == '1') && value[1] == '\0') {
         return value[0] == '1';
     }
-    return device_waits && (branches || serialized_copy_queue());
+    return device_waits && (branches || constrained);
 }
 
 cudaStream_t create_copy_stream(bool kernel) {
